@@ -373,7 +373,7 @@ To implement the functions above, the following FastBasic code could be used:
 |Function| Equivalent Code           |
 | ------ | ------------------------- |
 | CSTART | `NOT (PEEK(53279) & 1)` |
-| CSELECT| `NOT (PEEK(53279) & 4)` |
+| CSELECT| `NOT (PEEK(53279) & 2)` |
 | COPTION| `NOT (PEEK(53279) & 4)` |
 
 #### 1. Create a new target
