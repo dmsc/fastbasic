@@ -45,6 +45,7 @@ static int show_help()
                  " -l\t\twrite a long BASIC listing of the parsed source\n"
                  " -l:<extension>\tspecify the extension of the BASIC listing\n"
                  " -ls:<num>\twrite a shortened/abbreviated BASIC listing with num columns\n"
+                 " -mc-check\tverify MC operand table against the token stream\n"
                  " -c\t\tonly compile to assembler, don't produce binary\n"
                  " -keep\t\tkeep intermediate files on compilation\n"
                  " -g\t\tsave listing and label files after compilation\n"
@@ -182,6 +183,11 @@ int main(int argc, char **argv)
         {
             keep_temps = true;
             do_listing = true;
+        }
+        else if(arg == "-mc-check")
+        {
+            comp.mc_check = true;
+            one_step = true;
         }
         else if(arg == "-g")
             do_listing = true;

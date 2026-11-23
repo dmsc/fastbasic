@@ -159,6 +159,7 @@ class codew
     bool is_sword() const { return type == word_str; }
     bool is_label() const { return type == label; }
     bool is_string() const { return type == string; }
+    bool is_fp() const { return type == fp; }
     bool is_symbol() const
     {
         return type == byte_str || type == word_str || type == label;

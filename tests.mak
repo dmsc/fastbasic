@@ -81,6 +81,11 @@ test: $(TESTS_STAMP) $(RUNTEST)
 peephole-coverage: $(FASTBASIC_HOST)
 	$(Q)$(SHELL) testsuite/peephole-coverage.sh
 
+# Checks the MC operand table against every token in the test/sample corpus.
+.PHONY: check-mc-operands
+check-mc-operands: $(FASTBASIC_HOST)
+	$(Q)$(SHELL) tools/check-mc-operands.sh
+
 .SECONDEXPANSION:
 build/tests/%.stamp: testsuite/tests/%.chk $$(wildcard testsuite/tests/$$*.bas) \
                      $$(wildcard testsuite/tests/$$*.asm) \

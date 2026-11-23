@@ -402,6 +402,7 @@ COMPILER_SRC=\
 	ifile.cc\
 	looptype.cc\
 	main.cc\
+	mc-tokens.cc\
 	os.cc\
 	parser.cc\
 	parser-actions.cc\
