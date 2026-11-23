@@ -196,3 +196,103 @@ measurement is added in Stage 6.
 ### Next
 
 - Stage 4: replace the shim token by token, starting with variables.
+
+## 2026-11-23 — Stage 4: inline templates (shim drained)
+
+- Batch 1, variables: `VAR_LOAD`, `VAR_STORE`, `VAR_STORE_0`, `VAR_ADDR`,
+  `VAR_SADDR`, `ADD_VAR`, `PUSH_VAR_LOAD`, `DIM`, `INC`/`INCVAR`,
+  `DEC`/`DECVAR`.  Direct `fb_var_NAME` addressing is used (standalone XEX).
+- Batch 2, constants/pokes: `BYTE_PEEK`, `BYTE_PUT`, `BYTE_POKE`,
+  `NUM_POKE`; `EQ_BYTE` got a dedicated normalized 0/1 sequence.
+- Batch 5, FP constants: `FLOAT` now emits `jsr mc_fp_const` followed by the
+  six bytes; `mc_fp_const` in `atarifp/fp_const.asm` loads FR0 and returns
+  past the constant without the generic shim.
+- Loops and printing tokens have no inline operands and already used
+  `jsr EXE_x`; inlining the hot ones remains for Stage 5.
+- Critical invariant fix: templates that call routines which clobber `Y` must
+  end with `ldy sptr`.  This fixed `DIM` (via `alloc_array`), `POP_SADDR` and
+  the `USR_CALL` continuation.  The import list parser also accepts commas.
+- `jsr MC_CALL` count: **3061 -> 0** in the generated corpus.
+
+### Sizes after Stage 4 (bytes, XEX)
+
+| Program | Bytecode | MC |
+|:--------|---------:|---:|
+| `mc-loops` | 967 | 804 |
+| `mc-recursion` | 714 | 565 |
+| `mc-strings-data` | 830 | 725 |
+| `mc-usr3` | 567 | 524 |
+| `mc-arrays` | 1118 | 1105 |
+| `mc-vars200` | 1446 | 2420 |
+
+### Verification
+
+- `make -j8 test`: 171/171.
+- `make test-mc`: 171/171, shim count 0.
+- Baseline: 0 differences (536 files).
+
+### Commits
+
+- Pending: Stage 4 commit.
+
+### Next
+
+- Stage 5: speed work, including removal of the interim trampolines (5.7).
+
+## 2026-11-23 — Stage 5: speed work and trampoline removal
+
+- Added `src/mc.inc` with `NEXT`/`NEXT_INCSP` macros.  In the bytecode build
+  they expand to the original `jmp next_instruction`/`jmp next_ins_incsp`
+  (byte-identical output); in the MC build they expand to
+  `ldy sptr; rts` / `inc sptr; ldy sptr; rts`.
+- Converted 59 runtime files to the macros.  Only `a5200/*.asm` (Stage 8),
+  `usr.asm` (its `jsr next_instruction` is covered by USR templates) and
+  `interpreter.asm` (bytecode loop) keep the old jumps.
+- Inlined the integer push sequence (`dey/sta stack_l,y/txa/sta stack_h,y/
+  sty sptr`), `ADD`/`SUB`/`NEG`, bitwise and logical operators, comparisons
+  (`EQ`, `NEQ`, `LT`, `GT`), `PEEK`/`POKE`/`DPEEK`/`DPOKE`, `SADDR`, `POP`,
+  `FOR_EXIT`, `L_NOT`, `USHL`, `SHL8`.
+- The generic shim is disabled by default; `mc_call.asm` is only linked with
+  `FB_MC_SHIM=1`.  Generated code has **0** `jsr MC_CALL`.
+- Cycle output: `FBTEST_CYCLES=1` prints `CYCLES <xex> <cycles>` from
+  `sim65_get_cycles()`.
+
+### Speed results (see `docs/mc-measurements.md`)
+
+| Program | Speedup | XEX size ratio |
+|:--------|--------:|---------------:|
+| `sieve` | 2.49x | 1.13x |
+| `pi` | 1.77x | 2.36x |
+| `ahlbench` (test) | 1.01x | 1.38x |
+| `mc-loops` | 2.46x | 0.87x |
+| `mc-recursion` | 2.34x | 0.86x |
+
+Gate: median speedup **2.34x**, shim **0**.  Total XEX size is median
+**1.13x**, worst **2.36x**, but the **BYTECODE segment** size is median
+**3.49x** and worst **7.95x** over the 91 paired corpus programs.  The written
+size gate therefore **fails**; see the Stage 6 decision.
+
+## 2026-11-23 — Stage 6: measurement script and gate
+
+- Added `tools/mc-report.sh` (cycles, BYTECODE segment size, XEX size) and
+  `docs/mc-measurements.md`.
+- Gate result: **no-go for Stage 7**.  Tests, speed (median 2.34x) and shim
+  usage (0) pass, but the BYTECODE segment size gate fails (median 3.49x,
+  worst 7.95x; required <=2.5x/<=4x).  Total XEX size passes (median 1.13x,
+  worst 2.36x), but that is not the written metric.
+- Full clean verification after the final changes:
+  - `make distclean && make -j8 && make -j8 test`: 171/171.
+  - `make test-mc`: 171/171.
+  - `tools/check-baseline.sh`: 0 differences (536 files).
+  - `make check-mc-operands`: 226 program/target combinations pass.
+
+### Commits
+
+- Pending: Stage 5/6 commit.
+
+### Next
+
+- Stage 7 (Atari-hosted MC) is **not started**: the written size gate failed.
+  Options are to revise the metric to total XEX size, or to redesign the MC
+  encoding for size (2-byte threaded calls / shared subroutines).
+- Stage 8 (cartridge/5200 + docs) remains independent of Stage 7.

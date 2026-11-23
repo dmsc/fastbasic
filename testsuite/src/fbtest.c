@@ -66,6 +66,7 @@ static const char *fb_lib_path       = "build/compiler";
 static const char *output_dir        = "build/tests";
 static int mc_mode;
 static int mc_cycles_factor = 3;
+static int show_cycles;
 
 #define CA65_OPTS   "-t atari -g"
 #define FB_LIB_FP   "fastbasic-fp.lib"
@@ -254,6 +255,9 @@ static int run_atari_prog(const char *progname, char *output, size_t *output_len
                    (sim65_get_byte(s, COLCRS + 1) << 8);
     // Update output length
     *output_len = str_out_pos;
+    if (show_cycles)
+        printf("CYCLES %s %llu\n", progname,
+               (unsigned long long)sim65_get_cycles(s));
     free(s);
     if (x)
         fprintf(stderr, "%s: simulator stack invalid at exit: %d.\n",
@@ -1836,6 +1840,8 @@ int main(int argc, char **argv)
     }
 
     int pass = 0, fail = 0;
+
+    show_cycles = getenv("FBTEST_CYCLES") != NULL;
 
     const char *mc_env = getenv("FBTEST_MC");
     if (mc_env && *mc_env && strcmp(mc_env, "0") != 0)
