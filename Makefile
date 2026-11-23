@@ -333,16 +333,20 @@ A5200_AS_SRC=\
     src/interp/a5200/val.asm\
 
 # Machine-code runtime variant: same sources as the normal XEX runtime,
-# without cartridge.asm, plus the generic call shim.
+# without cartridge.asm.  The generic call shim is only included when
+# FB_MC_SHIM=1 is requested (all current tokens have templates).
 MC_INT_AS_SRC=\
     src/standalone.asm\
-    $(A800_AS_SRC)\
-    src/interp/mc_call.asm
+    $(A800_AS_SRC)
 
 MC_FP_AS_SRC=\
     src/standalone.asm\
-    $(A800_FP_AS_SRC)\
-    src/interp/mc_call.asm
+    $(A800_FP_AS_SRC)
+
+ifeq ($(FB_MC_SHIM),1)
+MC_INT_AS_SRC += src/interp/mc_call.asm
+MC_FP_AS_SRC += src/interp/mc_call.asm
+endif
 
 # Folders with MC assembly sources
 MC_AS_FOLDERS=\
@@ -384,6 +388,10 @@ A800_ROM_OBJS=$(A800_AS_SRC:src/%.asm=build/obj/rom-int/%.o)
 # MC runtime objects
 MC_INT_OBJS=$(MC_INT_AS_SRC:src/%.asm=build/obj/mc-int/%.o)
 MC_FP_OBJS=$(MC_FP_AS_SRC:src/%.asm=build/obj/mc-fp/%.o)
+# Objects that may be present from an FB_MC_SHIM build; always clean them.
+MC_SHIM_OBJS=\
+    build/obj/mc-int/interp/mc_call.o\
+    build/obj/mc-fp/interp/mc_call.o
 
 # Compiler library files
 COMPILER_COMMON=\
@@ -695,6 +703,7 @@ OBJS=$(RT_OBJS_FP) \
      $(A800_OBJS) \
      $(RT_OBJS_ROM_INT) $(A800_ROM_OBJS) \
      $(MC_INT_OBJS) $(MC_FP_OBJS) \
+     $(MC_SHIM_OBJS) \
      $(SAMP_OBJS)
 
 # Listing files

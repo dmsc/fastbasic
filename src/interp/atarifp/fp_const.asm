@@ -27,6 +27,7 @@
 ; Load Floating Point constant (and also, ADD)
 ; --------------------------------------------
 
+.include "mc.inc"
         .export         check_fp_err
 
         .import         push_fr0, pop_fr1
@@ -66,8 +67,49 @@ ldloop: lda     (cptr), y
         lda     #3
         sta     IOERROR
 ::xit:
-        jmp     next_instruction
+        NEXT
 .endproc
+
+.ifdef FB_MC
+        .export         mc_fp_const
+        .importzp       tmp1, sptr
+
+; Inline FP constant loader for MC code:
+;
+;         jsr   mc_fp_const
+;         .byte <6 constant bytes>
+;         <next instruction>
+;
+; Loads the constant into FR0 (pushing the old value) and returns after
+; the six bytes.
+.proc   mc_fp_const
+        pla
+        sta     tmp1
+        pla
+        sta     tmp1+1
+        jsr     push_fr0
+        ldy     #6
+loop:   lda     (tmp1), y
+        sta     FR0-1, y
+        dey
+        bne     loop
+
+        ; Return address = (last byte of the six) + 1
+        clc
+        lda     tmp1
+        adc     #6
+        sta     tmp1
+        bcc     :+
+        inc     tmp1+1
+:
+        lda     tmp1+1
+        pha
+        lda     tmp1
+        pha
+        ldy     sptr
+        rts
+.endproc
+.endif
 
         .include "deftok.inc"
         deftoken "FLOAT"

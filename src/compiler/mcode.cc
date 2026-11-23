@@ -40,6 +40,10 @@ struct mc_template
     const char *imports_zp;
 };
 
+// Inline integer-stack push: pushes AX and leaves A = X, Y = new sptr.
+#define MC_PUSH_SEQ \
+    "dey\n\tsta\tstack_l,y\n\ttxa\n\tsta\tstack_h,y\n\tsty\tsptr"
+
 // Minimal template set for Stage 3.  Tokens without an entry use jsr EXE_x
 // (no operands) or the MC_CALL shim (with operands).
 const mc_template templates[] = {
@@ -48,13 +52,13 @@ const mc_template templates[] = {
     {"BYTE", "lda\t#%1\n\tldx\t#0", "", ""},
     {"0", "lda\t#0\n\ttax", "", ""},
     {"1", "lda\t#1\n\tldx\t#0", "", ""},
-    {"PUSH", "jsr\tpushAX\n\tldy\tsptr", "pushAX", "sptr"},
-    {"PUSH_0", "jsr\tpushAX\n\tldy\tsptr\n\tlda\t#0\n\ttax", "pushAX", "sptr"},
-    {"PUSH_1", "jsr\tpushAX\n\tldy\tsptr\n\tlda\t#1\n\tldx\t#0", "pushAX",
+    {"PUSH", MC_PUSH_SEQ, "stack_l stack_h", "sptr"},
+    {"PUSH_0", MC_PUSH_SEQ "\n\tlda\t#0\n\ttax", "stack_l stack_h", "sptr"},
+    {"PUSH_1", MC_PUSH_SEQ "\n\tlda\t#1\n\tldx\t#0", "stack_l stack_h",
      "sptr"},
-    {"PUSH_NUM", "jsr\tpushAX\n\tldy\tsptr\n\tlda\t#<%1\n\tldx\t#>%1",
-     "pushAX", "sptr"},
-    {"PUSH_BYTE", "jsr\tpushAX\n\tldy\tsptr\n\tlda\t#%1\n\tldx\t#0", "pushAX",
+    {"PUSH_NUM", MC_PUSH_SEQ "\n\tlda\t#<%1\n\tldx\t#>%1",
+     "stack_l stack_h", "sptr"},
+    {"PUSH_BYTE", MC_PUSH_SEQ "\n\tlda\t#%1\n\tldx\t#0", "stack_l stack_h",
      "sptr"},
     {"JUMP", "jmp\t%1", "", ""},
     {"CALL", "jsr\t%1", "", ""},
@@ -64,9 +68,90 @@ const mc_template templates[] = {
     {"CRET", "lsr\n\tbcs\t:+\n\trts\n:", "", ""},
     {"CNRET", "eor\t#1\n\tlsr\n\tbcs\t:+\n\trts\n:", "", ""},
     {"PUSH_SADDR", "lda\tsaddr\n\tpha\n\tlda\tsaddr+1\n\tpha", "", "saddr"},
-    {"POP_SADDR", "tay\n\tpla\n\tsta\tsaddr+1\n\tpla\n\tsta\tsaddr\n\ttya", "",
-     "saddr"},
+    {"POP_SADDR",
+     "tay\n\tpla\n\tsta\tsaddr+1\n\tpla\n\tsta\tsaddr\n\ttya\n\tldy\tsptr", "",
+     "saddr, sptr"},
     {"USR_PARAM", "pha\n\ttxa\n\tpha", "", ""},
+    // Variable access (standalone XEX; Stage 7 must revisit this).
+    {"VAR_LOAD", "lda\t%1\n\tldx\t%1+1", "", ""},
+    {"VAR_STORE", "sta\t%1\n\tstx\t%1+1", "", ""},
+    {"VAR_STORE_0", "lda\t#0\n\ttax\n\tsta\t%1\n\tstx\t%1+1", "", ""},
+    {"VAR_ADDR", "lda\t#<%1\n\tldx\t#>%1", "", ""},
+    {"VAR_SADDR",
+     "lda\t#<%1\n\tldx\t#>%1\n\tsta\tsaddr\n\tstx\tsaddr+1", "", "saddr"},
+    {"ADD_VAR", "clc\n\tadc\t%1\n\tpha\n\ttxa\n\tadc\t%1+1\n\ttax\n\tpla", "",
+     ""},
+    {"PUSH_VAR_LOAD", MC_PUSH_SEQ "\n\tlda\t%1\n\tldx\t%1+1",
+     "stack_l stack_h", "sptr"},
+    {"DIM",
+     "jsr\talloc_array\n\tlda\tmove_dest\n\tldx\tmove_dest+1\n\tsta\t%1\n\tstx\t%1+1\n\tldy\tsptr",
+     "alloc_array", "move_dest, sptr"},
+    {"INCVAR", "inc\t%1\n\tbne\t:+\n\tinc\t%1+1\n:", "", ""},
+    {"DECVAR", "lda\t%1\n\tbne\t:+\n\tdec\t%1+1\n:\n\tdec\t%1", "", ""},
+    {"INC",
+     "sta\ttmp1\n\tstx\ttmp1+1\n\tldy\t#0\n\tlda\t(tmp1),y\n\tclc\n\tadc\t#1\n\tsta\t(tmp1),y\n\tbcc\t:+\n\tiny\n\tlda\t(tmp1),y\n\tadc\t#0\n\tsta\t(tmp1),y\n:\n\tldy\tsptr",
+     "", "tmp1, sptr"},
+    {"DEC",
+     "sta\ttmp1\n\tstx\ttmp1+1\n\tldy\t#0\n\tlda\t(tmp1),y\n\tclc\n\tadc\t#$FF\n\tsta\t(tmp1),y\n\tbcs\t:+\n\tiny\n\tlda\t(tmp1),y\n\tadc\t#$FF\n\tsta\t(tmp1),y\n:\n\tldy\tsptr",
+     "", "tmp1, sptr"},
+    // Constants and pokes.
+    {"BYTE_PEEK", "ldy\t#%1\n\tlda\t0,y\n\tldx\t#0\n\tldy\tsptr", "", "sptr"},
+    {"BYTE_PUT", "lda\t#%1\n\tjsr\tputc\n\tldy\tsptr", "putc", "sptr"},
+    {"BYTE_POKE", "ldy\t#%1\n\tsta\t0,y\n\tldy\tsptr", "", "sptr"},
+    {"NUM_POKE", "sta\t%1", "", ""},
+    // Hot operand-less statements: inline the short routines.
+    {"SADDR", "sta\tsaddr\n\tstx\tsaddr+1", "", "saddr"},
+    {"POP", "lda\tstack_l,y\n\tldx\tstack_h,y\n\tinc\tsptr\n\tldy\tsptr",
+     "stack_l stack_h", "sptr"},
+    {"PEEK",
+     "sta\ttmp1\n\tstx\ttmp1+1\n\tldx\t#0\n\tlda\t(tmp1,x)\n\tldy\tsptr", "",
+     "tmp1, sptr"},
+    {"POKE", "ldy\t#0\n\tsta\t(saddr),y\n\tldy\tsptr", "", "saddr, sptr"},
+    {"DPEEK",
+     "sta\ttmp1\n\tstx\ttmp1+1\n\tldy\t#1\n\tlda\t(tmp1),y\n\ttax\n\tdey\n\tlda\t(tmp1),y\n\tldy\tsptr",
+     "", "tmp1, sptr"},
+    {"DPOKE",
+     "ldy\t#0\n\tsta\t(saddr),y\n\tiny\n\ttxa\n\tsta\t(saddr),y\n\tldy\tsptr",
+     "", "saddr, sptr"},
+    {"FOR_EXIT", "inc\tsptr\n\tinc\tsptr\n\tinc\tsptr\n\tldy\tsptr", "", "sptr"},
+    {"L_NOT", "eor\t#1", "", ""},
+    // Simple arithmetic and bitwise tokens.
+    {"USHL", "asl\n\ttay\n\ttxa\n\trol\n\ttax\n\ttya\n\tldy\tsptr", "",
+     "sptr"},
+    {"SHL8", "tax\n\tlda\t#0\n\tldy\tsptr", "", "sptr"},
+    {"NEG",
+     "clc\n\teor\t#$FF\n\tadc\t#1\n\tpha\n\ttxa\n\teor\t#$FF\n\tadc\t#0\n\ttax\n\tpla\n\tldy\tsptr",
+     "", "sptr"},
+    {"ADD",
+     "clc\n\tadc\tstack_l,y\n\tpha\n\ttxa\n\tadc\tstack_h,y\n\ttax\n\tpla\n\tinc\tsptr\n\tldy\tsptr",
+     "stack_l stack_h", "sptr"},
+    {"SUB",
+     "clc\n\teor\t#$FF\n\tadc\t#1\n\tpha\n\ttxa\n\teor\t#$FF\n\tadc\t#0\n\ttax\n\tpla\n\tclc\n\tadc\tstack_l,y\n\tpha\n\ttxa\n\tadc\tstack_h,y\n\ttax\n\tpla\n\tinc\tsptr\n\tldy\tsptr",
+     "stack_l stack_h", "sptr"},
+    {"BIT_AND",
+     "and\tstack_l,y\n\tpha\n\ttxa\n\tand\tstack_h,y\n\ttax\n\tpla\n\tinc\tsptr\n\tldy\tsptr",
+     "stack_l stack_h", "sptr"},
+    {"BIT_OR",
+     "ora\tstack_l,y\n\tpha\n\ttxa\n\tora\tstack_h,y\n\ttax\n\tpla\n\tinc\tsptr\n\tldy\tsptr",
+     "stack_l stack_h", "sptr"},
+    {"BIT_EXOR",
+     "eor\tstack_l,y\n\tpha\n\ttxa\n\teor\tstack_h,y\n\ttax\n\tpla\n\tinc\tsptr\n\tldy\tsptr",
+     "stack_l stack_h", "sptr"},
+    {"L_AND", "and\tstack_l,y\n\tinc\tsptr\n\tldy\tsptr", "stack_l", "sptr"},
+    {"L_OR", "ora\tstack_l,y\n\tinc\tsptr\n\tldy\tsptr", "stack_l", "sptr"},
+    // Comparisons (exact copies of the runtime flag logic, no JSR/RTS).
+    {"EQ",
+     "cmp\tstack_l,y\n\tbne\t@mc_false_%c\n\ttxa\n\teor\tstack_h,y\n\tbne\t@mc_false_%c\n\tlda\t#1\n\tldx\t#0\n\tjmp\t@mc_done_%c\n@mc_false_%c:\n\tlda\t#0\n\ttax\n@mc_done_%c:\n\tinc\tsptr\n\tldy\tsptr",
+     "stack_l stack_h", "sptr"},
+    {"NEQ",
+     "cmp\tstack_l,y\n\tbne\t@mc_true_%c\n\ttxa\n\teor\tstack_h,y\n\tbne\t@mc_true_%c\n\tlda\t#0\n\ttax\n\tjmp\t@mc_done_%c\n@mc_true_%c:\n\tlda\t#1\n\tldx\t#0\n@mc_done_%c:\n\tinc\tsptr\n\tldy\tsptr",
+     "stack_l stack_h", "sptr"},
+    {"LT",
+     "clc\n\tsbc\tstack_l,y\n\ttxa\n\tsbc\tstack_h,y\n\tbvc\t@mc_noov_%c\n\tbmi\t@mc_set1_%c\n\tbpl\t@mc_set0_%c\n@mc_noov_%c:\n\tbmi\t@mc_set0_%c\n@mc_set1_%c:\n\tlda\t#1\n\tldx\t#0\n\tjmp\t@mc_done_%c\n@mc_set0_%c:\n\tlda\t#0\n\ttax\n@mc_done_%c:\n\tinc\tsptr\n\tldy\tsptr",
+     "stack_l stack_h", "sptr"},
+    {"GT",
+     "cmp\tstack_l,y\n\ttxa\n\tsbc\tstack_h,y\n\tbvc\t@mc_noov_%c\n\tbmi\t@mc_set0_%c\n\tbpl\t@mc_set1_%c\n@mc_noov_%c:\n\tbmi\t@mc_set1_%c\n@mc_set0_%c:\n\tlda\t#0\n\ttax\n\tjmp\t@mc_done_%c\n@mc_set1_%c:\n\tlda\t#1\n\tldx\t#0\n@mc_done_%c:\n\tinc\tsptr\n\tldy\tsptr",
+     "stack_l stack_h", "sptr"},
 };
 
 const mc_template *find_template(const std::string &name)
@@ -93,6 +178,10 @@ std::string strip_tok(const std::string &tok)
 void add_imports(std::set<std::string> &set, const char *list)
 {
     std::string s = list ? list : "";
+    // Treat commas as separators too, so table entries stay readable.
+    for(auto &ch : s)
+        if(ch == ',')
+            ch = ' ';
     size_t pos = 0;
     while(pos < s.size())
     {
@@ -138,21 +227,27 @@ std::string template_operand(codew &c, char kind)
     throw std::runtime_error("internal error: invalid MC template operand");
 }
 
-std::string subst(const std::string &text, const std::string &op1)
+std::string subst(const std::string &text, const std::string &op1, int uid)
 {
     std::string ret;
     for(size_t i = 0; i < text.size(); i++)
     {
-        if(text[i] == '%' && i + 1 < text.size() && text[i + 1] >= '1' &&
-           text[i + 1] <= '9')
+        if(text[i] == '%' && i + 1 < text.size())
         {
-            // Only %1 is used today; keep the parser simple.
             if(text[i + 1] == '1')
+            {
                 ret += op1;
-            i++;
+                i++;
+                continue;
+            }
+            if(text[i + 1] == 'c')
+            {
+                ret += std::to_string(uid);
+                i++;
+                continue;
+            }
         }
-        else
-            ret += text[i];
+        ret += text[i];
     }
     return ret;
 }
@@ -217,7 +312,7 @@ void emit_mc(parse &s, std::ostream &ofile, const compiler &comp)
     int line = -1;
     bool data_mode = false;
     std::vector<int> usr_stack;
-    int str_num = 0, usr_num = 0;
+    int str_num = 0, usr_num = 0, eq_num = 0, tmp_id = 0;
 
     size_t i = 0;
     while(i < code.size())
@@ -302,9 +397,38 @@ void emit_mc(parse &s, std::ostream &ofile, const compiler &comp)
                                          ": USR_CALL without USR_ADDR");
             int n = usr_stack.back();
             usr_stack.pop_back();
-            body << "\tjmp\t(usr_vec)\n@mc_usr_" << n << ":\n";
+            body << "\tjmp\t(usr_vec)\n@mc_usr_" << n << ":\n\tldy\tsptr\n";
             imports_zp.insert("usr_vec");
+            imports_zp.insert("sptr");
             i++;
+            continue;
+        }
+
+        // Inline FP constant: the six bytes follow the helper call.
+        if(name == "FLOAT")
+        {
+            body << "\tjsr\tmc_fp_const\n" << code[i + 1].to_asm() << "\n";
+            imports.insert("mc_fp_const");
+            i += 2;
+            continue;
+        }
+
+        // AX == immediate byte, result normalized to 0/1 in AX.
+        if(name == "EQ_BYTE")
+        {
+            std::string op = template_operand(code[i + 1], 'b');
+            int n = eq_num++;
+            body << "\tcmp\t#" << op << "\n"
+                 << "\tbne\t@mc_eq_false_" << n << "\n"
+                 << "\tcpx\t#0\n"
+                 << "\tbeq\t@mc_eq_true_" << n << "\n"
+                 << "@mc_eq_false_" << n << ":\n"
+                 << "\tlda\t#0\n\ttax\n"
+                 << "\tjmp\t@mc_eq_done_" << n << "\n"
+                 << "@mc_eq_true_" << n << ":\n"
+                 << "\tlda\t#1\n\tldx\t#0\n"
+                 << "@mc_eq_done_" << n << ":\n";
+            i += 2;
             continue;
         }
 
@@ -314,7 +438,7 @@ void emit_mc(parse &s, std::ostream &ofile, const compiler &comp)
             std::string op1;
             if(*pattern)
                 op1 = template_operand(code[i + 1], *pattern);
-            body << "\t" << subst(t->text, op1) << "\n";
+            body << "\t" << subst(t->text, op1, tmp_id++) << "\n";
             add_imports(imports, t->imports);
             add_imports(imports_zp, t->imports_zp);
             i += 1 + std::string(pattern).size();
