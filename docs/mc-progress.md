@@ -191,7 +191,7 @@ measurement is added in Stage 6.
 
 ### Commits
 
-- Pending: Stage 3 commit.
+- `197700e` — compiler: add -mc machine-code emitter and MC test mode.
 
 ### Next
 
@@ -233,7 +233,7 @@ measurement is added in Stage 6.
 
 ### Commits
 
-- Pending: Stage 4 commit.
+- `9842069` (templates), `f1ab3cd` (NEXT macros).
 
 ### Next
 
@@ -288,7 +288,7 @@ size gate therefore **fails**; see the Stage 6 decision.
 
 ### Commits
 
-- Pending: Stage 5/6 commit.
+- `e9c3fe8` — tests: add MC cycle reporting and measurement script.
 
 ### Next
 
