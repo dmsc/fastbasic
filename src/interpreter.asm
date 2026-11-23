@@ -239,7 +239,9 @@ start:
 .endif ; FASTBASIC_FP
 
 .ifdef FB_MC
-        ; Run the machine-code program
+        ; Run the machine-code program with the register contract already
+        ; established (Y = sptr).
+        ldy     sptr
         jmp     bytecode_start
 .else
         ; Interpret opcodes

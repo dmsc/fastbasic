@@ -24,6 +24,7 @@
 
 #include "codestat.h"
 #include "mc-tokens.h"
+#include "mcode.h"
 #include "parser.h"
 #include "peephole.h"
 #include "vartype.h"
@@ -169,6 +170,7 @@ compiler::compiler()
     segname = "BYTECODE";
     show_stats = false;
     show_text = false;
+    mc = false;
     mc_check = false;
     short_text = 0;
     do_debug = false;
@@ -185,7 +187,7 @@ int compiler::compile_file(std::string iname, std::string output_filename,
         return show_error("can't open input file '" + iname + "'");
 
     // Check-only mode does not produce an output file.
-    if(!mc_check)
+    if(!mc_check || mc)
     {
         ofile.open(output_filename);
         if(!ofile.is_open())
@@ -283,9 +285,9 @@ int compiler::compile_file(std::string iname, std::string output_filename,
     if(show_stats)
         do_opstat(s.full_code());
 
-    // Verify the token stream against the MC operand table.  This runs in
-    // check-only mode and will also run as part of -mc output.
-    if(mc_check)
+    // Verify the token stream against the MC operand table.  This runs for
+    // -mc output and for the check-only -mc-check mode.
+    if(mc || mc_check)
     {
         auto err = verify_mc_operands(s.full_code(), s);
         if(!err.empty())
@@ -293,7 +295,18 @@ int compiler::compile_file(std::string iname, std::string output_filename,
             std::cerr << iname << ": " << err << "\n";
             return 1;
         }
-        // Check-only mode does not write code.
+        if(mc_check && !mc)
+            return 0;
+
+        try
+        {
+            emit_mc(s, ofile, *this);
+        }
+        catch(std::exception &e)
+        {
+            std::cerr << iname << ": " << e.what() << "\n";
+            return 1;
+        }
         return 0;
     }
 

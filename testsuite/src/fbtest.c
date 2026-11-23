@@ -64,11 +64,16 @@ static const char *ca65_path         = "build" PATH_SEP "bin" PATH_SEP "ca65";
 static const char *ld65_path         = "build" PATH_SEP "bin" PATH_SEP "ld65";
 static const char *fb_lib_path       = "build/compiler";
 static const char *output_dir        = "build/tests";
+static int mc_mode;
+static int mc_cycles_factor = 3;
 
 #define CA65_OPTS   "-t atari -g"
 #define FB_LIB_FP   "fastbasic-fp.lib"
 #define FB_LIB_INT  "fastbasic-int.lib"
+#define FB_LIB_MC_FP   "fastbasic-mc-fp.lib"
+#define FB_LIB_MC_INT  "fastbasic-mc-int.lib"
 #define FB_CFG_FILE "fastbasic.cfg"
+#define FB_CFG_FILE_MC "fastbasic.cfg"
 #define FB_PATHS    "-target-path:compiler -syntax-path:src/syntax"
 #define FB_INT_TARGET   "-t:atari-int"
 #define FB_FP_TARGET    "-t:atari-fp"
@@ -236,8 +241,11 @@ static int run_atari_prog(const char *progname, char *output, size_t *output_len
     }
     // Return the current value of FastBasic stack, used to check for stack errors
     // TODO: this should depend on actual compiled value, we currently expect the
-    //       value to be constant.
-    int x = 0x28 != (sim65_get_byte(s, 0x8E) & 0xFF);
+    //       value to be constant.  The MC runtime keeps sptr at a different
+    //       zero-page address, so this check is bytecode-only for now.
+    int x = 0;
+    if (!mc_mode)
+        x = 0x28 != (sim65_get_byte(s, 0x8E) & 0xFF);
     // Read the OS cursor variables before freeing the simulator.
     if (out_row)
         *out_row = sim65_get_byte(s, ROWCRS);
@@ -569,6 +577,26 @@ static char *companion_asm_fname(const char *basname)
     return ret;
 }
 
+// Returns 1 if the companion assembly uses the bytecode interpreter directly
+// (TOK_* symbols or next_instruction).  Such tests are skipped in MC mode.
+static int companion_is_bytecode(const char *basname)
+{
+    char *name = companion_asm_fname(basname);
+    if (!name)
+        return 0;
+    FILE *f = fopen(name, "rb");
+    free(name);
+    if (!f)
+        return 0;
+    char buf[512];
+    int found = 0;
+    while (!found && fgets(buf, sizeof(buf), f))
+        if (strstr(buf, "TOK_") || strstr(buf, "next_instruction"))
+            found = 1;
+    fclose(f);
+    return found;
+}
+
 // Appends an optional companion assembly file to the compiler output.  This
 // lets cross-only tests supply small 6502 helpers or page-aligned bytecode.
 // Returns 1 if a companion was appended, 0 if there is none, -1 on error.
@@ -616,19 +644,26 @@ static int compile_cross(const char *basname, const char *asmname,
                          int compile_rom)
 {
     const char *fb_target = fp ? FB_FP_TARGET : FB_INT_TARGET;
-    const char *libs = compile_rom ? (fp ? FB_LIB_ROM_FP : FB_LIB_ROM_INT)
-                                   : (fp ? FB_LIB_FP : FB_LIB_INT);
-    const char *cfg = compile_rom ? FB_CFG_FILE_ROM : FB_CFG_FILE;
+    const char *libs = mc_mode ? (fp ? FB_LIB_MC_FP : FB_LIB_MC_INT)
+                               : compile_rom ? (fp ? FB_LIB_ROM_FP : FB_LIB_ROM_INT)
+                                             : (fp ? FB_LIB_FP : FB_LIB_INT);
+    const char *cfg = mc_mode ? FB_CFG_FILE_MC
+                              : compile_rom ? FB_CFG_FILE_ROM : FB_CFG_FILE;
     char *cmd = 0;
     char *out = calloc(8192, 1);
     int e = -1;
+
+    // ROM/cartridge output is not supported in MC mode yet.
+    if (mc_mode && compile_rom)
+        return 0;
 
     // Erase all files
     unlink(asmname);
     unlink(objname);
     unlink(outname);
 
-    if (asprintf(&cmd, "%s " FB_PATHS " %s -c -o %s %s", fb_compiler, fb_target, asmname, basname) < 0)
+    if (asprintf(&cmd, "%s " FB_PATHS " %s%s -c -o %s %s", fb_compiler,
+                 fb_target, mc_mode ? " -mc" : "", asmname, basname) < 0)
     {
         fprintf(stderr, "%s: memory error.\n", basname);
         goto xit;
@@ -670,8 +705,9 @@ static int compile_cross(const char *basname, const char *asmname,
 
         // Assemble to object file
         free(cmd);
-        if (asprintf(&cmd, "%s %s %s-o %s -I %s/asminc %s", ca65_path,
-                     CA65_OPTS, fp ? "-D FASTBASIC_FP " : "", objname,
+        if (asprintf(&cmd, "%s %s %s%s-o %s -I %s/asminc %s", ca65_path,
+                     CA65_OPTS, fp ? "-D FASTBASIC_FP " : "",
+                     mc_mode ? "-D FB_MC " : "", objname,
                      fb_lib_path, asmname) < 0)
         {
             fprintf(stderr, "%s: memory error.\n", asmname);
@@ -1258,6 +1294,9 @@ int fbtest(const char *fname)
     }
     fclose(f);
 
+    if (mc_mode)
+        max_cycles *= mc_cycles_factor;
+
     // Check test specs
     if (!test)
     {
@@ -1323,6 +1362,21 @@ int fbtest(const char *fname)
 
     // basname: input basic file name
     char *basname = source_fname(base_name, "bas");
+
+    // In MC mode, skip editor tests, native-only tests, and tests that use
+    // handwritten bytecode in a companion assembly file.
+    int skip_test = 0;
+    if (mc_mode)
+    {
+        test &= ~test_native;
+        if ((test & test_editor) || !(test & test_cross) ||
+            companion_is_bytecode(basname))
+        {
+            skip_test = 1;
+            test = 0;
+        }
+    }
+
     // atbname: BASIC file converted to ATASCII
     char *atbname = build_fname(tag_name, "atb");
     // xexname: XEX file name (compiled from the cross-compiler)
@@ -1338,7 +1392,7 @@ int fbtest(const char *fname)
 
     // Generate ATASCII file for normal (non-editor) tests.  Editor tests
     // use the Document: section instead of the paired .bas file.
-    if (!(test & test_editor))
+    if (!(test & test_editor) && !skip_test)
         atascii_convert(basname, atbname);
 
     // Ok, do tests
@@ -1346,7 +1400,7 @@ int fbtest(const char *fname)
     char *cmd_out = calloc(65536, 1);
 
     // Write the cleanup manifest from the declarations in the .chk file.
-    if (!(test & test_editor))
+    if (!(test & test_editor) && !skip_test)
     {
         FILE *manifest = manifest_open(tag_name);
         if (manifest)
@@ -1625,23 +1679,26 @@ int fbtest(const char *fname)
             }
 
             // CARTRIDGE version:
-            if (verbose)
-                fprintf(stderr, "%s: compile cartridge fp cross\n", fname);
-            // Floating Point: cross
-            if (compile_cross(basname, asmname, objname, romname, 1,
-                              !(test & test_compile_error),
-                              error_pos_line, error_pos_column, 1))
-                break;
-
-            if (test & test_run)
+            if (!mc_mode)
             {
                 if (verbose)
-                    fprintf(stderr, "%s: run cartridge fp cross\n", fname);
-                // Now, runs and checks ROM
-                if (run_test_xex(romname, input_buf, expected_out, max_cycles, 1))
+                    fprintf(stderr, "%s: compile cartridge fp cross\n", fname);
+                // Floating Point: cross
+                if (compile_cross(basname, asmname, objname, romname, 1,
+                                  !(test & test_compile_error),
+                                  error_pos_line, error_pos_column, 1))
                     break;
-                if (check_test_files(fname, output_dir, checks, nchecks, exists, nexists))
-                    break;
+
+                if (test & test_run)
+                {
+                    if (verbose)
+                        fprintf(stderr, "%s: run cartridge fp cross\n", fname);
+                    // Now, runs and checks ROM
+                    if (run_test_xex(romname, input_buf, expected_out, max_cycles, 1))
+                        break;
+                    if (check_test_files(fname, output_dir, checks, nchecks, exists, nexists))
+                        break;
+                }
             }
         }
         if (0 != (test & test_int) && 0 != (test & test_cross))
@@ -1667,23 +1724,26 @@ int fbtest(const char *fname)
             }
 
             // CARTRIDGE version:
-            if (verbose)
-                fprintf(stderr, "%s: compile cartridge int cross\n", fname);
-            // Integer: cross
-            if (compile_cross(basname, asmname, objname, romname, 0,
-                              !(test & test_compile_error),
-                              error_pos_line, error_pos_column, 1))
-                break;
-
-            if (test & test_run)
+            if (!mc_mode)
             {
                 if (verbose)
-                    fprintf(stderr, "%s: run cartridge int cross\n", fname);
-                // Now, runs and checks ROM
-                if (run_test_xex(romname, input_buf, expected_out, max_cycles, 1))
+                    fprintf(stderr, "%s: compile cartridge int cross\n", fname);
+                // Integer: cross
+                if (compile_cross(basname, asmname, objname, romname, 0,
+                                  !(test & test_compile_error),
+                                  error_pos_line, error_pos_column, 1))
                     break;
-                if (check_test_files(fname, output_dir, checks, nchecks, exists, nexists))
-                    break;
+
+                if (test & test_run)
+                {
+                    if (verbose)
+                        fprintf(stderr, "%s: run cartridge int cross\n", fname);
+                    // Now, runs and checks ROM
+                    if (run_test_xex(romname, input_buf, expected_out, max_cycles, 1))
+                        break;
+                    if (check_test_files(fname, output_dir, checks, nchecks, exists, nexists))
+                        break;
+                }
             }
         }
 
@@ -1691,8 +1751,11 @@ int fbtest(const char *fname)
     }
     while(0);
 
-    printf("TEST '%s': %s\n", name,
-           test_ok ? "\e[42m passed \e[0m" : "\e[41m not passed \e[0m");
+    if (skip_test)
+        printf("TEST '%s': skipped (MC mode)\n", name);
+    else
+        printf("TEST '%s': %s\n", name,
+               test_ok ? "\e[42m passed \e[0m" : "\e[41m not passed \e[0m");
     free(cmd_out);
     free(error_data);
     free(input_buf);
@@ -1773,6 +1836,22 @@ int main(int argc, char **argv)
     }
 
     int pass = 0, fail = 0;
+
+    const char *mc_env = getenv("FBTEST_MC");
+    if (mc_env && *mc_env && strcmp(mc_env, "0") != 0)
+    {
+        mc_mode = 1;
+        output_dir = "build/tests-mc";
+        const char *cf = getenv("FBTEST_MC_CYCLES");
+        if (cf)
+        {
+            int v = atoi(cf);
+            if (v > 0)
+                mc_cycles_factor = v;
+        }
+    }
+    (void)MKDIR(output_dir);
+
     for(int i=optind; i<argc; i++)
         if (!fbtest(argv[i]))
             pass ++;

@@ -44,21 +44,25 @@ clean:
 	$(Q)rm -f $(TESTS_ATB)
 	$(Q)rm -f $(TESTS_LBL)
 	$(Q)rm -f $(TESTS_STAMP)
+	$(Q)rm -f $(TESTS_MC_XEX) $(TESTS_MC_ROM) $(TESTS_MC_ASM)
+	$(Q)rm -f $(TESTS_MC_OBJ) $(TESTS_MC_ATB)
 	$(Q)rm -f $(PEEPHOLE_COVERAGE_FILES)
 	$(Q)rmdir $(PEEPHOLE_COVERAGE_DIR) 2>/dev/null || true
-	$(Q)if [ -d build/tests ]; then \
-		for manifest in build/tests/.fbtest-manifest-*; do \
-			[ -f "$$manifest" ] || continue; \
-			while read -r kind path; do \
-				case "$$kind" in \
-					F) rm -f "$$path" ;; \
-					D) rmdir "$$path" 2>/dev/null || true ;; \
-				esac; \
-			done < "$$manifest"; \
-			rm -f "$$manifest"; \
-		done; \
-	fi
-	$(Q)rmdir build/tests 2>/dev/null || true
+	$(Q)for d in build/tests build/tests-mc; do \
+		if [ -d "$$d" ]; then \
+			for manifest in "$$d"/.fbtest-manifest-*; do \
+				[ -f "$$manifest" ] || continue; \
+				while read -r kind path; do \
+					case "$$kind" in \
+						F) rm -f "$$path" ;; \
+						D) rmdir "$$path" 2>/dev/null || true ;; \
+					esac; \
+				done < "$$manifest"; \
+				rm -f "$$manifest"; \
+			done; \
+		fi; \
+	done
+	$(Q)rmdir build/tests build/tests-mc 2>/dev/null || true
 	$(Q)rm -f $(RUNTEST_OBJS) $(RUNTEST) $(RUNTEST_OBJS:.o=.d)
 
 .PHONY: distclean

@@ -35,6 +35,7 @@ class compiler
     bool optimize;
     bool show_stats;
     bool show_text;
+    bool mc;
     bool mc_check;
     unsigned short_text;
 

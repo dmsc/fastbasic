@@ -1,0 +1,6 @@
+Name: MC strings, string arrays and DATA
+Test: run-cross
+Output:
+abcdef
+A"B
+Hi

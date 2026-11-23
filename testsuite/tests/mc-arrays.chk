@@ -1,0 +1,6 @@
+Name: MC arrays and strings
+Test: run-cross
+Output:
+25
+15
+abcdef

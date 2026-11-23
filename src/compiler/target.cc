@@ -36,6 +36,8 @@ class target_file
     std::vector<std::string> ca65_args;
     std::string lib_name;
     std::string cfg_name;
+    std::string lib_name_mc;
+    std::string cfg_name_mc;
     std::string bin_ext;
     target_file(std::vector<std::string> target_path) : target_path(target_path) {}
     void read_file(std::string fname);
@@ -90,9 +92,17 @@ void target_file::read_file(std::string fname)
             {
                 lib_name = args;
             }
+            else if(key == "library-mc")
+            {
+                lib_name_mc = args;
+            }
             else if(key == "config")
             {
                 cfg_name = args;
+            }
+            else if(key == "config-mc")
+            {
+                cfg_name_mc = args;
             }
             else if(key == "extension")
             {
@@ -135,6 +145,8 @@ void target::load(std::vector<std::string> target_path,
     f.read_file(fname);
     lib_name = f.lib_name;
     cfg_name = f.cfg_name;
+    lib_name_mc = f.lib_name_mc;
+    cfg_name_mc = f.cfg_name_mc;
     bin_extension = f.bin_ext;
     ca65_args_ = f.ca65_args;
     // Process all syntax files:

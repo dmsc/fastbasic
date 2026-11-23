@@ -45,6 +45,7 @@ static int show_help()
                  " -l\t\twrite a long BASIC listing of the parsed source\n"
                  " -l:<extension>\tspecify the extension of the BASIC listing\n"
                  " -ls:<num>\twrite a shortened/abbreviated BASIC listing with num columns\n"
+                 " -mc\t\tcompile to machine code (XEX targets)\n"
                  " -mc-check\tverify MC operand table against the token stream\n"
                  " -c\t\tonly compile to assembler, don't produce binary\n"
                  " -keep\t\tkeep intermediate files on compilation\n"
@@ -189,6 +190,10 @@ int main(int argc, char **argv)
             comp.mc_check = true;
             one_step = true;
         }
+        else if(arg == "-mc")
+        {
+            comp.mc = true;
+        }
         else if(arg == "-g")
             do_listing = true;
         else if(arg.empty())
@@ -308,6 +313,20 @@ int main(int argc, char **argv)
     std::string lib_name = os::compiler_path(tgt.lib());
     std::string cfg_file =
         cfg_file_def.size() ? cfg_file_def : os::compiler_path(tgt.cfg());
+    if(comp.mc)
+    {
+        if(tgt.bin_ext() != ".xex" || tgt.lib_mc().empty())
+            return show_error("MC output is only supported for XEX targets");
+        lib_name = os::compiler_path(tgt.lib_mc());
+        if(cfg_file_def.empty())
+        {
+            if(tgt.cfg_mc().empty())
+                return show_error("target has no MC linker configuration");
+            cfg_file = os::compiler_path(tgt.cfg_mc());
+        }
+        asm_opts.push_back("-D");
+        asm_opts.push_back("FB_MC");
+    }
     asm_opts.insert(asm_opts.end(), tgt.ca65_args().begin(), tgt.ca65_args().end());
 
     // Guess final exe file name

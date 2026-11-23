@@ -435,6 +435,7 @@ COMPILER_SRC=\
 	looptype.cc\
 	main.cc\
 	mc-tokens.cc\
+	mcode.cc\
 	os.cc\
 	parser.cc\
 	parser-actions.cc\
@@ -734,6 +735,7 @@ BUILD_FOLDERS=\
  build/obj/tests\
  build/obj\
  build/tests\
+ build/tests-mc\
  build\
 
 

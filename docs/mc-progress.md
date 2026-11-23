@@ -134,3 +134,65 @@ Required MC-mode changes:
 
 - Stage 3: host MC emitter, shim fallback, minimal templates, USR templates,
   and `FBTEST_MC`/`test-mc`.
+
+## 2026-11-23 — Stage 3: host MC emitter
+
+- Added `-mc` to the cross compiler.  Target files gained `library-mc` and
+  `config-mc`; `atari-int`/`atari-fp` select the MC libraries.  MC is limited
+  to `.xex` targets for now.
+- Added `src/compiler/mcode.cc/.h`:
+  - shared header/variable/label layout with the bytecode path;
+  - token templates for `END`, `NUM`, `BYTE`, `0`, `1`, `PUSH`, `PUSH_0/1`,
+    `PUSH_NUM`, `PUSH_BYTE`, `JUMP`, `CALL`, `RET`, `CJUMP`, `CNJUMP`,
+    `CRET`, `CNRET`, `PUSH_SADDR`, `POP_SADDR`, `USR_PARAM`;
+  - special `CSTRING` and `USR_ADDR`/`USR_CALL` emission;
+  - generic `jsr EXE_x` fallback for tokens without operands and the
+    `MC_CALL` shim for tokens with operands;
+  - DATA-block tracking so data bytes are not mistaken for operands.
+- Fixed an important startup bug: MC entry now sets `Y = sptr` before
+  `jmp bytecode_start`.  Without it the first `PUSH` wrote with a stale Y and
+  the first function call returned a wrong value.
+- fbtest MC mode (`FBTEST_MC=1`):
+  - output dir `build/tests-mc`;
+  - compiles with `-mc`, assembles with `-D FB_MC`, links with the MC
+    libraries;
+  - skips editor/native-only tests, the ROM variant, and bytecode companion
+    assembly;
+  - scales `Max-cycles` by 3 (`FBTEST_MC_CYCLES` overrides);
+  - the bytecode `sptr` address check at `$8E` is skipped in MC mode (the MC
+    `sptr` lives at a different ZP address).
+- Added `make test-mc` and clean rules for `build/tests-mc`.
+- Added 6 tests: `mc-loops`, `mc-recursion`, `mc-strings-data`, `mc-usr3`,
+  `mc-arrays`, `mc-vars200` (`Test: run-cross`).  They pass in both modes.
+
+### First MC sizes (bytes, XEX; shims = `jsr MC_CALL` count)
+
+| Program | Bytecode | MC | Shims |
+|:--------|---------:|---:|------:|
+| `mc-loops` | 967 | 1010 | 16 |
+| `mc-recursion` | 714 | 739 | 6 |
+| `mc-strings-data` | 830 | 879 | 11 |
+| `mc-usr3` | 567 | 633 | 2 |
+| `mc-arrays` | 1118 | 1216 | 20 |
+| `mc-vars200` | 1446 | 2616 | 203 |
+| `sieve` (sample) | 1146 | 1312 | - |
+| `pi` (sample) | 2183 | 3620 | - |
+
+Total shim calls in the 115 generated MC test programs: 3061.  Cycle
+measurement is added in Stage 6.
+
+### Verification
+
+- `make -j8 test`: **171/171 passed**.
+- `make test-mc`: **171/171 passed** (56 skipped: editor tests, native-only
+  tests, and the bytecode `interp-page-cross` test).  The 6 new tests run with
+  both int and fp variants.
+- Full clean rebuild: `Baseline: 0 differences (536 files)`.
+
+### Commits
+
+- Pending: Stage 3 commit.
+
+### Next
+
+- Stage 4: replace the shim token by token, starting with variables.

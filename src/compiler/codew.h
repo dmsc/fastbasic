@@ -186,6 +186,13 @@ class codew
         else
             throw std::runtime_error("internal error: not a variable");
     }
+    std::string get_varn_name() const
+    {
+        if(type == varn)
+            return str;
+        else
+            throw std::runtime_error("internal error: not a variable");
+    }
     std::string get_tok() const
     {
         if(type == tok)
