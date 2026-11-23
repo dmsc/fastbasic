@@ -27,6 +27,7 @@
 ; Floating Point TIME function
 ; ----------------------------
 
+.include "mc.inc"
         .import         push_fr0
         .importzp       next_instruction
 
@@ -61,7 +62,7 @@ retry:  lda     RTCLOK+2
         jsr     IFP
         ; Add
         jsr     FADD
-        jmp     next_instruction
+        NEXT
 .endproc
 
 fp_256: ; 256 in floating point

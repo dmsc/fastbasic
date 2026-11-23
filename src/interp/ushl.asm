@@ -27,6 +27,7 @@
 ; Shift Left (multiplies by 2)
 ; ----------------------------
 
+.include "mc.inc"
         .importzp       next_instruction
 
         .segment        "RUNTIME"
@@ -38,7 +39,7 @@
         rol
         tax
         tya
-        jmp     next_instruction
+        NEXT
 .endproc
 
         .include "deftok.inc"

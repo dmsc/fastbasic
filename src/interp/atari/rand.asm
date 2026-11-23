@@ -27,6 +27,7 @@
 ; Random integer
 ; --------------
 
+.include "mc.inc"
         .importzp       tmp1, tmp2, next_instruction
 
         .include        "target.inc"
@@ -60,7 +61,7 @@ scale:  lsr     tmp2
         dey
         bne     scale
         ldx     tmp2
-xit:    jmp     next_instruction
+xit:    NEXT
 .endproc
 
         .include "deftok.inc"

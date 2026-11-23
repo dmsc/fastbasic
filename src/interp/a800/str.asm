@@ -27,6 +27,7 @@
 ; Print 16bit number
 ; ------------------
 
+.include "mc.inc"
 .ifdef FASTBASIC_FP
         .export         int_to_fp, fp_to_str
 .endif
@@ -44,7 +45,7 @@ EXE_INT_STR:          ; AX = STRING( AX )
 .ifdef FASTBASIC_FP
         jsr     int_to_fp
         jsr     fp_to_str
-        jmp     next_instruction
+        NEXT
 .endif
 
 int_to_fp:
@@ -92,7 +93,7 @@ ploop:  iny
 .ifdef FASTBASIC_FP
         rts
 .else
-        jmp     next_instruction
+        NEXT
 .endif
 
         .include "deftok.inc"

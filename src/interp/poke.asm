@@ -27,6 +27,7 @@
 ; Writes an 8-bit value to an address
 ; -----------------------------------
 
+.include "mc.inc"
         .importzp       next_instruction, saddr
 
         .segment        "RUNTIME"
@@ -34,7 +35,7 @@
 .proc   EXE_POKE  ; POKE SADDR, A
         ldy     #0
         sta     (saddr), y
-        jmp     next_instruction
+        NEXT
 .endproc
 
         .include "deftok.inc"

@@ -27,6 +27,7 @@
 ; Print a tabulation (comma separator in print)
 ; ---------------------------------------------
 
+.include "mc.inc"
         .import         putc, stack_l, print_str_tmp1
         .importzp       sptr, next_instruction, tmp1, tmp2, tmp3
         .exportzp       PRINT_RTAB_ARG
@@ -58,7 +59,7 @@ ok:
 .proc   EXE_PRINT_TAB   ; PRINT TAB up to column N
         sta     PRINT_RTAB_ARG
         jsr     do_tab
-        jmp     next_instruction
+        NEXT
 .endproc
 
 .proc   EXE_PRINT_RTAB  ; PRINT RTAB, next string aligned to column N

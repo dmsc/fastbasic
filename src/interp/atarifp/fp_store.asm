@@ -27,6 +27,7 @@
 ; Store Floating Point number to address
 ; --------------------------------------
 
+.include "mc.inc"
         .import         pop_fr0
         .importzp       next_instruction, saddr
 
@@ -40,7 +41,7 @@
         jsr     FST0R
         ; Pop FP stack
         jsr     pop_fr0
-        jmp     next_instruction
+        NEXT
 .endproc
 
         .include "deftok.inc"

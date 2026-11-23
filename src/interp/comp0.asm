@@ -27,6 +27,7 @@
 ; Boolean constants and conversion
 ; --------------------------------
 
+.include "mc.inc"
         .export         pushXX_set0
         .import         stack_l, stack_h, pushAX
         .importzp       next_instruction, sptr
@@ -46,7 +47,7 @@
 .proc   EXE_0
         lda     #0
         tax
-        jmp     next_instruction
+        NEXT
 .endproc
 
 .proc   EXE_PUSH_1; push AX, load 1
@@ -56,7 +57,7 @@
 .proc   EXE_1
         lda     #1
         ldx     #0
-        jmp     next_instruction
+        NEXT
 .endproc
 
 .proc   EXE_COMP_0  ; AX = AX != 0
@@ -64,7 +65,7 @@
         bne     EXE_1
         txa
         bne     EXE_1
-        jmp     next_instruction
+        NEXT
 .endproc
 
         .include "deftok.inc"

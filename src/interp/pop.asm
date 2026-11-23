@@ -27,6 +27,7 @@
 ; Stack pop
 ; ---------
 
+.include "mc.inc"
         .importzp       next_ins_incsp
         .import stack_l, stack_h
 
@@ -35,7 +36,7 @@
 .proc   EXE_POP ; pop AX from stack
         lda     stack_l, y
         ldx     stack_h, y
-        jmp     next_ins_incsp
+        NEXT_INCSP
 .endproc
 
         .include "deftok.inc"

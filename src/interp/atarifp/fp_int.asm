@@ -27,6 +27,7 @@
 ; Convert FP to integer
 ; ---------------------
 
+.include "mc.inc"
         .import         neg_AX, pop_fr0
         .importzp       IOERROR, next_instruction
 
@@ -57,7 +58,7 @@ ok:     lda     FR0
 
         jsr     neg_AX
 pos:
-        jmp     next_instruction
+        NEXT
 .endproc
 
         .include "deftok.inc"

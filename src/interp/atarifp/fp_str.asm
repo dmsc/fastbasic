@@ -27,6 +27,7 @@
 ; Convert Floating Point number to string
 ; ---------------------------------------
 
+.include "mc.inc"
         .import         pop_fr0, fp_to_str
         .importzp       next_instruction
 
@@ -37,7 +38,7 @@
         pha
         jsr     pop_fr0
         pla
-        jmp     next_instruction
+        NEXT
 .endproc
 
         .include "deftok.inc"

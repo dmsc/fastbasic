@@ -27,6 +27,7 @@
 ; Floating Point Absolute and Negative
 ; ------------------------------------
 
+.include "mc.inc"
         .importzp       next_instruction
 
         .include "atari.inc"
@@ -36,14 +37,14 @@
 .proc   EXE_FP_ABS
         asl     FR0
         lsr     FR0
-        jmp     next_instruction
+        NEXT
 .endproc
 
 .proc   EXE_FP_NEG
         lda     FR0
         eor     #$80
         sta     FR0
-        jmp     next_instruction
+        NEXT
 .endproc
 
         .include "deftok.inc"

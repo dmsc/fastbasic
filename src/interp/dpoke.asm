@@ -27,6 +27,7 @@
 ; Writes a 16-bit value to an address
 ; -----------------------------------
 
+.include "mc.inc"
         .importzp       next_instruction, saddr
 
         .segment        "RUNTIME"
@@ -37,7 +38,7 @@
         iny
         txa
         sta     (saddr), y
-        jmp     next_instruction
+        NEXT
 .endproc
 
         .include "deftok.inc"

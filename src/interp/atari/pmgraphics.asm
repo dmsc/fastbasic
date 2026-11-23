@@ -27,6 +27,7 @@
 ; PMGRAPHICS: P/M graphic setup
 ; -----------------------------
 
+.include "mc.inc"
         .export         PMGBASE, PMGMODE
         .import         err_nomem
         .importzp       array_ptr, next_instruction
@@ -81,7 +82,7 @@ mem_ok:
         dey
         bpl     :-
 
-        jmp     next_instruction
+        NEXT
 .endproc
 
 mask_tab:

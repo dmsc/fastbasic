@@ -27,6 +27,7 @@
 ; Store value into variable
 ; -------------------------
 
+.include "mc.inc"
         .import         get_op_var, alloc_array
         .importzp       next_instruction, tmp2, move_dest
 
@@ -68,7 +69,7 @@ save_h: sta     $FF01, x
 save_l: sta     $FF00, x
         ldx     tmp2+1          ; Restore X
 .endif
-        jmp     next_instruction
+        NEXT
 .endproc
 
         .include "deftok.inc"

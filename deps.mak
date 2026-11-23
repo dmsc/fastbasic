@@ -18,9 +18,11 @@
 
 # Make dependencies
 
-$(A800_FP_OBJS): src/deftok.inc
-$(A800_OBJS): src/deftok.inc
-$(MC_FP_OBJS) $(MC_INT_OBJS): src/deftok.inc
+$(A800_FP_OBJS): src/deftok.inc src/mc.inc
+$(A800_OBJS): src/deftok.inc src/mc.inc
+$(A800_FP_ROM_OBJS) $(A800_ROM_OBJS): src/deftok.inc src/mc.inc
+$(A5200_OBJS): src/mc.inc
+$(MC_FP_OBJS) $(MC_INT_OBJS): src/deftok.inc src/mc.inc
 build/obj/fp/parse.o: src/parse.asm build/gen/fp/basic.asm
 build/obj/int/parse.o: src/parse.asm build/gen/int/basic.asm
 

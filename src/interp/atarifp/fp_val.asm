@@ -27,6 +27,7 @@
 ; Convert string to floating point
 ; --------------------------------
 
+.include "mc.inc"
         .import         push_fr0, get_str_eol
         .importzp       IOERROR, next_instruction
 
@@ -41,7 +42,7 @@
         bcc     :+
         lda     #18
         sta     IOERROR
-:       jmp     next_instruction
+:       NEXT
 .endproc
 
         .include "deftok.inc"

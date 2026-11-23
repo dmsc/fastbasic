@@ -27,6 +27,7 @@
 ; Division and Modulus
 ; --------------------
 
+.include "mc.inc"
         .import         neg_AX, stack_l, stack_h
         .importzp       tmp1, tmp2, tmp3, divmod_sign, next_ins_incsp, sptr
 
@@ -39,7 +40,7 @@
         bit     divmod_sign
         bpl     pos
 neg:    jsr     neg_AX
-pos:    jmp     next_ins_incsp
+pos:    NEXT_INCSP
 .endproc
 
 .proc   EXE_MOD  ; AX = (SP+) % AX
@@ -47,7 +48,7 @@ pos:    jmp     next_ins_incsp
         ldx     tmp2+1
         bit     divmod_sign
         bvs     EXE_DIV::neg
-        jmp     next_ins_incsp
+        NEXT_INCSP
 .endproc
 
 ; Adjust sign for SIGNED div/mod operations

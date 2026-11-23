@@ -27,6 +27,7 @@
 ; Integer to Floating Point
 ; -------------------------
 
+.include "mc.inc"
         .import         push_fr0, int_to_fp
         .importzp       next_instruction
 
@@ -40,7 +41,7 @@
         pla
         ; Convert to FP
         jsr     int_to_fp
-        jmp     next_instruction
+        NEXT
 .endproc
 
         .include "deftok.inc"

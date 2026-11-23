@@ -27,6 +27,7 @@
 ; Multiplication
 ; --------------
 
+.include "mc.inc"
         .import         stack_l, stack_h
         .importzp       tmp1, tmp2, tmp3, next_ins_incsp
 
@@ -68,7 +69,7 @@
 
         lda     tmp1            ; Load the result
         ldx     tmp1+1
-        jmp     next_ins_incsp
+        NEXT_INCSP
 .endproc
 
         .include "deftok.inc"

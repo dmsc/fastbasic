@@ -27,6 +27,7 @@
 ; POSITION: setup ROW and COLUMN for PLOT/PRINT
 ; ---------------------------------------------
 
+.include "mc.inc"
         .import         stack_l, stack_h
         .importzp       next_ins_incsp
 
@@ -43,7 +44,7 @@
         ldx     stack_h, y
         stx     COLCRS+1
 
-        jmp     next_ins_incsp
+        NEXT_INCSP
 .endproc
 
         .include "deftok.inc"

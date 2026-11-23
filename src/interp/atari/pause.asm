@@ -27,6 +27,7 @@
 ; Pause for a number of jiffies
 ; -----------------------------
 
+.include "mc.inc"
         .importzp       next_instruction
 
         .include        "target.inc"
@@ -44,7 +45,7 @@ wait:   lda     RTCLOK2
         bne     wait
         dex
         bne     wait
-        jmp     next_instruction
+        NEXT
 .endproc
 
         .include "deftok.inc"

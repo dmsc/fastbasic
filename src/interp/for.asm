@@ -27,6 +27,7 @@
 ; FOR/NEXT and integer comparisons
 ; --------------------------------
 
+.include "mc.inc"
         .import         stack_l, stack_h, pushAX
         .importzp       next_ins_incsp, sptr, tmp3, cptr
 
@@ -119,7 +120,7 @@ positive:
 .proc   set0
         lda     #0
         tax
-        jmp     next_ins_incsp
+        NEXT_INCSP
 .endproc
 
 .proc   EXE_GT  ; AX = (SP+) <= AX
@@ -134,7 +135,7 @@ positive:
 .proc   set1
         lda     #1
         ldx     #0
-        jmp     next_ins_incsp
+        NEXT_INCSP
 .endproc
 
 

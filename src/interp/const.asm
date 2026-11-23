@@ -27,6 +27,7 @@
 ; Load constants (Byte/Word and String)
 ; -------------------------------------
 
+.include "mc.inc"
         .import         pushAX
         .importzp       next_instruction, cptr
         .export         inc_cptr_1, inc_cptr_2
@@ -50,7 +51,7 @@
         iny                     ; 2     1
         sty     cptr            ; 3     2
         bcs     inc_cptr_hi     ; 2 =30 2 =18
-        jmp     next_instruction
+        NEXT
 .endproc
 
 .proc   EXE_PUSH_BYTE; push AX, load BYTE
@@ -63,7 +64,7 @@
 ::inc_cptr_1:
         inc     cptr
         beq     inc_cptr_hi
-        jmp     next_instruction
+        NEXT
 .endproc
 
 .proc   EXE_CSTRING     ; AX = address of string
@@ -78,7 +79,7 @@
         bcc     xit
 ::inc_cptr_hi:
         inc     cptr+1
-xit:    jmp     next_instruction
+xit:    NEXT
 .endproc
 
         .include "deftok.inc"

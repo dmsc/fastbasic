@@ -27,6 +27,7 @@
 ; PUT character or PUT EOL
 ; ------------------------
 
+.include "mc.inc"
         .import         putc
         .importzp       next_instruction
 
@@ -34,7 +35,7 @@
 
 EXE_PUT:                ; PUT character
         jsr     putc
-        jmp     next_instruction
+        NEXT
 
         .include "deftok.inc"
         deftoken "PUT"

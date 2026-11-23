@@ -27,6 +27,7 @@
 ; Floating Point SGN
 ; ------------------
 
+.include "mc.inc"
         .importzp       next_instruction
 
         .include "atari.inc"
@@ -46,7 +47,7 @@
         sty     FR0+3
         sty     FR0+4
         sty     FR0+5
-zero:   jmp     next_instruction
+zero:   NEXT
 .endproc
 
         .include "deftok.inc"

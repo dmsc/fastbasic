@@ -27,6 +27,7 @@
 ; String copy (assign) and concatenate
 ; ------------------------------------
 
+.include "mc.inc"
         .import         alloc_array
         .importzp       array_ptr, tmp1, saddr, next_instruction
         .importzp       move_source, move_dest, move_loop
@@ -77,7 +78,7 @@ alloc:
 
         ; Copy data
 cloop:  jsr     move_loop
-xit:    jmp     next_instruction
+xit:    NEXT
 .endproc
 
 ; Concatenate the source string to the end of the destination string

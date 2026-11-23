@@ -27,6 +27,7 @@
 ; INPUT string
 ; ------------
 
+.include "mc.inc"
         .importzp       IOCHN, IOERROR, next_instruction
         .export         line_buf
 
@@ -70,7 +71,7 @@ no_eol:
         stx     line_buf - 1    ; Assume that this location is available
         lda     #<(line_buf-1)
         ldx     #>(line_buf-1)
-        jmp     next_instruction
+        NEXT
 .endproc
 
         .include "deftok.inc"
