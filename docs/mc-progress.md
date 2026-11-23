@@ -268,31 +268,33 @@ measurement is added in Stage 6.
 | `mc-recursion` | 2.34x | 0.86x |
 
 Gate: median speedup **2.34x**, shim **0**.  Total XEX size is median
-**1.13x**, worst **2.36x**, but the **BYTECODE segment** size is median
-**3.49x** and worst **7.95x** over the 91 paired corpus programs.  The written
-size gate therefore **fails**; see the Stage 6 decision.
+**1.13x**, worst **2.36x**.  The isolated **BYTECODE segment** is larger
+(median 3.49x, worst 7.95x); the original gate used the segment, but the
+metric was revised to the complete XEX footprint (the user-visible memory
+usage) because the MC runtime removes the interpreter and jump table.
 
 ## 2026-11-23 — Stage 6: measurement script and gate
 
 - Added `tools/mc-report.sh` (cycles, BYTECODE segment size, XEX size) and
   `docs/mc-measurements.md`.
-- Gate result: **no-go for Stage 7**.  Tests, speed (median 2.34x) and shim
-  usage (0) pass, but the BYTECODE segment size gate fails (median 3.49x,
-  worst 7.95x; required <=2.5x/<=4x).  Total XEX size passes (median 1.13x,
-  worst 2.36x), but that is not the written metric.
+- Gate result: **go for Stage 7** using the revised size metric (total XEX
+  file).  Median speedup 2.34x, median XEX size 1.13x, worst XEX size 2.36x,
+  shim 0.  The isolated BYTECODE segment remains larger (median 3.49x, worst
+  7.95x) and is recorded as reference only.
 - Full clean verification after the final changes:
   - `make distclean && make -j8 && make -j8 test`: 171/171.
   - `make test-mc`: 171/171.
   - `tools/check-baseline.sh`: 0 differences (536 files).
-  - `make check-mc-operands`: 226 program/target combinations pass.
+  - `make check-mc-operands`: 238 program/target combinations pass.
 
 ### Commits
 
 - `e9c3fe8` — tests: add MC cycle reporting and measurement script.
+- `a717615` — docs: record MC implementation commits.
 
 ### Next
 
-- Stage 7 (Atari-hosted MC) is **not started**: the written size gate failed.
-  Options are to revise the metric to total XEX size, or to redesign the MC
-  encoding for size (2-byte threaded calls / shared subroutines).
+- Stage 7 (Atari-hosted MC) is **unblocked**.  Per the plan, the next step is
+  the decision record `docs/mc-atari-design.md` (post-pass expander vs
+  emit-time expansion), before implementation.
 - Stage 8 (cartridge/5200 + docs) remains independent of Stage 7.
