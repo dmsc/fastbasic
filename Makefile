@@ -476,7 +476,6 @@ COMPILER_SRC=\
 	looptype.cc\
 	main.cc\
 	mc-tokens.cc\
-	mc-peephole.cc\
 	mcode.cc\
 	os.cc\
 	parser.cc\

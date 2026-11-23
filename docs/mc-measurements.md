@@ -13,10 +13,10 @@ XEX (integer variant when a test has both variants).  "Code" is the size of the
 
 | Program | Cycles (bytecode) | Cycles (MC) | Speedup | Code (bytecode) | Code (MC) | Code ratio | XEX (bytecode) | XEX (MC) | XEX ratio |
 |:--------|------------------:|------------:|--------:|----------------:|----------:|-----------:|---------------:|---------:|----------:|
-| `sieve` | 132079174 | 53031543 | 2.49x | 196 | 667 | 3.40x | 1146 | 1289 | 1.12x |
-| `pi` | 138579450 | 78375797 | 1.77x | 832 | 4106 | 4.94x | 2183 | 5029 | 2.30x |
-| `ahlbench` | 229718612 | 228342465 | 1.01x | 420 | 1363 | 3.25x | 1937 | 2668 | 1.38x |
-| `mc-loops` | 11275 | 4585 | 2.46x | 69 | 294 | 4.26x | 967 | 842 | 0.87x |
+| `sieve` | 132079174 | 52670524 | 2.51x | 196 | 643 | 3.28x | 1146 | 1265 | 1.10x |
+| `pi` | 138579450 | 78352351 | 1.77x | 832 | 4034 | 4.85x | 2183 | 4957 | 2.27x |
+| `ahlbench` | 229718612 | 228334008 | 1.01x | 420 | 1291 | 3.07x | 1937 | 2596 | 1.34x |
+| `mc-loops` | 11275 | 4566 | 2.47x | 69 | 286 | 4.14x | 967 | 806 | 0.83x |
 | `mc-recursion` | 20264 | 7920 | 2.56x | 43 | 146 | 3.40x | 714 | 565 | 0.79x |
 
 `ahlbench` is the dedicated FP benchmark test.  `sieve` and `pi` are the
@@ -51,9 +51,9 @@ loop and the jump table, so the total footprint is the user-relevant measure.
 | Criterion | Required | Measured | Result |
 |:----------|:---------|:---------|:-------|
 | Non-skipped tests | all pass | 172/172 (int+fp) | pass |
-| Median speedup | >= 2.0x | 2.46x | pass |
-| Median XEX size | <= 2.5x | 1.12x | pass |
-| Worst XEX size | <= 4x | 2.30x | pass |
+| Median speedup | >= 2.0x | 2.47x | pass |
+| Median XEX size | <= 2.5x | 1.10x | pass |
+| Worst XEX size | <= 4x | 2.27x | pass |
 | Shim usage | 0 | 0 | pass |
 
 **Decision: go for Stage 7.**  The isolated `BYTECODE` segment is larger
@@ -97,3 +97,31 @@ code.
 
 The new regression test `mc-proc-args` covers 3/2/0-parameter PROCs, nested
 calls, a zero-argument call inside an expression, and a tail call.
+
+## FOR initial-value optimization
+
+The MC-only template rule rewrites the FOR initialization:
+
+```text
+VAR_ADDR v ; SADDR ; PUSH ; <initial expression> ; DPOKE
+```
+
+into:
+
+```text
+VAR_ADDR v ; PUSH ; <initial expression> ; VAR_STORE v
+```
+
+The pushed address is the loop-variable address that `FOR`/`FOR_NEXT` keeps
+on the stack.  The initial value is already in `AX`, so a direct `VAR_STORE`
+avoids the indirect `DPOKE` through `SADDR`.  This shortened every benchmark
+that contains a loop and changed `pi` from 4,106 to 4,034 bytes of code
+(XEX 5,029 -> 4,957, 2.30x -> 2.27x); `sieve` went from 667 to 643 bytes
+(XEX 1,289 -> 1,265); `mc-loops` from 294 to 286 bytes (XEX 842 -> 806).
+Cycles changed only in loop setup (for example `sieve` 53,031,543 ->
+52,670,524).
+
+The MC peepholes are now part of `src/compiler/peephole.cc`: the FOR rule is a
+normal `peep_rule` selected by the `mc` flag, and the whole-program PROC
+call-argument pass runs at the end of the same `do_peephole()` entry point.
+The separate `mc-peephole.cc/.h` files were removed.

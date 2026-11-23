@@ -355,3 +355,28 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Results: `pi` MC cycles 78,375,797 (1.77x), code 4,106 bytes, XEX 5,029
   (2.30x); `mc-recursion` 7,920 cycles (2.56x), code 146 bytes, XEX 565.
   Gate remains pass (median speedup 2.46x, median XEX 1.12x, worst 2.30x).
+
+## 2026-11-23 — Post-gate cleanup 3: FOR initialization
+
+- Added an MC-only FOR rule to the normal peephole table.  The initial value
+  was stored through the address left by `VAR_SADDR`:
+  `VAR_ADDR v ; SADDR ; PUSH ; <expr> ; DPOKE`.  The `PUSH` is the
+  loop-variable address kept for `FOR`/`FOR_NEXT`; MC keeps the value in
+  `AX`, so the rule replaces `SADDR ... DPOKE` with `VAR_STORE v`.
+- Moved the MC-specific peepholes out of `mc-peephole.cc/.h` and into
+  `peephole.cc`, where they use the existing template pattern matcher.  The
+  new growth point is `make_mc_peephole_rules()`, selected by the `mc` flag
+  of `do_peephole(code, mc, s)`.  The whole-program PROC call-argument pass
+  remains procedural (it needs label/parameter information) but now runs at
+  the end of the same entry point.
+- Verification after a full rebuild:
+  - `make test`: 172/172.
+  - `make test-mc`: 172/172.
+  - Baseline: 0 differences (540 files).
+  - `make check-mc-tokens`: 63 templated tokens, consistent.
+  - `make check-mc-operands`: 240 programs pass.
+- Results: `pi` MC cycles 78,352,351 (1.77x), code 4,034 bytes, XEX 4,957
+  (2.27x); `sieve` 52,670,524 cycles, code 643, XEX 1,265; `mc-loops` 4,566
+  cycles, code 286, XEX 806; `mc-recursion` unchanged at 7,920 cycles, code
+  146, XEX 565.  Gate remains pass (median speedup 2.47x, median XEX 1.10x,
+  worst 2.27x).

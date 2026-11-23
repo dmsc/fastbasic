@@ -23,4 +23,9 @@
 #include "codew.h"
 #include <vector>
 
-void do_peephole(std::vector<codew> &code);
+class parse;
+
+// The mc flag enables peephole rules that are only valid for the machine-code
+// target.  When mc is set, s supplies the label information used by the
+// whole-program MC passes.
+void do_peephole(std::vector<codew> &code, bool mc = false, parse *s = nullptr);
