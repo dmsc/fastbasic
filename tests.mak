@@ -70,13 +70,17 @@ PEEPHOLE_COVERAGE_DIR := build/peephole-coverage
 PEEPHOLE_COVERAGE_ASM = \
 	$(PEEPHOLE_COVERAGE_BAS:testsuite/tests/%.bas=$(PEEPHOLE_COVERAGE_DIR)/%.atari-int.asm) \
 	$(PEEPHOLE_COVERAGE_BAS:testsuite/tests/%.bas=$(PEEPHOLE_COVERAGE_DIR)/%.atari-fp.asm)
+PEEPHOLE_COVERAGE_MC_ASM = \
+	$(PEEPHOLE_COVERAGE_BAS:testsuite/tests/%.bas=$(PEEPHOLE_COVERAGE_DIR)/%.atari-int.mc.asm) \
+	$(PEEPHOLE_COVERAGE_BAS:testsuite/tests/%.bas=$(PEEPHOLE_COVERAGE_DIR)/%.atari-fp.mc.asm)
 PEEPHOLE_COVERAGE_FILES = \
 	$(PEEPHOLE_COVERAGE_DIR)/debug.log \
 	$(PEEPHOLE_COVERAGE_DIR)/patterns \
 	$(PEEPHOLE_COVERAGE_DIR)/matches \
 	$(PEEPHOLE_COVERAGE_DIR)/applied \
 	$(PEEPHOLE_COVERAGE_DIR)/missing \
-	$(PEEPHOLE_COVERAGE_ASM)
+	$(PEEPHOLE_COVERAGE_ASM) \
+	$(PEEPHOLE_COVERAGE_MC_ASM)
 
 RUNTEST_OBJS=build/obj/tests/fbtest.o $(MINI65_SRC:%.c=build/obj/tests/%.o)
 

@@ -4,7 +4,8 @@
 #
 # The compiler prints every rule and every successful match when
 # FASTBASIC_PEEPHOLE_DEBUG is set.  Compile the test sources with both
-# targets, collect the matches, and fail if any rule was not reached.
+# targets in bytecode and MC modes, collect the matches, and fail if any
+# rule was not reached.
 #
 set -eu
 
@@ -29,6 +30,10 @@ for src in testsuite/tests/*.bas; do
         FASTBASIC_PEEPHOLE_DEBUG=1 \
             "$compiler" -target-path:compiler -syntax-path:src/syntax \
             -t:"$target" -c -o "$out/$name.$target.asm" "$src" \
+            2>>"$log" >/dev/null || true
+        FASTBASIC_PEEPHOLE_DEBUG=1 \
+            "$compiler" -target-path:compiler -syntax-path:src/syntax \
+            -t:"$target" -mc -c -o "$out/$name.$target.mc.asm" "$src" \
             2>>"$log" >/dev/null || true
     done
 done
