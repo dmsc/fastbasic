@@ -38,13 +38,18 @@
         .exportzp       move_source
         .exportzp       move_dest
         .exportzp       move_ins, move_loop
+.ifdef FB_MC
+        .exportzp       mc_a, mc_x, mc_vec
+.endif
 
         ; From clearmem.asm
         .import         clear_data
         .importzp       saved_cpu_stack
 
         ; From jumptab.asm
+.ifndef FB_MC
         .import         __JUMPTAB_RUN__
+.endif
 
         ; From soundoff.asm
         .import         SOUND_OFF
@@ -65,6 +70,14 @@ IOCHN:  .res    1
 IOERROR:.res    1
 PRINT_COLOR:
         .res    1
+.ifdef FB_MC
+        ; MC runtime zero-page state
+sptr:   .res    1
+cptr:   .res    2
+mc_a:   .res    1
+mc_x:   .res    1
+mc_vec: .res    2
+.endif
 
 
         ; Integer stack, 40 * 2 = 80 bytes
@@ -100,6 +113,17 @@ stack_end =     stack_h + STACK_SIZE
 ;
         ; Code in ZP: (16 bytes)
         .segment "INTERP": zeropage
+.ifdef FB_MC
+        ; Interim dispatch trampolines.  They let the existing runtime
+        ; routines keep their "jmp next_instruction" endings while the MC
+        ; emitter is being brought up.  Stage 5 replaces these with the
+        ; NEXT/NEXT_INCSP macros so that no token pays a JMP at the end.
+next_ins_incsp:
+        inc     sptr
+next_instruction:
+        ldy     sptr
+        rts
+.else
 .proc   interpreter
 nxt_incsp:
         inc     z:sptr
@@ -118,6 +142,7 @@ sptr                    =       interpreter::ldsptr+1
 cptr                    =       interpreter::cload+1
 next_instruction        =       interpreter::nxtins
 next_ins_incsp          =       interpreter::nxt_incsp
+.endif
 interpreter_cptr        =       cptr
 
         ; MOVE routine - in ZP to make code smaller
@@ -154,6 +179,13 @@ start:
         ; Init code pointer
         sta     cptr
         stx     cptr+1
+
+.ifdef FB_MC
+        ; Initialize the integer stack pointer before clear_data so that
+        ; the memory-error path can use the normal print-string routine.
+        lda     #STACK_SIZE
+        sta     sptr
+.endif
 
         ; Get memory for all variables and clear the values
         jsr     clear_data
@@ -196,16 +228,23 @@ start:
         stx     saved_cpu_stack
 
         ; Init stack-pointer
+.ifndef FB_MC
         lda     #STACK_SIZE
         sta     sptr
+.endif
 .ifdef FASTBASIC_FP
         .importzp       fptr, FPSTK_SIZE
         lda     #FPSTK_SIZE
         sta     fptr
 .endif ; FASTBASIC_FP
 
+.ifdef FB_MC
+        ; Run the machine-code program
+        jmp     bytecode_start
+.else
         ; Interpret opcodes
         jmp     next_instruction
+.endif
 .endproc
 
         ; Stores AX into stack, at return Y is the stack pointer.
@@ -226,6 +265,7 @@ start:
 
 
         ; Manually define TOK_END to ensure it is token 0
+.ifndef FB_MC
         .segment "JUMPTAB"
         .exportzp TOK_END
         .import   EXE_END
@@ -233,5 +273,6 @@ start:
 
 TOK_END = <(* - __JUMPTAB_RUN__)
          .word   EXE_END
+.endif
 
 ; vi:syntax=asm_ca65

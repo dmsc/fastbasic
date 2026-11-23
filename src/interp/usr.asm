@@ -29,6 +29,14 @@
 
         .importzp       next_instruction
 
+.ifdef FB_MC
+        .exportzp       usr_vec
+
+        .zeropage
+usr_vec: .res   2
+usr_addr = usr_vec
+.endif
+
         .segment        "RUNTIME"
 
 .proc   EXE_USR_PARAM   ; Stores AX as an usr parameter
@@ -52,12 +60,16 @@
 
 .proc   EXE_USR_CALL
         ; Calls the routine
+.ifdef FB_MC
+        jmp     (usr_vec)
+.else
 .ifdef NO_SMCODE
         jmp     (usr_addr)
 ::usr_addr = $100       ; Use bottom of stack to store USR call address
 .else
         jmp     $FF00
 ::usr_addr = * - 2
+.endif
 .endif
 .endproc
 

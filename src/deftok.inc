@@ -29,6 +29,9 @@
         .feature org_per_seg
 
         .macro  deftoken arg
+.ifdef FB_MC
+                .export         .ident (.concat ("EXE_", arg) )
+.else
                 .pushseg
                 .segment "JUMPTAB"
                 .export         .ident (.concat ("EXE_", arg) )
@@ -39,6 +42,7 @@
                 .assert (* - __JUMPTAB_RUN__) < 256, error, "More than 127 tokens!"
                 .word   .ident (.concat ("EXE_", arg) )
                 .popseg
+.endif
         .endmacro
 
 ; vi:syntax=asm_ca65
