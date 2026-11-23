@@ -23,6 +23,7 @@
 #include <iostream>
 
 #include "codestat.h"
+#include "mc-peephole.h"
 #include "mc-tokens.h"
 #include "mcode.h"
 #include "parser.h"
@@ -281,6 +282,9 @@ int compiler::compile_file(std::string iname, std::string output_filename,
     // Optimize
     if(optimize)
         do_peephole(s.full_code());
+    // MC-specific peepholes (after the normal peephole)
+    if(optimize && mc)
+        do_peephole_mc(s);
     // Statistics
     if(show_stats)
         do_opstat(s.full_code());

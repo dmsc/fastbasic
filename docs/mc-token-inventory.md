@@ -283,3 +283,12 @@ Routines that must reload include all `NEXT_INCSP` users, `EXE_0`/`EXE_1`
 `EXE_VAR_SADDR`), and routines using Y as an index/loop counter or calling
 I/O/FP helpers.  The bytecode build is unchanged: both macros expand to
 `jmp next_instruction`.
+
+### PROC call arguments
+
+`src/compiler/mc-peephole.cc` removes the caller's last argument `PUSH` and
+the callee's first `POP` for PROCs with parameters.  The last argument stays
+in `AX` across `jsr`/`jmp`; the callee's first `VAR_STORE` stores it directly.
+The first `POP` after a PROC label is always the last parameter (the prologue
+is emitted in reverse), and `TOK_POP` is emitted only by the PROC parameter
+rule.  Zero-parameter PROCs are skipped; `TOK_JUMP` tail calls are included.

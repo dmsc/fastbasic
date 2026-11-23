@@ -328,3 +328,30 @@ usage) because the MC runtime removes the interpreter and jump table.
   - `make check-mc-tokens`: 63 templated tokens consistent.
   - `make check-mc-operands`: passes.
   - Benchmark set: speed median 2.34x; XEX size median 1.12x, worst 2.36x.
+
+## 2026-11-23 — Post-gate cleanup 2: PROC call arguments
+
+- Added `src/compiler/mc-peephole.cc/.h`, run only with `-mc` after the
+  normal peephole (`do_peephole_mc()`).
+- The pass removes the last argument `PUSH` at every call/jump site and the
+  first `POP` after the callee's PROC label.  In MC, `CALL` is `jsr` and
+  `JUMP` is `jmp`; both preserve `AX`, so the callee's first `VAR_STORE`
+  stores the last argument directly.
+- Tail calls are handled: the normal `CALL;RET` -> `JUMP` peephole already
+  turns them into `TOK_JUMP`, and the pass matches both `TOK_CALL` and
+  `TOK_JUMP` to PROC labels with parameters.
+- Zero-parameter PROCs are skipped (a `PUSH` before such a call can belong to
+  an enclosing expression).  A PROC is only changed when every call/jump site
+  has the final argument `PUSH` immediately before it.
+- Added `testsuite/tests/mc-proc-args` (3/2/0 params, nested call,
+  zero-argument call in an expression, tail call).
+- Verification after a full clean rebuild:
+  - `make test`: 172/172.
+  - `make test-mc`: 172/172.
+  - Baseline: 0 differences (540 files); only the 4 new test artifacts were
+    added.
+  - `make check-mc-tokens`: 63 templated tokens, consistent.
+  - `make check-mc-operands`: 240 programs pass.
+- Results: `pi` MC cycles 78,375,797 (1.77x), code 4,106 bytes, XEX 5,029
+  (2.30x); `mc-recursion` 7,920 cycles (2.56x), code 146 bytes, XEX 565.
+  Gate remains pass (median speedup 2.46x, median XEX 1.12x, worst 2.30x).
