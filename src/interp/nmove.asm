@@ -138,6 +138,6 @@ xit:    rts
 
 
         .include "deftok.inc"
-        deftoken "NMOVE"
+        deftoken_mc "NMOVE"
 
 ; vi:syntax=asm_ca65

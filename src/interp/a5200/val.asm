@@ -137,7 +137,7 @@ end:
 .endproc
 
         .include "deftok.inc"
-        deftoken "VAL"
+        deftoken_mc "VAL"
 
 ; vi:syntax=asm_ca65
 

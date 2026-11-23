@@ -96,10 +96,10 @@ error:  lda     #3
         sta     IOERROR
 
 xit_1:  jsr     FP_SET_1
-xit:    NEXT
+xit:    NEXT_LDY
 .endproc
 
         .include "deftok.inc"
-        deftoken "FP_IPOW"
+        deftoken_mc "FP_IPOW"
 
 ; vi:syntax=asm_ca65

@@ -47,7 +47,7 @@
 .proc   EXE_0
         lda     #0
         tax
-        NEXT
+        NEXT_LDY
 .endproc
 
 .proc   EXE_PUSH_1; push AX, load 1
@@ -57,7 +57,7 @@
 .proc   EXE_1
         lda     #1
         ldx     #0
-        NEXT
+        NEXT_LDY
 .endproc
 
 .proc   EXE_COMP_0  ; AX = AX != 0
@@ -65,11 +65,11 @@
         bne     EXE_1
         txa
         bne     EXE_1
-        NEXT
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"
-        deftoken "COMP_0"
+        deftoken_mc "COMP_0"
         deftoken "0"
         deftoken "1"
         deftoken "PUSH_1"

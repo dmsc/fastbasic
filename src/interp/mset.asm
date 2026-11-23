@@ -50,6 +50,6 @@
 .endproc
 
         .include "deftok.inc"
-        deftoken "MSET"
+        deftoken_mc "MSET"
 
 ; vi:syntax=asm_ca65

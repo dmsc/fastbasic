@@ -53,7 +53,7 @@
         stx     cptr+1          ; 3     2
 sto:    sta     cptr            ; 3     2
 ::interpreter_jump_fixup:       ; This instruction is changed to a NOP on break key
-        NEXT
+        NEXT_LDY
 .endproc        ; NOTE: this will fall-through to END on break key pressed!
 
         .export EXE_END

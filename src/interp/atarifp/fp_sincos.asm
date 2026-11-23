@@ -140,7 +140,7 @@ exit:
 .endproc
 
         .include "deftok.inc"
-        deftoken "FP_SIN"
-        deftoken "FP_COS"
+        deftoken_mc "FP_SIN"
+        deftoken_mc "FP_COS"
 
 ; vi:syntax=asm_ca65

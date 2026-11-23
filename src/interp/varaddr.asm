@@ -39,7 +39,7 @@
 
 .proc   EXE_VAR_ADDR  ; AX = address of variable
         jsr     get_op_var
-        NEXT
+        NEXT_LDY
 .endproc
 
         ; Reads variable number from opcode stream, returns

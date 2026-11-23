@@ -203,3 +203,83 @@ Every runtime routine ends through one of these paths:
   manual `TOK_END`/`JUMPTAB` entry are not present in the MC build.
 - `jump.asm`: `interpreter_jump_fixup` is only patched by the IDE BREAK
   handler; standalone MC programs do not use it.
+
+## Current MC state (post-gate cleanup)
+
+### MC-reachable token routines
+
+Only tokens **without** an inline template are emitted as `jsr EXE_x` (or the
+shim, disabled).  Across the generated MC corpus the reachable set is:
+
+`ABS, BGET, BPUT, CAT_STR, CHR, CLOSE, CMP_STR, COMP_0, COPY_STR, DIV,
+DRAWTO, FOR, FOR_NEXT, FP_ABS, FP_ADD, FP_ATN, FP_CMP, FP_COS, FP_DIV,
+FP_EXP, FP_EXP10, FP_INT, FP_IPOW, FP_LOAD, FP_LOG, FP_LOG10, FP_MUL, FP_NEG,
+FP_RND, FP_SGN, FP_SIN, FP_SQRT, FP_STORE, FP_STR, FP_SUB, FP_TIME, FP_VAL,
+GET, GETKEY, GRAPHICS, INPUT_STR, INT_FP, INT_STR, IOCHN, MOD, MOVE, MSET,
+MUL, MUL6, NMOVE, PAUSE, PMGRAPHICS, POSITION, PRINT_RTAB, PRINT_STR,
+PRINT_TAB, PUT, RAND, SGN, STR_IDX, TIME, VAL, XIO`, plus `END` (manual
+`EXE_END`).
+
+Internal token labels that are reachable only through other routines:
+`EXE_0`/`EXE_1` (from `EXE_COMP_0`), `EXE_LT`/`EXE_GT` (from
+`EXE_FOR_NEXT`), and `EXE_PUSH_*`/`EXE_NUM`/`EXE_BYTE` fall-throughs (not
+linked in MC because `const.asm` is excluded).
+
+### Invalid token entry points
+
+`deftoken` under `FB_MC` does **not** export `EXE_<name>`: the token is
+handled by an inline template or a special emitter case, and an accidental
+`jsr EXE_<name>` must fail at link time.  `deftoken_mc` is the variant that
+exports the entry point for tokens without a template.  In the bytecode build
+both macros expand to the original definition (byte-identical output).
+
+`tools/check-mc-tokens.sh` (also `make check-mc-tokens`) compares the
+`deftoken`/`deftoken_mc` marking against the template table and special
+cases in `src/compiler/mcode.cc`.  Current result: 63 templated tokens, all
+markings consistent.
+
+Files whose tokens are all MC-invalid and which export no other needed
+symbol are removed from the MC source lists (`MC_EXCLUDE_AS_SRC`):
+`addsub, bitand, bitexor, bitor, const, const_poke, dec, dpeek, dpoke, inc,
+land, lnot, lor, peek, peekb, poke, pop, push, putbyte, return, shl8, ushl,
+varadd, varstore`.  `for_exit` (exports `next_ins_incsp_2`), `jump`
+(`EXE_END`), `saddr` (`saddr`), `usr` (`usr_vec`) and `varaddr`
+(`var_page`/`get_op_var`) stay.
+
+Effect on the MC archives: `fastbasic-mc-int.lib` 491,478 -> 473,433 bytes;
+`fastbasic-mc-fp.lib` 1,161,587 -> 1,144,384 bytes.  The linked programs were
+already excluding most of these objects; the archive is now smaller too.
+
+### Y-register handling
+
+The MC macros are:
+
+```asm
+NEXT          rts                          ; Y is already sptr
+NEXT_LDY      ldy sptr / rts               ; routine clobbered Y
+NEXT_INCSP    inc sptr / ldy sptr / rts    ; always reloads
+```
+
+`NEXT` is used only where **every** entry path leaves `Y == sptr`.  Converted
+routines (no Y writes, or calls that preserve Y):
+
+| File | Routine(s) | Why |
+|:-----|:-----------|:----|
+| `interp/absneg.asm` | `EXE_ABS`/`EXE_NEG` | `neg_AX` preserves Y |
+| `interp/chr.asm` | `EXE_CHR` | no Y use |
+| `interp/sgn.asm` | `EXE_SGN` | no Y use |
+| `interp/put.asm` | `EXE_PUT` | `putc` preserves Y |
+| `interp/peek.asm` | `EXE_PEEK` | no Y use (template; excluded) |
+| `interp/shl8.asm` | `EXE_SHL8` | no Y use (template; excluded) |
+| `interp/lnot.asm` | `EXE_L_NOT` | no Y use (template; excluded) |
+| `interp/atari/time.asm` | `EXE_TIME` | no Y use |
+| `interp/a800/iochn.asm` | `EXE_IOCHN` | `IOCHN_16` does not use Y |
+| `interp/atarifp/fp_abs.asm` | `EXE_FP_ABS`/`EXE_FP_NEG` | no Y use |
+| `interp/saddr.asm` | `EXE_PUSH_SADDR` | no Y use (template) |
+
+Routines that must reload include all `NEXT_INCSP` users, `EXE_0`/`EXE_1`
+(shared with `COMP_0`/`PUSH_*`), `EXE_LT`/`EXE_GT` (used by `FOR_NEXT`),
+`EXE_CMP_STR` (jumps to `pushXX_set0`), `EXE_SADDR` (fall-through from
+`EXE_VAR_SADDR`), and routines using Y as an index/loop counter or calling
+I/O/FP helpers.  The bytecode build is unchanged: both macros expand to
+`jmp next_instruction`.

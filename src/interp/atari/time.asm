@@ -43,6 +43,6 @@ retry:  ldx     RTCLOK1
 .endproc
 
         .include "deftok.inc"
-        deftoken "TIME"
+        deftoken_mc "TIME"
 
 ; vi:syntax=asm_ca65

@@ -82,6 +82,6 @@ cpage:
 .endproc
 
         .include "deftok.inc"
-        deftoken "MOVE"
+        deftoken_mc "MOVE"
 
 ; vi:syntax=asm_ca65

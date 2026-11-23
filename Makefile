@@ -333,15 +333,43 @@ A5200_AS_SRC=\
     src/interp/a5200/val.asm\
 
 # Machine-code runtime variant: same sources as the normal XEX runtime,
-# without cartridge.asm.  The generic call shim is only included when
-# FB_MC_SHIM=1 is requested (all current tokens have templates).
+# without cartridge.asm.  Tokens handled by inline templates are marked with
+# deftoken (not exported as EXE_* in MC mode); their source files are removed
+# here when the file has no other needed export.  The generic call shim is
+# only included when FB_MC_SHIM=1 is requested.
+MC_EXCLUDE_AS_SRC=\
+    src/interp/addsub.asm\
+    src/interp/bitand.asm\
+    src/interp/bitexor.asm\
+    src/interp/bitor.asm\
+    src/interp/const.asm\
+    src/interp/const_poke.asm\
+    src/interp/dec.asm\
+    src/interp/dpeek.asm\
+    src/interp/dpoke.asm\
+    src/interp/inc.asm\
+    src/interp/land.asm\
+    src/interp/lnot.asm\
+    src/interp/lor.asm\
+    src/interp/peek.asm\
+    src/interp/peekb.asm\
+    src/interp/poke.asm\
+    src/interp/pop.asm\
+    src/interp/push.asm\
+    src/interp/putbyte.asm\
+    src/interp/return.asm\
+    src/interp/shl8.asm\
+    src/interp/ushl.asm\
+    src/interp/varadd.asm\
+    src/interp/varstore.asm
+
 MC_INT_AS_SRC=\
     src/standalone.asm\
-    $(A800_AS_SRC)
+    $(filter-out $(MC_EXCLUDE_AS_SRC),$(A800_AS_SRC))
 
 MC_FP_AS_SRC=\
     src/standalone.asm\
-    $(A800_FP_AS_SRC)
+    $(filter-out $(MC_EXCLUDE_AS_SRC),$(A800_FP_AS_SRC))
 
 ifeq ($(FB_MC_SHIM),1)
 MC_INT_AS_SRC += src/interp/mc_call.asm
@@ -388,10 +416,15 @@ A800_ROM_OBJS=$(A800_AS_SRC:src/%.asm=build/obj/rom-int/%.o)
 # MC runtime objects
 MC_INT_OBJS=$(MC_INT_AS_SRC:src/%.asm=build/obj/mc-int/%.o)
 MC_FP_OBJS=$(MC_FP_AS_SRC:src/%.asm=build/obj/mc-fp/%.o)
-# Objects that may be present from an FB_MC_SHIM build; always clean them.
+# Objects that may be present from an FB_MC_SHIM build or a previous MC
+# source list; always clean them.
 MC_SHIM_OBJS=\
     build/obj/mc-int/interp/mc_call.o\
     build/obj/mc-fp/interp/mc_call.o
+MC_EXCLUDED_OBJS=\
+    $(MC_EXCLUDE_AS_SRC:src/%.asm=build/obj/mc-int/%.o)\
+    $(MC_EXCLUDE_AS_SRC:src/%.asm=build/obj/mc-fp/%.o)
+MC_EXTRA_OBJS=$(MC_SHIM_OBJS) $(MC_EXCLUDED_OBJS)
 
 # Compiler library files
 COMPILER_COMMON=\
@@ -703,7 +736,7 @@ OBJS=$(RT_OBJS_FP) \
      $(A800_OBJS) \
      $(RT_OBJS_ROM_INT) $(A800_ROM_OBJS) \
      $(MC_INT_OBJS) $(MC_FP_OBJS) \
-     $(MC_SHIM_OBJS) \
+     $(MC_EXTRA_OBJS) \
      $(SAMP_OBJS)
 
 # Listing files

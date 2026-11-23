@@ -62,7 +62,7 @@ loadL1: lda     $FF00, x
 loadH:  dec     $FF01, x
 loadL2: dec     $FF00, x
 .endif
-        NEXT
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"

@@ -38,7 +38,7 @@
         iny
         txa
         sta     (saddr), y
-        NEXT
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"

@@ -67,7 +67,7 @@ ldloop: lda     (cptr), y
         lda     #3
         sta     IOERROR
 ::xit:
-        NEXT
+        NEXT_LDY
 .endproc
 
 .ifdef FB_MC
@@ -113,6 +113,6 @@ loop:   lda     (tmp1), y
 
         .include "deftok.inc"
         deftoken "FLOAT"
-        deftoken "FP_ADD"
+        deftoken_mc "FP_ADD"
 
 ; vi:syntax=asm_ca65

@@ -73,6 +73,6 @@
 .endproc
 
         .include "deftok.inc"
-        deftoken "MUL"
+        deftoken_mc "MUL"
 
 ; vi:syntax=asm_ca65

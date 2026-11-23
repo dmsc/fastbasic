@@ -41,7 +41,7 @@ EXE_NEG:        ; AX = -AX
 xit:    NEXT
 
         .include "deftok.inc"
-        deftoken "ABS"
+        deftoken_mc "ABS"
         deftoken "NEG"
 
 ; vi:syntax=asm_ca65

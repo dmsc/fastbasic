@@ -349,7 +349,7 @@ ret_error:
         jmp     next_instruction
 
         .include "deftok.inc"
-        deftoken "DRAWTO"
-        deftoken "PLOT"
+        deftoken_mc "DRAWTO"
+        deftoken_mc "PLOT"
 
 ; vi:syntax=asm_ca65

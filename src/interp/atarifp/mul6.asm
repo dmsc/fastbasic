@@ -48,7 +48,7 @@
         adc tmp1+1      ; 3     2
         tax             ; 2     1
         tya             ; 2 =37 1 =20
-        NEXT
+        NEXT_LDY
 .endif
 
         sta tmp1        ; 3     2
@@ -63,10 +63,10 @@
         rol             ; 2     1
         tax             ; 2     1
         lda tmp1        ; 3 =36 2 =20
-        NEXT
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"
-        deftoken "MUL6"
+        deftoken_mc "MUL6"
 
 ; vi:syntax=asm_ca65

@@ -35,7 +35,7 @@
 
 .proc   EXE_PUSH  ; push AX into stack
         jsr     pushAX
-        NEXT
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"

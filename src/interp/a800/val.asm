@@ -42,7 +42,7 @@
         bcc     :+
         ldy     #18
         sty     IOERROR
-:       NEXT
+:       NEXT_LDY
 .endproc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -127,6 +127,6 @@ ok:
 .endproc
 
         .include "deftok.inc"
-        deftoken "VAL"
+        deftoken_mc "VAL"
 
 ; vi:syntax=asm_ca65

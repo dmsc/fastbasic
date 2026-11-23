@@ -38,10 +38,10 @@
         pha
         jsr     pop_fr0
         pla
-        NEXT
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"
-        deftoken "FP_STR"
+        deftoken_mc "FP_STR"
 
 ; vi:syntax=asm_ca65

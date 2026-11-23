@@ -47,6 +47,6 @@ xit:    NEXT
 .endproc
 
         .include "deftok.inc"
-        deftoken "SGN"
+        deftoken_mc "SGN"
 
 ; vi:syntax=asm_ca65

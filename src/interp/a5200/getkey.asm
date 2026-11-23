@@ -50,7 +50,7 @@
 .endproc
 
         .include "deftok.inc"
-        deftoken "GETKEY"
+        deftoken_mc "GETKEY"
 
 ; vi:syntax=asm_ca65
 

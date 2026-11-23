@@ -26,7 +26,13 @@
 .ifdef FB_MC
         .importzp       sptr
 
+; Y is already the stack pointer.
 .macro  NEXT
+        rts
+.endmacro
+
+; Reload Y from sptr before returning.
+.macro  NEXT_LDY
         ldy     sptr
         rts
 .endmacro
@@ -38,6 +44,10 @@
 .endmacro
 .else
 .macro  NEXT
+        jmp     next_instruction
+.endmacro
+
+.macro  NEXT_LDY
         jmp     next_instruction
 .endmacro
 

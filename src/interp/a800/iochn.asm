@@ -49,6 +49,6 @@
 .endproc
 
         .include "deftok.inc"
-        deftoken "IOCHN"
+        deftoken_mc "IOCHN"
 
 ; vi:syntax=asm_ca65

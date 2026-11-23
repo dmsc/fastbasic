@@ -82,7 +82,7 @@ mem_ok:
         dey
         bpl     :-
 
-        NEXT
+        NEXT_LDY
 .endproc
 
 mask_tab:
@@ -102,6 +102,6 @@ PMGBASE = pmgbase
 PMGMODE = pmgmode
 
         .include "deftok.inc"
-        deftoken "PMGRAPHICS"
+        deftoken_mc "PMGRAPHICS"
 
 ; vi:syntax=asm_ca65

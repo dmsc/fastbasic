@@ -38,7 +38,7 @@
         jsr     getkey
         sty     IOERROR
         ldx     #0
-        NEXT
+        NEXT_LDY
 .endproc
 
 .proc   getkey
@@ -52,6 +52,6 @@
 .endproc
 
         .include "deftok.inc"
-        deftoken "GETKEY"
+        deftoken_mc "GETKEY"
 
 ; vi:syntax=asm_ca65

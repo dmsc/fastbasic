@@ -61,10 +61,10 @@ scale:  lsr     tmp2
         dey
         bne     scale
         ldx     tmp2
-xit:    NEXT
+xit:    NEXT_LDY
 .endproc
 
         .include "deftok.inc"
-        deftoken "RAND"
+        deftoken_mc "RAND"
 
 ; vi:syntax=asm_ca65

@@ -45,7 +45,7 @@ EXE_INT_STR:          ; AX = STRING( AX )
 .ifdef FASTBASIC_FP
         jsr     int_to_fp
         jsr     fp_to_str
-        NEXT
+        NEXT_LDY
 .endif
 
 int_to_fp:
@@ -93,10 +93,10 @@ ploop:  iny
 .ifdef FASTBASIC_FP
         rts
 .else
-        NEXT
+        NEXT_LDY
 .endif
 
         .include "deftok.inc"
-        deftoken "INT_STR"
+        deftoken_mc "INT_STR"
 
 ; vi:syntax=asm_ca65

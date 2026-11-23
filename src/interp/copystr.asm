@@ -78,7 +78,7 @@ alloc:
 
         ; Copy data
 cloop:  jsr     move_loop
-xit:    NEXT
+xit:    NEXT_LDY
 .endproc
 
 ; Concatenate the source string to the end of the destination string
@@ -112,7 +112,7 @@ ok_len:
 .endproc
 
         .include "deftok.inc"
-        deftoken "COPY_STR"
-        deftoken "CAT_STR"
+        deftoken_mc "COPY_STR"
+        deftoken_mc "CAT_STR"
 
 ; vi:syntax=asm_ca65

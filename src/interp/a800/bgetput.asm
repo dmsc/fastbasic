@@ -64,7 +64,7 @@ bget:
 .endproc
 
         .include "deftok.inc"
-        deftoken "BPUT"
-        deftoken "BGET"
+        deftoken_mc "BPUT"
+        deftoken_mc "BGET"
 
 ; vi:syntax=asm_ca65

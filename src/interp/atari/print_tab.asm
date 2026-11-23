@@ -59,7 +59,7 @@ ok:
 .proc   EXE_PRINT_TAB   ; PRINT TAB up to column N
         sta     PRINT_RTAB_ARG
         jsr     do_tab
-        NEXT
+        NEXT_LDY
 .endproc
 
 .proc   EXE_PRINT_RTAB  ; PRINT RTAB, next string aligned to column N
@@ -77,7 +77,7 @@ ok:
 .endproc
 
         .include "deftok.inc"
-        deftoken "PRINT_TAB"
-        deftoken "PRINT_RTAB"
+        deftoken_mc "PRINT_TAB"
+        deftoken_mc "PRINT_RTAB"
 
 ; vi:syntax=asm_ca65

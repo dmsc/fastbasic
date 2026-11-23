@@ -67,6 +67,6 @@ CIOV_CMD_POP2:
         jmp     CIOV_CMD_A
 
         .include "deftok.inc"
-        deftoken "XIO"
+        deftoken_mc "XIO"
 
 ; vi:syntax=asm_ca65

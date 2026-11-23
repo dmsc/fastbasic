@@ -50,7 +50,7 @@
         sta     cptr
         tya
 ::skip:
-        NEXT
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"

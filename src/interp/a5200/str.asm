@@ -90,6 +90,6 @@ ret:
 .endproc
 
         .include "deftok.inc"
-        deftoken "INT_STR"
+        deftoken_mc "INT_STR"
 
 ; vi:syntax=asm_ca65

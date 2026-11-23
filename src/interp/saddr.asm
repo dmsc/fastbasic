@@ -42,7 +42,7 @@ EXE_VAR_SADDR:     ; SADDR = VAR address
 .proc   EXE_SADDR  ; SADDR = AX
         sta     saddr
         stx     saddr+1
-        NEXT
+        NEXT_LDY
 .endproc
 
 ; Save and restore the SADDR pointer around calls used as expressions.
@@ -63,7 +63,7 @@ EXE_VAR_SADDR:     ; SADDR = VAR address
         pla
         sta     saddr
         tya
-        NEXT
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"

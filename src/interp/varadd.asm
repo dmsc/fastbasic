@@ -50,7 +50,7 @@
         adc     tmp2+1
         tax
         pla
-        NEXT
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"

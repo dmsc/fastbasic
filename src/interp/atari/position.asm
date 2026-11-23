@@ -48,6 +48,6 @@
 .endproc
 
         .include "deftok.inc"
-        deftoken "POSITION"
+        deftoken_mc "POSITION"
 
 ; vi:syntax=asm_ca65

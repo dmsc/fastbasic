@@ -58,10 +58,10 @@ ok:     lda     FR0
 
         jsr     neg_AX
 pos:
-        NEXT
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"
-        deftoken "FP_INT"
+        deftoken_mc "FP_INT"
 
 ; vi:syntax=asm_ca65

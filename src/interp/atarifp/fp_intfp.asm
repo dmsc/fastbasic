@@ -41,10 +41,10 @@
         pla
         ; Convert to FP
         jsr     int_to_fp
-        NEXT
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"
-        deftoken "INT_FP"
+        deftoken_mc "INT_FP"
 
 ; vi:syntax=asm_ca65

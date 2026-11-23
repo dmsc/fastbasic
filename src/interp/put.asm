@@ -38,6 +38,6 @@ EXE_PUT:                ; PUT character
         NEXT
 
         .include "deftok.inc"
-        deftoken "PUT"
+        deftoken_mc "PUT"
 
 ; vi:syntax=asm_ca65

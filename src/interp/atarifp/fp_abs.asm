@@ -48,7 +48,7 @@
 .endproc
 
         .include "deftok.inc"
-        deftoken "FP_ABS"
-        deftoken "FP_NEG"
+        deftoken_mc "FP_ABS"
+        deftoken_mc "FP_NEG"
 
 ; vi:syntax=asm_ca65

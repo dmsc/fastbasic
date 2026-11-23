@@ -99,6 +99,11 @@ peephole-coverage: $(FASTBASIC_HOST)
 check-mc-operands: $(FASTBASIC_HOST)
 	$(Q)$(SHELL) tools/check-mc-operands.sh
 
+# Checks that deftoken/deftoken_mc match the MC emitter template table.
+.PHONY: check-mc-tokens
+check-mc-tokens:
+	$(Q)$(SHELL) tools/check-mc-tokens.sh
+
 .SECONDEXPANSION:
 build/tests/%.stamp: testsuite/tests/%.chk $$(wildcard testsuite/tests/$$*.bas) \
                      $$(wildcard testsuite/tests/$$*.asm) \

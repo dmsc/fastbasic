@@ -70,6 +70,6 @@ conv_ok:
 .endproc
 
         .include "deftok.inc"
-        deftoken "LOCATE"
+        deftoken_mc "LOCATE"
 
 ; vi:syntax=asm_ca65

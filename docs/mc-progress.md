@@ -298,3 +298,33 @@ usage) because the MC runtime removes the interpreter and jump table.
   the decision record `docs/mc-atari-design.md` (post-pass expander vs
   emit-time expansion), before implementation.
 - Stage 8 (cartridge/5200 + docs) remains independent of Stage 7.
+
+## 2026-11-23 — Post-gate cleanup: MC-valid tokens and Y reloads
+
+- Split the MC dispatch macros:
+  - `NEXT` = `rts` (Y already equals `sptr`);
+  - `NEXT_LDY` = `ldy sptr; rts`;
+  - `NEXT_INCSP` unchanged (`inc sptr; ldy sptr; rts`).
+  In the bytecode build both `NEXT` and `NEXT_LDY` expand to
+  `jmp next_instruction`, so the bytecode output is unchanged.
+- Converted the provably Y-preserving routines to `NEXT` (ABS/NEG, CHR, SGN,
+  PUT, TIME, IOCHN, FP_ABS/FP_NEG, and the unreachable/excluded PEEK,
+  SHL8, L_NOT, PUSH_SADDR).  All other routines use `NEXT_LDY`; shared-entry
+  routines (`EXE_0`/`EXE_1`, `EXE_LT`/`EXE_GT`, `EXE_SADDR`) keep reloading.
+- Added `deftoken_mc`: under `FB_MC`, `deftoken` defines the label but does
+  **not** export it, so tokens with inline templates cannot be called as
+  `EXE_*`; `deftoken_mc` exports the entry point for the fallback tokens.
+  71 fallback token lines were changed to `deftoken_mc`.
+- Added `tools/check-mc-tokens.sh` / `make check-mc-tokens`; it verifies the
+  marking against `mcode.cc` (63 templated tokens, all consistent).
+- Removed 24 fully-invalid source files from the MC runtime lists.  Kept
+  files that export a needed helper (`for_exit`, `jump`, `saddr`, `usr`,
+  `varaddr`).  MC archives: INT 491,478 -> 473,433 bytes; FP 1,161,587 ->
+  1,144,384 bytes.
+- Verification after both changes:
+  - `make test`: 171/171.
+  - `make test-mc`: 171/171 (56 expected skips).
+  - Bytecode baseline: 0 differences (536 files).
+  - `make check-mc-tokens`: 63 templated tokens consistent.
+  - `make check-mc-operands`: passes.
+  - Benchmark set: speed median 2.34x; XEX size median 1.12x, worst 2.36x.

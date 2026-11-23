@@ -39,7 +39,7 @@
         rol
         tax
         tya
-        NEXT
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"

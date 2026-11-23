@@ -40,10 +40,10 @@
         sta     FLPTR
         jsr     push_fr0
         jsr     FLD0P
-        NEXT
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"
-        deftoken "FP_LOAD"
+        deftoken_mc "FP_LOAD"
 
 ; vi:syntax=asm_ca65

@@ -42,10 +42,10 @@
         bcc     :+
         lda     #18
         sta     IOERROR
-:       NEXT
+:       NEXT_LDY
 .endproc
 
         .include "deftok.inc"
-        deftoken "FP_VAL"
+        deftoken_mc "FP_VAL"
 
 ; vi:syntax=asm_ca65

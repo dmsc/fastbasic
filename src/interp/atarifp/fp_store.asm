@@ -41,10 +41,10 @@
         jsr     FST0R
         ; Pop FP stack
         jsr     pop_fr0
-        NEXT
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"
-        deftoken "FP_STORE"
+        deftoken_mc "FP_STORE"
 
 ; vi:syntax=asm_ca65

@@ -49,12 +49,12 @@ loop:   iny
         jsr     putc
         cpy     tmp2
         bne     loop
-nil:    NEXT
+nil:    NEXT_LDY
 .endproc
 
 print_str_tmp1 = EXE_PRINT_STR::ptmp
 
         .include "deftok.inc"
-        deftoken "PRINT_STR"
+        deftoken_mc "PRINT_STR"
 
 ; vi:syntax=asm_ca65

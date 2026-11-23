@@ -137,7 +137,7 @@ L4:     dey
 .endproc
 
         .include "deftok.inc"
-        deftoken "DIV"
-        deftoken "MOD"
+        deftoken_mc "DIV"
+        deftoken_mc "MOD"
 
 ; vi:syntax=asm_ca65

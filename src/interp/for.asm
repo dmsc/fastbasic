@@ -174,7 +174,7 @@ positive:
         deftoken "EQ"
         deftoken "EQ_BYTE"
         deftoken "NEQ"
-        deftoken "FOR"
-        deftoken "FOR_NEXT"
+        deftoken_mc "FOR"
+        deftoken_mc "FOR_NEXT"
 
 ; vi:syntax=asm_ca65

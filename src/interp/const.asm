@@ -51,7 +51,7 @@
         iny                     ; 2     1
         sty     cptr            ; 3     2
         bcs     inc_cptr_hi     ; 2 =30 2 =18
-        NEXT
+        NEXT_LDY
 .endproc
 
 .proc   EXE_PUSH_BYTE; push AX, load BYTE
@@ -64,7 +64,7 @@
 ::inc_cptr_1:
         inc     cptr
         beq     inc_cptr_hi
-        NEXT
+        NEXT_LDY
 .endproc
 
 .proc   EXE_CSTRING     ; AX = address of string
@@ -79,7 +79,7 @@
         bcc     xit
 ::inc_cptr_hi:
         inc     cptr+1
-xit:    NEXT
+xit:    NEXT_LDY
 .endproc
 
         .include "deftok.inc"

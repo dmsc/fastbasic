@@ -71,10 +71,10 @@ no_eol:
         stx     line_buf - 1    ; Assume that this location is available
         lda     #<(line_buf-1)
         ldx     #>(line_buf-1)
-        NEXT
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"
-        deftoken "INPUT_STR"
+        deftoken_mc "INPUT_STR"
 
 ; vi:syntax=asm_ca65

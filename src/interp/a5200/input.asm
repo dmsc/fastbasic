@@ -87,6 +87,6 @@ trans:
         .byte   '8', '9', '*', '#',   0,   0, $80
 
         .include "deftok.inc"
-        deftoken "INPUT_STR"
+        deftoken_mc "INPUT_STR"
 
 ; vi:syntax=asm_ca65

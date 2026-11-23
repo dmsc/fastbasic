@@ -45,10 +45,10 @@ wait:   lda     RTCLOK2
         bne     wait
         dex
         bne     wait
-        NEXT
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"
-        deftoken "PAUSE"
+        deftoken_mc "PAUSE"
 
 ; vi:syntax=asm_ca65

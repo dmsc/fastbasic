@@ -35,7 +35,7 @@
 .proc   EXE_POKE  ; POKE SADDR, A
         ldy     #0
         sta     (saddr), y
-        NEXT
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"

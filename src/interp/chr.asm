@@ -46,6 +46,6 @@ chr_string:
         .byte   0       ; The string data - filled above
 
         .include "deftok.inc"
-        deftoken "CHR"
+        deftoken_mc "CHR"
 
 ; vi:syntax=asm_ca65

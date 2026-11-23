@@ -69,7 +69,7 @@ save_h: sta     $FF01, x
 save_l: sta     $FF00, x
         ldx     tmp2+1          ; Restore X
 .endif
-        NEXT
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"
