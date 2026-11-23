@@ -55,7 +55,8 @@ trap 'rm -f "$tmp"' EXIT HUP INT TERM
 (
     find build/bin -maxdepth 1 -type f \
         \( -name '*.xex' -o -name '*.com' -o -name '*.rom' \) -print
-    find build/gen -maxdepth 2 -type f -name '*.asm' -print
+    find build/gen -maxdepth 2 -type f \
+        \( -name '*.asm' -o -name '*.inc' \) -print
     find build/tests -maxdepth 1 -type f \
         \( -name '*.xex' -o -name '*.com' -o -name '*.rom' \
            -o -name '*.asm' -o -name '*.atb' \) -print
@@ -85,8 +86,8 @@ diff -u "$ref" "$tmp" || true
 # Report files present in one list but not the other.
 cut -d' ' -f3- "$ref" | LC_ALL=C sort > "$tmp.ref"
 cut -d' ' -f3- "$tmp" | LC_ALL=C sort > "$tmp.new"
-missing=$(comm -23 "$tmp.ref" "$tmp.new" || true)
-extra=$(comm -13 "$tmp.ref" "$tmp.new" || true)
+missing=$(LC_ALL=C comm -23 "$tmp.ref" "$tmp.new" || true)
+extra=$(LC_ALL=C comm -13 "$tmp.ref" "$tmp.new" || true)
 rm -f "$tmp.ref" "$tmp.new"
 if [ -n "$missing" ]; then
     echo "Missing files:" >&2

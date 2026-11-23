@@ -20,6 +20,7 @@
 
 $(A800_FP_OBJS): src/deftok.inc
 $(A800_OBJS): src/deftok.inc
+$(MC_FP_OBJS) $(MC_INT_OBJS): src/deftok.inc
 build/obj/fp/parse.o: src/parse.asm build/gen/fp/basic.asm
 build/obj/int/parse.o: src/parse.asm build/gen/int/basic.asm
 

@@ -45,6 +45,11 @@ CA65_FP_FLAGS=-D FASTBASIC_FP -I build/gen/fp $(CA65_FLAGS)
 CA65_INT_FLAGS=-I build/gen/int $(CA65_FLAGS)
 CA65_A5200_FLAGS=-g -t atari5200 -I cc65/asminc -I src -DNO_SMCODE
 
+# Flags for the machine-code runtime variant
+CA65_MC_FLAGS=-D FB_MC $(CA65_FLAGS)
+CA65_MC_FP_FLAGS=-D FASTBASIC_FP $(CA65_MC_FLAGS) -I build/gen/fp
+CA65_MC_INT_FLAGS=$(CA65_MC_FLAGS) -I build/gen/int
+
 # Flags for the LD65 linker
 LD65_FLAGS=-Ccompiler/fastbasic.cfg
 
@@ -121,6 +126,9 @@ LIB_FP=build/compiler/fastbasic-fp.lib
 LIB_ROM_INT=build/compiler/fastbasic-cart-int.lib
 LIB_ROM_FP=build/compiler/fastbasic-cart-fp.lib
 LIB_A5200=build/compiler/fastbasic-5200.lib
+LIB_MC_INT=build/compiler/fastbasic-mc-int.lib
+LIB_MC_FP=build/compiler/fastbasic-mc-fp.lib
+MC_LIBS=$(LIB_MC_INT) $(LIB_MC_FP)
 
 # Sample programs
 SAMPLE_FP_BAS=\
@@ -324,6 +332,26 @@ A5200_AS_SRC=\
     src/interp/a5200/str.asm\
     src/interp/a5200/val.asm\
 
+# Machine-code runtime variant: same sources as the normal XEX runtime,
+# without cartridge.asm, plus the generic call shim.
+MC_INT_AS_SRC=\
+    src/standalone.asm\
+    $(A800_AS_SRC)\
+    src/interp/mc_call.asm
+
+MC_FP_AS_SRC=\
+    src/standalone.asm\
+    $(A800_FP_AS_SRC)\
+    src/interp/mc_call.asm
+
+# Folders with MC assembly sources
+MC_AS_FOLDERS=\
+    src\
+    src/interp\
+    src/interp/a800\
+    src/interp/atari\
+    src/interp/atarifp
+
 # BAS editor source
 IDE_BAS_SRC=\
     src/editor.bas\
@@ -352,6 +380,10 @@ IDE_BAS_OBJS_INT=$(IDE_BAS_SRC:src/%.bas=build/obj/int/%.o)
 SAMP_OBJS=$(SAMPLE_BAS:%.bas=build/obj/%.o)
 RT_OBJS_ROM_INT=$(RT_AS_SRC:src/%.asm=build/obj/rom-int/%.o)
 A800_ROM_OBJS=$(A800_AS_SRC:src/%.asm=build/obj/rom-int/%.o)
+
+# MC runtime objects
+MC_INT_OBJS=$(MC_INT_AS_SRC:src/%.asm=build/obj/mc-int/%.o)
+MC_FP_OBJS=$(MC_FP_AS_SRC:src/%.asm=build/obj/mc-fp/%.o)
 
 # Compiler library files
 COMPILER_COMMON=\
@@ -661,6 +693,7 @@ OBJS=$(RT_OBJS_FP) \
      $(IDE_OBJS_INT) $(IDE_BAS_OBJS_INT) \
      $(A800_OBJS) \
      $(RT_OBJS_ROM_INT) $(A800_ROM_OBJS) \
+     $(MC_INT_OBJS) $(MC_FP_OBJS) \
      $(SAMP_OBJS)
 
 # Listing files
@@ -686,6 +719,8 @@ BUILD_FOLDERS=\
  $(AS_FOLDERS:src%=build/obj/rom-fp%)\
  $(AS_FOLDERS:src%=build/obj/rom-int%)\
  $(AS_FOLDERS:src%=build/obj/a5200%)\
+ $(MC_AS_FOLDERS:src%=build/obj/mc-int%)\
+ $(MC_AS_FOLDERS:src%=build/obj/mc-fp%)\
  build/bin\
  build/compiler/asminc\
  build/compiler/syntax\

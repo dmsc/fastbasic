@@ -11,15 +11,18 @@ Baseline commit: `4520295b2b3339acb35262668c0eab1c4c3998ef`
 - `make distclean` leaves `build/` empty (checked with `find build -type f`).
   `make clean` alone intentionally keeps `build/gen/*` and `build/compiler/*`;
   the baseline uses `make distclean` for a true clean tree.
+- A full baseline is taken with `make -j8` **and then** `make -j8 test`:
+  `make all` is what builds the sample programs, so a test-only tree does not
+  contain them.
 - `make -j8 test` from a clean tree: **165/165 tests passed**.
-- Baseline hash set: `tools/check-baseline.sh` hashes 486 files
-  (`build/bin/*.{xex,com,rom}`, `build/gen/{int,fp}/*.asm`,
+- Baseline hash set: `tools/check-baseline.sh` hashes 512 files
+  (`build/bin/*.{xex,com,rom}`, `build/gen/{int,fp}/*.{asm,inc}`,
   `build/tests/*.{xex,com,rom,asm,atb}`).
-- Two independent `make distclean && make -j8 test` runs produced **identical
-  hashes** (`Baseline: 0 differences (486 files)`).
+- Two independent full clean builds produced **identical hashes**
+  (`Baseline: 0 differences (512 files)`).
 - `*.lib` archives are deliberately excluded: `ar65` stores object file
   modification times in the archive, so archives are not reproducible.
-- Reference file used locally: `/tmp/opencode/mc-baseline1.sha256`.
+- Reference file used locally: `/tmp/opencode/mc-baseline-full.sha256`.
 
 ### 0.2 Baseline check script
 
@@ -79,12 +82,55 @@ Required MC-mode changes:
 - scale `Max-cycles` by a configurable factor (default 3);
 - print cycle counts with `sim65_get_cycles()` for Stage 6.
 
+## 2026-11-23 — Stage 1: interim MC runtime variant
+
+- `src/interpreter.asm` under `FB_MC`:
+  - no self-modifying ZP interpreter loop;
+  - `move_loop` kept in the `INTERP` ZP area;
+  - ZP state `sptr`, `cptr`, `mc_a`, `mc_x`, `mc_vec` added to `ZEROPAGE`;
+  - interim dispatch trampolines `next_ins_incsp` (`inc sptr; ldy sptr; rts`)
+    and `next_instruction` (`ldy sptr; rts`) in the `INTERP` ZP area;
+  - `sptr` initialized before `clear_data`;
+  - MC `start` ends with `jmp bytecode_start`;
+  - manual `TOK_END`/`JUMPTAB` block removed in MC.
+- `src/deftok.inc`: under `FB_MC`, only export `EXE_<name>`; no `JUMPTAB`,
+  no `TOK_<name>`, no token limit.
+- `src/interp/clearmem.asm`: MC `err_nomem` prints a normal length-prefixed
+  string with `EXE_PRINT_STR` and then `jmp EXE_END`.
+- `src/interp/usr.asm`: MC `usr_vec` ZP vector; `EXE_USR_CALL` is
+  `jmp (usr_vec)`.
+- `src/interp/mc_call.asm` added: generic shim for tokens with inline
+  operands (`jsr MC_CALL`, `.word EXE_token`, operands).
+- Bytecode build remains byte-identical (`Baseline: 0 differences`).
+
+## 2026-11-23 — Stage 2: MC runtime libraries
+
+- Added MC assembler flags (`-DFB_MC`, FP variant), MC source lists
+  (`standalone.asm` + A800/FP runtime + `mc_call.asm`, no cartridge code),
+  objects under `build/obj/mc-{int,fp}` and libraries
+  `build/compiler/fastbasic-mc-{int,fp}.lib`.
+- Added MC objects/folders to `OBJS`, `LSTS`, `BUILD_FOLDERS`, `all`, and the
+  clean/distclean rules.
+- `deps.mak`: MC objects depend on `src/deftok.inc`.
+- `compiler/fastbasic.cfg`: `JUMPTAB` and `CODE` marked `optional = yes`
+  (absent in MC builds; no bytecode change).
+- `tools/check-baseline.sh` now also hashes generated `.inc` files.
+- Verified:
+  - both MC libraries build;
+  - a hand-written MC program (`bytecode_start: lda #1; ldx #0; jmp EXE_END`)
+    links and runs;
+  - a hand-written program using `MC_CALL` + `EXE_BYTE_PUT` prints `A`;
+  - `make clean` removes MC libs/objects, `make distclean` leaves `build/`
+    empty;
+  - full clean rebuild: 165/165 tests and 512/512 baseline hashes identical.
+
 ### Commits
 
 - `97f136f` — compiler: add MC token operand verification.
-- This commit — baseline checker, inventory and progress docs.
+- `3c04d3d` — docs: add MC baseline checker and token inventory.
+- This stage — runtime/build: interim MC runtime and MC libraries.
 
 ### Next
 
-- Stage 1: interim MC runtime variant (zero-page trampolines, `FB_MC` guards,
-  MC-start, native memory-error print, `usr_vec`, `mc_call.asm`).
+- Stage 3: host MC emitter, shim fallback, minimal templates, USR templates,
+  and `FBTEST_MC`/`test-mc`.

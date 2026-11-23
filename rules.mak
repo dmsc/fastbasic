@@ -17,7 +17,7 @@
 #
 
 # Main compilation rules
-all: $(ATR) $(COMPILER_COMMON) $(COMPILER_TARGET) $(COMPILER_MANIFESTS)
+all: $(ATR) $(COMPILER_COMMON) $(COMPILER_TARGET) $(COMPILER_MANIFESTS) $(MC_LIBS)
 
 dist: $(ATR) $(ZIPFILE)
 
@@ -31,6 +31,7 @@ clean:
 	$(Q)rm -f $(FILES)
 	$(Q)rm -f $(ATR) $(ZIPFILE)
 	$(Q)rm -f $(XEXS) $(MAPS) $(LBLS)
+	$(Q)rm -f $(MC_LIBS)
 	$(Q)rm -f $(SYNTP) $(COMPILER_HOST)
 	$(Q)rm -f $(FASTBASIC_TARGET_OBJ) $(FASTBASIC_HOST_OBJ)
 	$(Q)rm -f $(SYNTAX_PARSER_OBJ) $(SYNTAX_PARSER_DEPS)
@@ -295,6 +296,14 @@ build/obj/a5200/%.o: src/%.asm | $(AS_FOLDERS:src%=build/obj/a5200%) $(CA65_HOST
 	$(ECHO) "Assembly Atari-5200 INT $<"
 	$(Q)$(CA65_HOST) $(CA65_A5200_FLAGS) -l $(@:.o=.lst) -o $@ $<
 
+build/obj/mc-int/%.o: src/%.asm | $(MC_AS_FOLDERS:src%=build/obj/mc-int%) $(CA65_HOST)
+	$(ECHO) "Assembly MC INT $<"
+	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -l $(@:.o=.lst) -o $@ $<
+
+build/obj/mc-fp/%.o: src/%.asm | $(MC_AS_FOLDERS:src%=build/obj/mc-fp%) $(CA65_HOST)
+	$(ECHO) "Assembly MC FP $<"
+	$(Q)$(CA65_HOST) $(CA65_MC_FP_FLAGS) -l $(@:.o=.lst) -o $@ $<
+
 # Rule to build all folders
 $(BUILD_FOLDERS):
 	$(Q)mkdir -p $@
@@ -322,6 +331,16 @@ $(LIB_ROM_INT): $(RT_OBJS_ROM_INT) $(A800_ROM_OBJS) | build/compiler $(AR65_HOST
 
 $(LIB_A5200): $(A5200_OBJS) | build/compiler $(AR65_HOST)
 	$(ECHO) "Creating Atari-5200 INT library $@"
+	$(Q)rm -f $@
+	$(Q)$(AR65_HOST) a $@ $^
+
+$(LIB_MC_INT): $(MC_INT_OBJS) | build/compiler $(AR65_HOST)
+	$(ECHO) "Creating MC INT library $@"
+	$(Q)rm -f $@
+	$(Q)$(AR65_HOST) a $@ $^
+
+$(LIB_MC_FP): $(MC_FP_OBJS) | build/compiler $(AR65_HOST)
+	$(ECHO) "Creating MC FP library $@"
 	$(Q)rm -f $@
 	$(Q)$(AR65_HOST) a $@ $^
 
