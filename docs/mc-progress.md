@@ -579,3 +579,25 @@ usage) because the MC runtime removes the interpreter and jump table.
   `sieve` 49,490,195 cycles (2.67x), code 598, XEX 1,220; `ahlbench`,
   `mc-loops`, and `mc-recursion` unchanged.  Gate remains pass (median
   speedup 2.64x, median XEX 1.06x, worst 1.92x).
+
+## 2026-11-24 — Post-gate cleanup 13: EQ/NEQ tails and iny
+
+- Reworked `EQ` and `NEQ` to set X once at a shared exit and to use `iny`
+  after `inc sptr`.
+- Replaced `inc sptr ; ldy sptr` with `inc sptr ; iny` in every template
+  that reads the stack through Y without modifying it: `ADD`, `SUB`,
+  `BIT_AND`, `BIT_OR`, `BIT_EXOR`, `L_AND`, `L_OR`, `LT`, `GT`, and `POP`.
+  Y equals the old `sptr` at entry, so `iny` is equivalent and saves one
+  byte and one cycle.
+- Verification:
+  - `make test`: 174/174.
+  - `make test-mc`: 174/174.
+  - Baseline: 0 differences (548 files).
+  - `make check-mc-tokens`: 73 templated tokens, consistent.
+  - `make check-mc-operands`: 244 programs pass.
+  - `make peephole-coverage`: 135/135 rules matched.
+- Results: `pi` MC cycles 75,348,054 (1.84x), code 3,251, XEX 4,174;
+  `mc-recursion` 6,820 cycles (2.97x), code 112, XEX 531; `sieve` 49,490,194
+  cycles (2.67x), code 597, XEX 1,219; `ahlbench` code 1,272, XEX 2,577;
+  `mc-loops` unchanged.  Gate remains pass (median speedup 2.64x, median XEX
+  1.06x, worst 1.91x).
