@@ -73,6 +73,15 @@ const mc_template templates[] = {
      "cmp\t#0\n\tbne\t:+\n\ttxa\n\tbeq\t:++\n:\n\tjmp\t%1\n:", "", ""},
     {"CJUMP_BYTE_Z", "cmp\t#0\n\tbne\t:+\n\tjmp\t%1\n:", "", ""},
     {"CJUMP_BYTE_NZ", "cmp\t#0\n\tbeq\t:+\n\tjmp\t%1\n:", "", ""},
+    // EQ against a byte constant followed by a branch.
+    {"CJUMP_EQ_BYTE",
+     "cmp\t#<%1\n\tbne\t@mc_eqj_%c\n\tcpx\t#0\n\tbeq\t@mc_eqd_%c\n"
+     "@mc_eqj_%c:\n\tjmp\t%2\n@mc_eqd_%c:",
+     "", ""},
+    {"CJUMP_NE_BYTE",
+     "cmp\t#<%1\n\tbne\t@mc_eqd_%c\n\tcpx\t#0\n\tbne\t@mc_eqd_%c\n"
+     "\tjmp\t%2\n@mc_eqd_%c:",
+     "", ""},
     // Branch on the N xor V flags.  Only the target uses a long jump.
     {"BRANCH_NV0",
      "bvc\t@mc_bnv0_noov_%c\n\tbpl\t@mc_bnv0_done_%c\n"

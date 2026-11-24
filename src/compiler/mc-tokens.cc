@@ -66,6 +66,8 @@ const token_info token_table[] = {
     {"CJUMP", "l"},
     {"CJUMP_BYTE_NZ", "l"},
     {"CJUMP_BYTE_Z", "l"},
+    {"CJUMP_EQ_BYTE", "wl"},
+    {"CJUMP_NE_BYTE", "wl"},
     {"CJUMP_NZ", "l"},
     {"CJUMP_Z", "l"},
     {"CLOSE", ""},

@@ -16,7 +16,7 @@ XEX (integer variant when a test has both variants).  "Code" is the size of the
 | `sieve` | 132079174 | 47121486 | 2.80x | 196 | 571 | 2.91x | 1146 | 1162 | 1.01x |
 | `pi` | 138579450 | 74849211 | 1.85x | 832 | 3200 | 3.85x | 2183 | 4092 | 1.87x |
 | `ahlbench` | 229718612 | 228329793 | 1.01x | 420 | 1272 | 3.03x | 1937 | 2577 | 1.33x |
-| `mc-loops` | 11275 | 4286 | 2.63x | 69 | 255 | 3.70x | 967 | 775 | 0.80x |
+| `mc-loops` | 11275 | 4180 | 2.70x | 69 | 229 | 3.32x | 967 | 749 | 0.77x |
 | `mc-recursion` | 20264 | 6466 | 3.13x | 43 | 120 | 2.79x | 714 | 508 | 0.71x |
 
 `ahlbench` is the dedicated FP benchmark test.  `sieve` and `pi` are the
@@ -51,7 +51,7 @@ loop and the jump table, so the total footprint is the user-relevant measure.
 | Criterion | Required | Measured | Result |
 |:----------|:---------|:---------|:-------|
 | Non-skipped tests | all pass | 175/175 (int+fp) | pass |
-| Median speedup | >= 2.0x | 2.63x | pass |
+| Median speedup | >= 2.0x | 2.70x | pass |
 | Median XEX size | <= 2.5x | 1.01x | pass |
 | Worst XEX size | <= 4x | 1.87x | pass |
 | Shim usage | 0 | 0 | pass |
@@ -65,7 +65,8 @@ started.
 ## Interpretation
 
 - Control-flow-heavy programs (loops, recursion, sieve) reach 2.6-3.1x:
-  MC removes the interpreter loop and the per-routine JMP/RTS.
+  MC removes the interpreter loop and the per-routine JMP/RTS.  `mc-loops`
+  reaches 2.70x after the equality-branch fusion.
 - Floating-point and division-heavy programs are limited by the runtime
   routines themselves, not dispatch: `ahlbench` is 1.01x and `pi` 1.85x.
 - The isolated code segment is larger because each token is at least one
@@ -493,3 +494,19 @@ This changed `pi` code 3,229 -> 3,200, XEX 4,121 -> 4,092, cycles
 cycles 47,292,396 -> 47,121,486; `mc-loops` code 257 -> 255, XEX 777 -> 775,
 cycles 4,271 -> 4,286 (a code-alignment effect).  `ahlbench` and
 `mc-recursion` are unchanged.
+
+## Equality branches
+
+`PUSH ; NUM c ; EQ/NEQ ; CJUMP` is fused into a direct equality branch:
+
+```text
+EQ  + CJUMP  ->  CJUMP_EQ_BYTE c, target
+NEQ + CJUMP  ->  CJUMP_NE_BYTE c, target
+```
+
+Both test `A == c` and `X == 0` directly.  The grammar emits `NEQ + CJUMP`
+for `IF NOT (A=c)` / `A<>c`, so the `EQ + CNJUMP` form is not generated.
+
+This changed `mc-loops` code 255 -> 229, XEX 775 -> 749, cycles 4,286 ->
+4,180 (2.63x -> 2.70x).  `pi`, `sieve`, `ahlbench`, and `mc-recursion` are
+unchanged.

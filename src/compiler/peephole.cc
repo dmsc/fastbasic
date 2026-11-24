@@ -462,6 +462,17 @@ static std::vector<peep_rule> make_mc_peephole_rules()
          "TOK_CMP_LT_W $c TOK_BRANCH_NV1 $t"},
         {"TOK_PUSH TOK_NUM %W:c TOK_LT TOK_CNJUMP %l:t",
          "TOK_CMP_LT_W $c TOK_BRANCH_NV0 $t"},
+        // Equality against a byte constant followed by a branch.
+        {"TOK_PUSH TOK_NUM %w:c TOK_EQ TOK_CJUMP %l:t",
+         "TOK_CJUMP_EQ_BYTE $c $t",
+         [](const peep_match &m) {
+             return m.word("c") >= 0 && m.word("c") <= 255;
+         }},
+        {"TOK_PUSH TOK_NUM %w:c TOK_NEQ TOK_CJUMP %l:t",
+         "TOK_CJUMP_NE_BYTE $c $t",
+         [](const peep_match &m) {
+             return m.word("c") >= 0 && m.word("c") <= 255;
+         }},
         // Direct variable subtraction: the left operand is already in AX.
         {"TOK_PUSH TOK_VAR_LOAD %v:v TOK_SUB", "TOK_SUB_VAR $v"},
         {"TOK_ADD_VAR %v:v TOK_VAR_STORE %v:w", "TOK_ADD_VAR_STORE $v $w"},

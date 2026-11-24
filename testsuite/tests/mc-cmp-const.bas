@@ -104,3 +104,25 @@ IF NOT (A<-1)
 ELSE
  ? 0
 ENDIF
+A=5
+IF A=5
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF NOT (A=5)
+ ? 1
+ELSE
+ ? 0
+ENDIF
+A=6
+IF A=5
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF NOT (A=5)
+ ? 1
+ELSE
+ ? 0
+ENDIF

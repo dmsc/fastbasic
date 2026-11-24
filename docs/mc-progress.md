@@ -723,3 +723,22 @@ usage) because the MC runtime removes the interpreter and jump table.
   cycles (2.63x), code 255, XEX 775; `ahlbench` and `mc-recursion`
   unchanged.  Gate remains pass (median speedup 2.63x, median XEX 1.01x,
   worst 1.87x).
+
+## 2026-11-24 — Post-gate cleanup 20: equality branches
+
+- Added `CJUMP_EQ_BYTE` and `CJUMP_NE_BYTE` for
+  `PUSH ; NUM c ; EQ/NEQ ; CJUMP`.  Both test `A == c` and `X == 0`
+  directly, with local branches and one final `jmp`.
+- The grammar emits `NEQ + CJUMP` for `IF NOT (A=c)` and `A<>c`, so the
+  `EQ + CNJUMP` form does not occur.
+- Extended `mc-cmp-const` with EQ/NEQ cases.
+- Verification:
+  - `make test`: 175/175.
+  - `make test-mc`: 175/175.
+  - Baseline: 0 differences (552 files; `mc-cmp-const` hashes updated).
+  - `make check-mc-tokens`: 85 templated tokens, consistent.
+  - `make check-mc-operands`: 246 programs pass.
+  - `make peephole-coverage`: 147/147 rules matched.
+- Results: `mc-loops` MC cycles 4,180 (2.70x), code 229, XEX 749; `pi`,
+  `sieve`, `ahlbench`, and `mc-recursion` unchanged.  Gate remains pass
+  (median speedup 2.70x, median XEX 1.01x, worst 1.87x).
