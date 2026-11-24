@@ -86,8 +86,8 @@ const mc_template templates[] = {
     // with pha/pla.  X is dead at each of these consumers.
     {"ADD_VAR_PEEK",
      "clc\n\tadc\t%1\n\tsta\ttmp1\n\ttxa\n\tadc\t%1+1\n\tsta\ttmp1+1\n"
-     "\tldx\t#0\n\tlda\t(tmp1,x)\n\tldy\tsptr",
-     "", "tmp1, sptr"},
+     "\tldx\t#0\n\tlda\t(tmp1,x)",
+     "", "tmp1"},
     {"ADD_VAR_DPEEK",
      "clc\n\tadc\t%1\n\tsta\ttmp1\n\ttxa\n\tadc\t%1+1\n\tsta\ttmp1+1\n"
      "\tldy\t#1\n\tlda\t(tmp1),y\n\ttax\n\tdey\n\tlda\t(tmp1),y\n\tldy\tsptr",
@@ -129,9 +129,7 @@ const mc_template templates[] = {
     {"SADDR", "sta\tsaddr\n\tstx\tsaddr+1", "", "saddr"},
     {"POP", "lda\tstack_l,y\n\tldx\tstack_h,y\n\tinc\tsptr\n\tldy\tsptr",
      "stack_l stack_h", "sptr"},
-    {"PEEK",
-     "sta\ttmp1\n\tstx\ttmp1+1\n\tldx\t#0\n\tlda\t(tmp1,x)\n\tldy\tsptr", "",
-     "tmp1, sptr"},
+    {"PEEK", "sta\ttmp1\n\tstx\ttmp1+1\n\tldx\t#0\n\tlda\t(tmp1,x)", "", "tmp1"},
     {"POKE", "ldy\t#0\n\tsta\t(saddr),y\n\tldy\tsptr", "", "saddr, sptr"},
     {"DPEEK",
      "sta\ttmp1\n\tstx\ttmp1+1\n\tldy\t#1\n\tlda\t(tmp1),y\n\ttax\n\tdey\n\tlda\t(tmp1),y\n\tldy\tsptr",
@@ -144,10 +142,10 @@ const mc_template templates[] = {
     // Simple arithmetic and bitwise tokens.
     {"USHL", "asl\n\ttay\n\ttxa\n\trol\n\ttax\n\ttya\n\tldy\tsptr", "",
      "sptr"},
-    {"SHL8", "tax\n\tlda\t#0\n\tldy\tsptr", "", "sptr"},
+    {"SHL8", "tax\n\tlda\t#0", "", ""},
     {"NEG",
-     "clc\n\teor\t#$FF\n\tadc\t#1\n\tpha\n\ttxa\n\teor\t#$FF\n\tadc\t#0\n\ttax\n\tpla\n\tldy\tsptr",
-     "", "sptr"},
+     "clc\n\teor\t#$FF\n\tadc\t#1\n\tpha\n\ttxa\n\teor\t#$FF\n\tadc\t#0\n\ttax\n\tpla",
+     "", ""},
     {"ADD",
      "clc\n\tadc\tstack_l,y\n\tpha\n\ttxa\n\tadc\tstack_h,y\n\ttax\n\tpla\n\tinc\tsptr\n\tldy\tsptr",
      "stack_l stack_h", "sptr"},

@@ -13,8 +13,8 @@ XEX (integer variant when a test has both variants).  "Code" is the size of the
 
 | Program | Cycles (bytecode) | Cycles (MC) | Speedup | Code (bytecode) | Code (MC) | Code ratio | XEX (bytecode) | XEX (MC) | XEX ratio |
 |:--------|------------------:|------------:|--------:|----------------:|----------:|-----------:|---------------:|---------:|----------:|
-| `sieve` | 132079174 | 50583424 | 2.61x | 196 | 637 | 3.25x | 1146 | 1259 | 1.10x |
-| `pi` | 138579450 | 77188483 | 1.80x | 832 | 3968 | 4.77x | 2183 | 4891 | 2.24x |
+| `sieve` | 132079174 | 50337694 | 2.62x | 196 | 635 | 3.24x | 1146 | 1257 | 1.10x |
+| `pi` | 138579450 | 76994035 | 1.80x | 832 | 3946 | 4.74x | 2183 | 4869 | 2.23x |
 | `ahlbench` | 229718612 | 228334008 | 1.01x | 420 | 1291 | 3.07x | 1937 | 2596 | 1.34x |
 | `mc-loops` | 11275 | 4566 | 2.47x | 69 | 286 | 4.14x | 967 | 806 | 0.83x |
 | `mc-recursion` | 20264 | 7920 | 2.56x | 43 | 146 | 3.40x | 714 | 565 | 0.79x |
@@ -53,7 +53,7 @@ loop and the jump table, so the total footprint is the user-relevant measure.
 | Non-skipped tests | all pass | 173/173 (int+fp) | pass |
 | Median speedup | >= 2.0x | 2.47x | pass |
 | Median XEX size | <= 2.5x | 1.10x | pass |
-| Worst XEX size | <= 4x | 2.24x | pass |
+| Worst XEX size | <= 4x | 2.23x | pass |
 | Shim usage | 0 | 0 | pass |
 
 **Decision: go for Stage 7.**  The isolated `BYTECODE` segment is larger
@@ -70,7 +70,7 @@ started.
   routines themselves, not dispatch: `ahlbench` is 1.01x and `pi` 1.80x.
 - The isolated code segment is larger because each token is at least one
   `jsr` (3 bytes) or a template, versus one byte in bytecode.  The total XEX
-  stays close to bytecode (median 1.10x, worst 2.24x) because the JUMPTAB and
+  stays close to bytecode (median 1.10x, worst 2.23x) because the JUMPTAB and
   the interpreter are removed.
 - Further size work (2-byte threaded calls / shared subroutines) is optional;
   it is not required by the revised gate.
@@ -171,3 +171,15 @@ because the fused sequence does not occur there.
 calls in the following value expression still save and restore `saddr`
 correctly.  The new regression test `mc-array-mod` covers `INC`/`DEC` on array
 elements as well as the existing array read/write paths.
+
+## Y-preserving template cleanup
+
+`PEEK`, `SHL8`, and `NEG` do not modify Y, so their templates do not need the
+final `ldy sptr`; the token boundary already guarantees Y = sptr.  Removing it
+from those templates (and from the fused `ADD_VAR_PEEK`) saves two bytes and
+three cycles per use.
+
+This changed `pi` from 77,188,483 to 76,994,035 cycles, code 3,968 -> 3,946,
+XEX 4,891 -> 4,869, and `sieve` from 50,583,424 to 50,337,694 cycles, code
+637 -> 635, XEX 1,259 -> 1,257.  `ahlbench`, `mc-loops`, and `mc-recursion`
+are unchanged.

@@ -411,3 +411,22 @@ usage) because the MC runtime removes the interpreter and jump table.
   (2.24x); `sieve` 50,583,424 cycles (2.61x), code 637, XEX 1,259;
   `ahlbench`, `mc-loops`, and `mc-recursion` are unchanged.  Gate remains
   pass (median speedup 2.47x, median XEX 1.10x, worst 2.24x).
+
+## 2026-11-23 — Post-gate cleanup 5: Y-preserving templates
+
+- `PEEK`, `SHL8`, and `NEG` do not modify Y, so their MC templates do not need
+  the final `ldy sptr`; Y is already `sptr` at token boundaries.  Removed the
+  reload from those templates and from the fused `ADD_VAR_PEEK`.
+- This saves two bytes and three cycles per use; bytecode output is
+  unchanged.
+- Verification:
+  - `make test`: 173/173.
+  - `make test-mc`: 173/173.
+  - Baseline: 0 differences (544 files).
+  - `make check-mc-tokens`: 68 templated tokens, consistent.
+  - `make check-mc-operands`: 242 programs pass.
+  - `make peephole-coverage`: 129/129 rules matched.
+- Results: `pi` MC cycles 76,994,035 (1.80x), code 3,946 bytes, XEX 4,869
+  (2.23x); `sieve` 50,337,694 cycles (2.62x), code 635, XEX 1,257.
+  `ahlbench`, `mc-loops`, and `mc-recursion` are unchanged.  Gate remains
+  pass (median speedup 2.47x, median XEX 1.10x, worst 2.23x).
