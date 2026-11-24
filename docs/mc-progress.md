@@ -761,3 +761,21 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Benchmarks: `pi`, `sieve`, `ahlbench`, `mc-loops`, and `mc-recursion`
   unchanged; this is a general corpus win.  Gate remains pass (median
   speedup 2.70x, median XEX 1.01x, worst 1.87x).
+
+## 2026-11-24 — Post-gate cleanup 22: COMP_0 conditional returns
+
+- Added `CRET_Z` and `CNRET_Z` for `COMP_0 + CRET/CNRET`, testing AX
+  directly and leaving `A=0, X=0` on both paths.
+- Added an ordering guard so `COMP_0 ; CJUMP ; RET` is handled by the
+  common `CJUMP+RET -> CNRET` rule before the generic branch fusion.  This
+  keeps the conditional-return optimization.
+- Verification:
+  - `make test`: 176/176.
+  - `make test-mc`: 176/176.
+  - Baseline: 0 differences (556 files).
+  - `make check-mc-tokens`: 91 templated tokens, consistent.
+  - `make check-mc-operands`: 248 programs pass.
+  - `make peephole-coverage`: 157/157 rules matched.
+- Results: `mc-recursion` MC cycles 6,361 (3.19x), code 117, XEX 505;
+  `pi`, `sieve`, `ahlbench`, and `mc-loops` unchanged.  Gate remains pass
+  (median speedup 2.70x, median XEX 1.01x, worst 1.87x).

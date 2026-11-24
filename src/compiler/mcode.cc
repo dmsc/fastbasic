@@ -104,6 +104,15 @@ const mc_template templates[] = {
      "", ""},
     {"CRET", "lsr\n\tbcs\t:+\n\trts\n:", "", ""},
     {"CNRET", "lsr\n\tbcc\t:+\n\trts\n:", "", ""},
+    // COMP_0 + CRET/CNRET: return 0 if AX == 0 / != 0.
+    {"CRET_Z",
+     "cmp\t#0\n\tbne\t:+\n\ttxa\n\tbne\t:+\n\trts\n:"
+     "\n\tlda\t#0\n\tldx\t#0",
+     "", ""},
+    {"CNRET_Z",
+     "cmp\t#0\n\tbne\t@mc_cret_%c\n\ttxa\n\tbeq\t:+\n@mc_cret_%c:"
+     "\n\tlda\t#0\n\tldx\t#0\n\trts\n:",
+     "", ""},
     {"PUSH_SADDR", "lda\tsaddr\n\tpha\n\tlda\tsaddr+1\n\tpha", "", "saddr"},
     {"POP_SADDR",
      "sta\ttmp1\n\tpla\n\tsta\tsaddr+1\n\tpla\n\tsta\tsaddr\n\tlda\ttmp1", "",

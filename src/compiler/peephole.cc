@@ -495,10 +495,24 @@ static std::vector<peep_rule> make_mc_peephole_rules()
         {"TOK_ADD_VAR_PEEK %v:v TOK_COMP_0",
          "TOK_ADD_VAR_PEEK $v TOK_COMP_0_BYTE"},
         // COMP_0 followed by a branch: test AX directly.
+        // Defer to the common CJUMP/CNJUMP + RET rules so the conditional
+        // return is formed before the generic branch fusion.
+        {"TOK_COMP_0 TOK_CJUMP %l:t TOK_RET %L:end",
+            [](const peep_match &, peep_builder &b) { b.keep(); },
+            [](const peep_match &m) {
+                return m.text("t") == m.text("end");
+            }},
+        {"TOK_COMP_0 TOK_CJUMP %l:t TOK_NUM %w:v TOK_RET %L:end",
+            [](const peep_match &, peep_builder &b) { b.keep(); },
+            [](const peep_match &m) {
+                return m.word("v") == 0 && m.text("t") == m.text("end");
+            }},
         {"TOK_COMP_0 TOK_CJUMP %l:t", "TOK_CJUMP_Z $t"},
         {"TOK_COMP_0 TOK_CNJUMP %l:t", "TOK_CJUMP_NZ $t"},
         {"TOK_COMP_0_BYTE TOK_CJUMP %l:t", "TOK_CJUMP_BYTE_Z $t"},
         {"TOK_COMP_0_BYTE TOK_CNJUMP %l:t", "TOK_CJUMP_BYTE_NZ $t"},
+        {"TOK_COMP_0 TOK_CRET", "TOK_CRET_Z"},
+        {"TOK_COMP_0 TOK_CNRET", "TOK_CNRET_Z"},
         // Direct constant addition: the left operand is already in AX.
         {"TOK_PUSH TOK_NUM %W:c TOK_ADD", "TOK_ADD_CONST $c"},
         // A - c == A + (65536 - c).  This lets ADD_CONST handle subtraction.

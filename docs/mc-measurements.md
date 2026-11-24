@@ -17,7 +17,7 @@ XEX (integer variant when a test has both variants).  "Code" is the size of the
 | `pi` | 138579450 | 74849211 | 1.85x | 832 | 3200 | 3.85x | 2183 | 4092 | 1.87x |
 | `ahlbench` | 229718612 | 228329793 | 1.01x | 420 | 1272 | 3.03x | 1937 | 2577 | 1.33x |
 | `mc-loops` | 11275 | 4180 | 2.70x | 69 | 229 | 3.32x | 967 | 749 | 0.77x |
-| `mc-recursion` | 20264 | 6466 | 3.13x | 43 | 120 | 2.79x | 714 | 508 | 0.71x |
+| `mc-recursion` | 20264 | 6361 | 3.19x | 43 | 117 | 2.72x | 714 | 505 | 0.71x |
 
 `ahlbench` is the dedicated FP benchmark test.  `sieve` and `pi` are the
 integer samples; `mc-loops` and `mc-recursion` are the new MC tests.
@@ -529,3 +529,21 @@ signed-overflow cases.
 `pi`, `sieve`, `ahlbench`, `mc-loops`, and `mc-recursion` are unchanged —
 their hot comparisons are constant or byte-value cases.  This is a general
 corpus win rather than a benchmark change.
+
+## `COMP_0` conditional returns
+
+`COMP_0 + CRET/CNRET` now has direct tokens:
+
+```text
+COMP_0 + CRET   -> CRET_Z    (return 0 if AX == 0)
+COMP_0 + CNRET  -> CNRET_Z   (return 0 if AX != 0)
+```
+
+The templates test AX directly and leave `A=0, X=0` on both paths.  A small
+ordering guard leaves `COMP_0 ; CJUMP ; RET` for the common
+`CJUMP+RET -> CNRET` rule, so the conditional return is formed before the
+generic branch fusion.
+
+This changed `mc-recursion` from 6,466 to 6,361 cycles (3.13x -> 3.19x),
+code 120 -> 117, XEX 508 -> 505.  `pi`, `sieve`, `ahlbench`, and `mc-loops`
+are unchanged.
