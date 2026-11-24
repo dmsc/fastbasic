@@ -624,3 +624,21 @@ usage) because the MC runtime removes the interpreter and jump table.
   `mc-recursion` 6,506 cycles (3.11x), code 121, XEX 509; `ahlbench` and
   `mc-loops` unchanged.  Gate remains pass (median speedup 2.64x, median XEX
   1.04x, worst 1.91x).
+
+## 2026-11-24 — Post-gate cleanup 15: COMP_0 uses txa
+
+- Replaced `cpx #0` with `txa` in the inline `COMP_0` template.  Since the
+  A==0 path is already selected, `txa` copies X to A and `beq done` tests it;
+  this saves one byte per site with the same cycle count.
+- Verification:
+  - `make test`: 174/174.
+  - `make test-mc`: 174/174.
+  - Baseline: 0 differences (548 files).
+  - `make check-mc-tokens`: 74 templated tokens, consistent.
+  - `make check-mc-operands`: 244 programs pass.
+  - `make peephole-coverage`: 135/135 rules matched.
+- Results: `sieve` MC cycles 48,029,623 (2.75x), code 605, XEX 1,196;
+  `pi` 75,159,937 cycles (1.84x), code 3,267, XEX 4,159; `mc-recursion`
+  6,506 cycles (3.11x), code 120, XEX 508; `ahlbench` and `mc-loops`
+  unchanged.  Gate remains pass (median speedup 2.64x, median XEX 1.04x,
+  worst 1.91x).

@@ -13,11 +13,11 @@ XEX (integer variant when a test has both variants).  "Code" is the size of the
 
 | Program | Cycles (bytecode) | Cycles (MC) | Speedup | Code (bytecode) | Code (MC) | Code ratio | XEX (bytecode) | XEX (MC) | XEX ratio |
 |:--------|------------------:|------------:|--------:|----------------:|----------:|-----------:|---------------:|---------:|----------:|
-| `sieve` | 132079174 | 48029624 | 2.75x | 196 | 606 | 3.09x | 1146 | 1197 | 1.04x |
-| `pi` | 138579450 | 75167390 | 1.84x | 832 | 3269 | 3.93x | 2183 | 4161 | 1.91x |
+| `sieve` | 132079174 | 48029623 | 2.75x | 196 | 605 | 3.09x | 1146 | 1196 | 1.04x |
+| `pi` | 138579450 | 75159937 | 1.84x | 832 | 3267 | 3.93x | 2183 | 4159 | 1.91x |
 | `ahlbench` | 229718612 | 228329799 | 1.01x | 420 | 1272 | 3.03x | 1937 | 2577 | 1.33x |
 | `mc-loops` | 11275 | 4271 | 2.64x | 69 | 257 | 3.72x | 967 | 777 | 0.80x |
-| `mc-recursion` | 20264 | 6506 | 3.11x | 43 | 121 | 2.81x | 714 | 509 | 0.71x |
+| `mc-recursion` | 20264 | 6506 | 3.11x | 43 | 120 | 2.79x | 714 | 508 | 0.71x |
 
 `ahlbench` is the dedicated FP benchmark test.  `sieve` and `pi` are the
 integer samples; `mc-loops` and `mc-recursion` are the new MC tests.
@@ -373,7 +373,7 @@ without touching Y:
 ```text
 cmp #0
 bne one
-cpx #0
+txa
 beq done
 one: lda #1
      ldx #0
@@ -385,8 +385,9 @@ done:
 
 This removed the `jsr`/`rts` overhead and the runtime routine.  The program
 segment grows by 9 bytes per inlined site, but the complete XEX shrinks
-because `EXE_COMP_0` is no longer linked.  Results: `sieve` 49,490,194 ->
-48,029,624 cycles (2.67x -> 2.75x), code 597 -> 606, XEX 1,219 -> 1,197;
-`pi` 75,348,054 -> 75,167,390 cycles, code 3,251 -> 3,269, XEX 4,174 ->
-4,161; `mc-recursion` 6,820 -> 6,506 cycles (2.97x -> 3.11x), code 112 ->
-121, XEX 531 -> 509.  `ahlbench` and `mc-loops` are unchanged.
+because `EXE_COMP_0` is no longer linked.  Using `txa` instead of `cpx #0`
+saves one byte per site without changing the cycle count.  Results: `sieve`
+49,490,194 -> 48,029,623 cycles (2.67x -> 2.75x), code 597 -> 605, XEX
+1,219 -> 1,196; `pi` 75,348,054 -> 75,159,937 cycles, code 3,251 -> 3,267,
+XEX 4,174 -> 4,159; `mc-recursion` 6,820 -> 6,506 cycles (2.97x -> 3.11x),
+code 112 -> 120, XEX 531 -> 508.  `ahlbench` and `mc-loops` are unchanged.

@@ -153,7 +153,7 @@ const mc_template templates[] = {
     {"FOR_EXIT", "inc\tsptr\n\tinc\tsptr\n\tinc\tsptr\n\tldy\tsptr", "", "sptr"},
     {"L_NOT", "eor\t#1", "", ""},
     {"COMP_0",
-     "cmp\t#0\n\tbne\t:+\n\tcpx\t#0\n\tbeq\t:++\n:\n\tlda\t#1\n\tldx\t#0\n:",
+     "cmp\t#0\n\tbne\t:+\n\ttxa\n\tbeq\t:++\n:\n\tlda\t#1\n\tldx\t#0\n:",
      "", ""},
     // Simple arithmetic and bitwise tokens.
     {"USHL", "asl\n\tsta\ttmp1\n\ttxa\n\trol\n\ttax\n\tlda\ttmp1", "", "tmp1"},
