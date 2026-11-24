@@ -462,6 +462,15 @@ static std::vector<peep_rule> make_mc_peephole_rules()
          "TOK_CMP_LT_W $c TOK_BRANCH_NV1 $t"},
         {"TOK_PUSH TOK_NUM %W:c TOK_LT TOK_CNJUMP %l:t",
          "TOK_CMP_LT_W $c TOK_BRANCH_NV0 $t"},
+        // Direct constant addition: the left operand is already in AX.
+        {"TOK_PUSH TOK_NUM %W:c TOK_ADD", "TOK_ADD_CONST $c"},
+        // A - c == A + (65536 - c).  This lets ADD_CONST handle subtraction.
+        {"TOK_NUM %w:x TOK_SUB",
+            [](const peep_match &m, peep_builder &b) {
+                b.write("TOK_NUM %w", (0x10000 - m.word("x")) & 0xFFFF);
+                b.tok("TOK_ADD");
+            },
+            [](const peep_match &m) { return m.word("x") != 0; }},
     };
 }
 

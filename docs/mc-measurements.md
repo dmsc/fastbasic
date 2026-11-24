@@ -13,11 +13,11 @@ XEX (integer variant when a test has both variants).  "Code" is the size of the
 
 | Program | Cycles (bytecode) | Cycles (MC) | Speedup | Code (bytecode) | Code (MC) | Code ratio | XEX (bytecode) | XEX (MC) | XEX ratio |
 |:--------|------------------:|------------:|--------:|----------------:|----------:|-----------:|---------------:|---------:|----------:|
-| `sieve` | 132079174 | 50135872 | 2.63x | 196 | 627 | 3.20x | 1146 | 1249 | 1.09x |
-| `pi` | 138579450 | 76507014 | 1.81x | 832 | 3743 | 4.50x | 2183 | 4666 | 2.14x |
+| `sieve` | 132079174 | 49509202 | 2.67x | 196 | 607 | 3.10x | 1146 | 1229 | 1.07x |
+| `pi` | 138579450 | 75736969 | 1.83x | 832 | 3445 | 4.14x | 2183 | 4368 | 2.00x |
 | `ahlbench` | 229718612 | 228329802 | 1.01x | 420 | 1273 | 3.03x | 1937 | 2578 | 1.33x |
 | `mc-loops` | 11275 | 4271 | 2.64x | 69 | 257 | 3.72x | 967 | 777 | 0.80x |
-| `mc-recursion` | 20264 | 7920 | 2.56x | 43 | 146 | 3.40x | 714 | 565 | 0.79x |
+| `mc-recursion` | 20264 | 7260 | 2.79x | 43 | 126 | 2.93x | 714 | 545 | 0.76x |
 
 `ahlbench` is the dedicated FP benchmark test.  `sieve` and `pi` are the
 integer samples; `mc-loops` and `mc-recursion` are the new MC tests.
@@ -51,9 +51,9 @@ loop and the jump table, so the total footprint is the user-relevant measure.
 | Criterion | Required | Measured | Result |
 |:----------|:---------|:---------|:-------|
 | Non-skipped tests | all pass | 174/174 (int+fp) | pass |
-| Median speedup | >= 2.0x | 2.56x | pass |
-| Median XEX size | <= 2.5x | 1.09x | pass |
-| Worst XEX size | <= 4x | 2.14x | pass |
+| Median speedup | >= 2.0x | 2.64x | pass |
+| Median XEX size | <= 2.5x | 1.07x | pass |
+| Worst XEX size | <= 4x | 2.00x | pass |
 | Shim usage | 0 | 0 | pass |
 
 **Decision: go for Stage 7.**  The isolated `BYTECODE` segment is larger
@@ -64,13 +64,13 @@ started.
 
 ## Interpretation
 
-- Control-flow-heavy programs (loops, recursion, sieve) reach 2.5-2.6x:
+- Control-flow-heavy programs (loops, recursion, sieve) reach 2.6-2.8x:
   MC removes the interpreter loop and the per-routine JMP/RTS.
 - Floating-point and division-heavy programs are limited by the runtime
-  routines themselves, not dispatch: `ahlbench` is 1.01x and `pi` 1.81x.
+  routines themselves, not dispatch: `ahlbench` is 1.01x and `pi` 1.83x.
 - The isolated code segment is larger because each token is at least one
   `jsr` (3 bytes) or a template, versus one byte in bytecode.  The total XEX
-  stays close to bytecode (median 1.09x, worst 2.14x) because the JUMPTAB and
+  stays close to bytecode (median 1.07x, worst 2.00x) because the JUMPTAB and
   the interpreter are removed.
 - Further size work (2-byte threaded calls / shared subroutines) is optional;
   it is not required by the revised gate.
@@ -243,3 +243,42 @@ returns.  It changed `sieve` from 50,337,694 to 50,135,872 cycles (2.62x ->
 76,507,014 cycles, code 3,761 -> 3,743, XEX 4,684 -> 4,666; `ahlbench` code
 1,291 -> 1,273, XEX 2,596 -> 2,578; and `mc-loops` code 259 -> 257, XEX
 779 -> 777.  `mc-recursion` is unchanged.
+
+## ADD_CONST and SUB-to-ADD
+
+`ADD_CONST` fuses `PUSH ; NUM c ; ADD` when the left operand is already in
+`AX`:
+
+```text
+PUSH ; NUM c ; ADD    ->    ADD_CONST c
+```
+
+The template is the `ADD_VAR` sequence with immediate operands, so it removes
+the stack push/pop and the constant load:
+
+```text
+clc
+adc #<c
+pha
+txa
+adc #>c
+tax
+pla
+```
+
+Subtraction of a constant is rewritten to addition of its two's complement,
+so it uses the same token:
+
+```text
+NUM c ; SUB    ->    NUM (65536 - c) ; ADD
+```
+
+That conversion is MC-only, so bytecode output is unchanged.  It can then be
+fused by `ADD_CONST` when the left operand is in `AX`, or by the existing
+`ADD_VAR` rule when the left operand is a variable.
+
+Results: `pi` 76,507,014 -> 75,736,969 cycles (1.81x -> 1.83x), code
+3,743 -> 3,445, XEX 4,666 -> 4,368 (2.14x -> 2.00x); `sieve` 50,135,872 ->
+49,509,202 cycles (2.63x -> 2.67x), code 627 -> 607, XEX 1,249 -> 1,229;
+`mc-recursion` 7,920 -> 7,260 cycles (2.56x -> 2.79x), code 146 -> 126, XEX
+565 -> 545.  `ahlbench` and `mc-loops` are unchanged.

@@ -41,6 +41,7 @@ const token_info token_table[] = {
     {"1", ""},
     {"ABS", ""},
     {"ADD", ""},
+    {"ADD_CONST", "w"},
     {"ADD_VAR", "v"},
     {"ADD_VAR_DEC", "v"},
     {"ADD_VAR_DPEEK", "v"},

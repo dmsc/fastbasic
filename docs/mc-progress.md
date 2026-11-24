@@ -498,3 +498,23 @@ usage) because the MC runtime removes the interpreter and jump table.
   code 1,273, XEX 2,578; `mc-loops` 4,271 cycles (2.64x), code 257, XEX 777;
   `mc-recursion` unchanged.  Gate remains pass (median speedup 2.56x, median
   XEX 1.09x, worst 2.14x).
+
+## 2026-11-24 — Post-gate cleanup 9: ADD_CONST and SUB-to-ADD
+
+- Added `ADD_CONST`, fusing `PUSH ; NUM c ; ADD` when the left operand is
+  already in `AX`.  The template is `ADD_VAR` with immediate operands.
+- Added an MC-only rule rewriting `NUM c ; SUB` to
+  `NUM (65536 - c) ; ADD`, so subtraction of a constant uses `ADD_CONST`
+  or the existing `ADD_VAR` fusion.  Bytecode output is unchanged.
+- Verification:
+  - `make test`: 174/174.
+  - `make test-mc`: 174/174.
+  - Baseline: 0 differences (548 files).
+  - `make check-mc-tokens`: 73 templated tokens, consistent.
+  - `make check-mc-operands`: 244 programs pass.
+  - `make peephole-coverage`: 135/135 rules matched.
+- Results: `pi` MC cycles 75,736,969 (1.83x), code 3,445 bytes, XEX 4,368
+  (2.00x); `sieve` 49,509,202 cycles (2.67x), code 607, XEX 1,229;
+  `mc-recursion` 7,260 cycles (2.79x), code 126, XEX 545; `ahlbench` and
+  `mc-loops` unchanged.  Gate remains pass (median speedup 2.64x, median XEX
+  1.07x, worst 2.00x).

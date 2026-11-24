@@ -92,6 +92,8 @@ const mc_template templates[] = {
      "lda\t#<%1\n\tldx\t#>%1\n\tsta\tsaddr\n\tstx\tsaddr+1", "", "saddr"},
     {"ADD_VAR", "clc\n\tadc\t%1\n\tpha\n\ttxa\n\tadc\t%1+1\n\ttax\n\tpla", "",
      ""},
+    {"ADD_CONST",
+     "clc\n\tadc\t#<%1\n\tpha\n\ttxa\n\tadc\t#>%1\n\ttax\n\tpla", "", ""},
     // ADD_VAR followed by a consumer that stores AX to tmp1/saddr.  The low
     // byte is stored as soon as it is computed, instead of preserving it
     // with pha/pla.  X is dead at each of these consumers.
