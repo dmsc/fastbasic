@@ -13,8 +13,8 @@ XEX (integer variant when a test has both variants).  "Code" is the size of the
 
 | Program | Cycles (bytecode) | Cycles (MC) | Speedup | Code (bytecode) | Code (MC) | Code ratio | XEX (bytecode) | XEX (MC) | XEX ratio |
 |:--------|------------------:|------------:|--------:|----------------:|----------:|-----------:|---------------:|---------:|----------:|
-| `sieve` | 132079174 | 49509185 | 2.67x | 196 | 598 | 3.05x | 1146 | 1220 | 1.06x |
-| `pi` | 138579450 | 75436010 | 1.84x | 832 | 3258 | 3.92x | 2183 | 4181 | 1.92x |
+| `sieve` | 132079174 | 49490195 | 2.67x | 196 | 598 | 3.05x | 1146 | 1220 | 1.06x |
+| `pi` | 138579450 | 75396879 | 1.84x | 832 | 3258 | 3.92x | 2183 | 4181 | 1.92x |
 | `ahlbench` | 229718612 | 228329802 | 1.01x | 420 | 1273 | 3.03x | 1937 | 2578 | 1.33x |
 | `mc-loops` | 11275 | 4271 | 2.64x | 69 | 257 | 3.72x | 967 | 777 | 0.80x |
 | `mc-recursion` | 20264 | 6840 | 2.96x | 43 | 113 | 2.63x | 714 | 532 | 0.75x |
@@ -326,3 +326,18 @@ subtraction.  It changed `pi` from 75,563,940 to 75,436,010 cycles (1.83x ->
 1,229 -> 1,220.  Constant subtractions already use `ADD_CONST`, so the
 cycle effect is small; `ahlbench`, `mc-loops`, and `mc-recursion` are
 unchanged.
+
+## USHL and POP_SADDR use tmp1
+
+`USHL` and `POP_SADDR` previously used Y as a temporary and then reloaded it
+with `ldy sptr`.  They now use `tmp1` instead, preserving Y and saving one
+cycle each:
+
+```text
+USHL:      asl ; sta tmp1 ; txa ; rol ; tax ; lda tmp1
+POP_SADDR: sta tmp1 ; pla ; sta saddr+1 ; pla ; sta saddr ; lda tmp1
+```
+
+The instruction count and code size are unchanged.  This moved `pi` from
+75,436,010 to 75,396,879 cycles and `sieve` from 49,509,185 to 49,490,195.
+`ahlbench`, `mc-loops`, and `mc-recursion` are unchanged.

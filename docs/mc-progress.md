@@ -562,3 +562,20 @@ usage) because the MC runtime removes the interpreter and jump table.
   (1.92x); `sieve` 49,509,185 cycles (2.67x), code 598, XEX 1,220;
   `ahlbench`, `mc-loops`, and `mc-recursion` unchanged.  Gate remains pass
   (median speedup 2.64x, median XEX 1.06x, worst 1.92x).
+
+## 2026-11-24 — Post-gate cleanup 12: USHL/POP_SADDR use tmp1
+
+- `USHL` and `POP_SADDR` used Y as a temporary and then reloaded it with
+  `ldy sptr`.  Both now use `tmp1`, preserving Y and saving one cycle each
+  with no change in code size.
+- Verification:
+  - `make test`: 174/174.
+  - `make test-mc`: 174/174.
+  - Baseline: 0 differences (548 files).
+  - `make check-mc-tokens`: 73 templated tokens, consistent.
+  - `make check-mc-operands`: 244 programs pass.
+  - `make peephole-coverage`: 135/135 rules matched.
+- Results: `pi` MC cycles 75,396,879 (1.84x), code 3,258, XEX 4,181;
+  `sieve` 49,490,195 cycles (2.67x), code 598, XEX 1,220; `ahlbench`,
+  `mc-loops`, and `mc-recursion` unchanged.  Gate remains pass (median
+  speedup 2.64x, median XEX 1.06x, worst 1.92x).

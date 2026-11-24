@@ -80,8 +80,8 @@ const mc_template templates[] = {
     {"CNRET", "lsr\n\tbcc\t:+\n\trts\n:", "", ""},
     {"PUSH_SADDR", "lda\tsaddr\n\tpha\n\tlda\tsaddr+1\n\tpha", "", "saddr"},
     {"POP_SADDR",
-     "tay\n\tpla\n\tsta\tsaddr+1\n\tpla\n\tsta\tsaddr\n\ttya\n\tldy\tsptr", "",
-     "saddr, sptr"},
+     "sta\ttmp1\n\tpla\n\tsta\tsaddr+1\n\tpla\n\tsta\tsaddr\n\tlda\ttmp1", "",
+     "saddr, tmp1"},
     {"USR_PARAM", "pha\n\ttxa\n\tpha", "", ""},
     // Variable access (standalone XEX; Stage 7 must revisit this).
     {"VAR_LOAD", "lda\t%1\n\tldx\t%1+1", "", ""},
@@ -153,8 +153,7 @@ const mc_template templates[] = {
     {"FOR_EXIT", "inc\tsptr\n\tinc\tsptr\n\tinc\tsptr\n\tldy\tsptr", "", "sptr"},
     {"L_NOT", "eor\t#1", "", ""},
     // Simple arithmetic and bitwise tokens.
-    {"USHL", "asl\n\ttay\n\ttxa\n\trol\n\ttax\n\ttya\n\tldy\tsptr", "",
-     "sptr"},
+    {"USHL", "asl\n\tsta\ttmp1\n\ttxa\n\trol\n\ttax\n\tlda\ttmp1", "", "tmp1"},
     {"SHL8", "tax\n\tlda\t#0", "", ""},
     {"NEG",
      "clc\n\teor\t#$FF\n\tadc\t#1\n\tpha\n\ttxa\n\teor\t#$FF\n\tadc\t#0\n\ttax\n\tpla",
