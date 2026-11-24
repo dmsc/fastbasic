@@ -530,6 +530,15 @@ signed-overflow cases.
 their hot comparisons are constant or byte-value cases.  This is a general
 corpus win rather than a benchmark change.
 
+## `BYTE_PEEK` conditions
+
+`BYTE_PEEK` leaves X = 0, so `BYTE_PEEK ; COMP_0` is converted to
+`BYTE_PEEK ; COMP_0_BYTE`, allowing the existing byte branch fusions to test
+only A.  `mc-byte-cond` covers `PEEK(80)` / `NOT PEEK(80)` after
+`POKE 80,0/5`.
+
+This is a general corpus win; the benchmark set is unchanged.
+
 ## `COMP_0` conditional returns
 
 `COMP_0 + CRET/CNRET` now has direct tokens:

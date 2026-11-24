@@ -494,6 +494,8 @@ static std::vector<peep_rule> make_mc_peephole_rules()
         {"TOK_PEEK TOK_COMP_0", "TOK_PEEK TOK_COMP_0_BYTE"},
         {"TOK_ADD_VAR_PEEK %v:v TOK_COMP_0",
          "TOK_ADD_VAR_PEEK $v TOK_COMP_0_BYTE"},
+        {"TOK_BYTE_PEEK %B:b TOK_COMP_0",
+         "TOK_BYTE_PEEK $b TOK_COMP_0_BYTE"},
         // COMP_0 followed by a branch: test AX directly.
         // Defer to the common CJUMP/CNJUMP + RET rules so the conditional
         // return is formed before the generic branch fusion.

@@ -779,3 +779,20 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Results: `mc-recursion` MC cycles 6,361 (3.19x), code 117, XEX 505;
   `pi`, `sieve`, `ahlbench`, and `mc-loops` unchanged.  Gate remains pass
   (median speedup 2.70x, median XEX 1.01x, worst 1.87x).
+
+## 2026-11-24 — Post-gate cleanup 23: BYTE_PEEK conditions
+
+- Added `TOK_BYTE_PEEK b ; TOK_COMP_0` -> `TOK_BYTE_PEEK b ;
+  TOK_COMP_0_BYTE`.  `BYTE_PEEK` leaves X=0, so the existing byte branch
+  fusions can then test only A.
+- Extended `mc-byte-cond` with `PEEK(80)` / `NOT PEEK(80)` after
+  `POKE 80,0/5`.
+- Verification:
+  - `make test`: 176/176.
+  - `make test-mc`: 176/176.
+  - Baseline: 0 differences (556 files; `mc-byte-cond` hashes updated).
+  - `make check-mc-tokens`: 91 templated tokens, consistent.
+  - `make check-mc-operands`: 248 programs pass.
+  - `make peephole-coverage`: 158/158 rules matched.
+- Benchmarks unchanged; gate remains pass (median speedup 2.70x, median XEX
+  1.01x, worst 1.87x).
