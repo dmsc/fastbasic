@@ -99,6 +99,9 @@ const mc_template templates[] = {
      "lda\t#<%1\n\tldx\t#>%1\n\tsta\tsaddr\n\tstx\tsaddr+1", "", "saddr"},
     {"ADD_VAR", "clc\n\tadc\t%1\n\tpha\n\ttxa\n\tadc\t%1+1\n\ttax\n\tpla", "",
      ""},
+    {"SUB_VAR",
+     "sec\n\tsbc\t%1\n\tsta\ttmp1\n\ttxa\n\tsbc\t%1+1\n\ttax\n\tlda\ttmp1", "",
+     "tmp1"},
     {"ADD_CONST",
      "clc\n\tadc\t#<%1\n\tpha\n\ttxa\n\tadc\t#>%1\n\ttax\n\tpla", "", ""},
     // ADD_VAR followed by a consumer that stores AX to tmp1/saddr.  The low

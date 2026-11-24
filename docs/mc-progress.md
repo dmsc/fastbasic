@@ -683,3 +683,20 @@ usage) because the MC runtime removes the interpreter and jump table.
   47,292,431 cycles, code 595, XEX 1,186; `ahlbench` and `mc-loops`
   essentially unchanged.  Gate remains pass (median speedup 2.64x, median
   XEX 1.03x, worst 1.90x).
+
+## 2026-11-24 — Post-gate cleanup 18: SUB_VAR
+
+- Added `SUB_VAR`, fusing `PUSH ; VAR_LOAD v ; SUB` into a direct `AX - v`.
+  The template computes the subtraction without the stack:
+  `sec; sbc v; sta tmp1; txa; sbc v+1; tax; lda tmp1`.
+- Verification:
+  - `make test`: 175/175.
+  - `make test-mc`: 175/175.
+  - Baseline: 0 differences (552 files).
+  - `make check-mc-tokens`: 80 templated tokens, consistent.
+  - `make check-mc-operands`: 246 programs pass.
+  - `make peephole-coverage`: 142/142 rules matched.
+- Results: `pi` MC cycles 74,920,690 (1.85x), code 3,229, XEX 4,121;
+  `sieve` 47,292,396 cycles (2.79x), code 574, XEX 1,165; `ahlbench`,
+  `mc-loops`, and `mc-recursion` unchanged.  Gate remains pass (median
+  speedup 2.64x, median XEX 1.02x, worst 1.89x).

@@ -462,6 +462,8 @@ static std::vector<peep_rule> make_mc_peephole_rules()
          "TOK_CMP_LT_W $c TOK_BRANCH_NV1 $t"},
         {"TOK_PUSH TOK_NUM %W:c TOK_LT TOK_CNJUMP %l:t",
          "TOK_CMP_LT_W $c TOK_BRANCH_NV0 $t"},
+        // Direct variable subtraction: the left operand is already in AX.
+        {"TOK_PUSH TOK_VAR_LOAD %v:v TOK_SUB", "TOK_SUB_VAR $v"},
         // PEEK and ADD_VAR_PEEK leave X = 0, so COMP_0 only needs to test A.
         {"TOK_PEEK TOK_COMP_0", "TOK_PEEK TOK_COMP_0_BYTE"},
         {"TOK_ADD_VAR_PEEK %v:v TOK_COMP_0",

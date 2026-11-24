@@ -168,6 +168,7 @@ const token_info token_table[] = {
     {"SHL8", ""},
     {"STR_IDX", ""},
     {"SUB", ""},
+    {"SUB_VAR", "v"},
     {"TIME", ""},
     {"USHL", ""},
     {"USR_ADDR", ""},

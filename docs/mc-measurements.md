@@ -13,8 +13,8 @@ XEX (integer variant when a test has both variants).  "Code" is the size of the
 
 | Program | Cycles (bytecode) | Cycles (MC) | Speedup | Code (bytecode) | Code (MC) | Code ratio | XEX (bytecode) | XEX (MC) | XEX ratio |
 |:--------|------------------:|------------:|--------:|----------------:|----------:|-----------:|---------------:|---------:|----------:|
-| `sieve` | 132079174 | 47292431 | 2.79x | 196 | 595 | 3.04x | 1146 | 1186 | 1.03x |
-| `pi` | 138579450 | 74920725 | 1.85x | 832 | 3250 | 3.91x | 2183 | 4142 | 1.90x |
+| `sieve` | 132079174 | 47292396 | 2.79x | 196 | 574 | 2.93x | 1146 | 1165 | 1.02x |
+| `pi` | 138579450 | 74920690 | 1.85x | 832 | 3229 | 3.88x | 2183 | 4121 | 1.89x |
 | `ahlbench` | 229718612 | 228329793 | 1.01x | 420 | 1272 | 3.03x | 1937 | 2577 | 1.33x |
 | `mc-loops` | 11275 | 4271 | 2.64x | 69 | 257 | 3.72x | 967 | 777 | 0.80x |
 | `mc-recursion` | 20264 | 6466 | 3.13x | 43 | 120 | 2.79x | 714 | 508 | 0.71x |
@@ -52,8 +52,8 @@ loop and the jump table, so the total footprint is the user-relevant measure.
 |:----------|:---------|:---------|:-------|
 | Non-skipped tests | all pass | 175/175 (int+fp) | pass |
 | Median speedup | >= 2.0x | 2.64x | pass |
-| Median XEX size | <= 2.5x | 1.03x | pass |
-| Worst XEX size | <= 4x | 1.90x | pass |
+| Median XEX size | <= 2.5x | 1.02x | pass |
+| Worst XEX size | <= 4x | 1.89x | pass |
 | Shim usage | 0 | 0 | pass |
 
 **Decision: go for Stage 7.**  The isolated `BYTECODE` segment is larger
@@ -70,7 +70,7 @@ started.
   routines themselves, not dispatch: `ahlbench` is 1.01x and `pi` 1.85x.
 - The isolated code segment is larger because each token is at least one
   `jsr` (3 bytes) or a template, versus one byte in bytecode.  The total XEX
-  stays close to bytecode (median 1.03x, worst 1.90x) because the JUMPTAB and
+  stays close to bytecode (median 1.02x, worst 1.89x) because the JUMPTAB and
   the interpreter are removed.
 - Further size work (2-byte threaded calls / shared subroutines) is optional;
   it is not required by the revised gate.
@@ -437,3 +437,22 @@ and `NEQ`.
 
 This moved `pi` from 75,018,373 to 74,920,725 cycles and `mc-recursion` from
 6,506 to 6,466; `sieve` and `ahlbench` are essentially unchanged.
+
+## Direct variable subtraction
+
+`SUB_VAR` fuses `PUSH ; VAR_LOAD v ; SUB` into a direct `AX - v`:
+
+```text
+sec
+sbc v
+sta tmp1
+txa
+sbc v+1
+tax
+lda tmp1
+```
+
+This removes the push/pop and the generic `SUB` path.  It changed `pi` code
+3,250 -> 3,229, XEX 4,142 -> 4,121, cycles 74,920,725 -> 74,920,690; `sieve`
+code 595 -> 574, XEX 1,186 -> 1,165, cycles 47,292,431 -> 47,292,396.
+`ahlbench`, `mc-loops`, and `mc-recursion` are unchanged.
