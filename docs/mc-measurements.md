@@ -14,10 +14,10 @@ XEX (integer variant when a test has both variants).  "Code" is the size of the
 | Program | Cycles (bytecode) | Cycles (MC) | Speedup | Code (bytecode) | Code (MC) | Code ratio | XEX (bytecode) | XEX (MC) | XEX ratio |
 |:--------|------------------:|------------:|--------:|----------------:|----------:|-----------:|---------------:|---------:|----------:|
 | `sieve` | 132079174 | 49509202 | 2.67x | 196 | 607 | 3.10x | 1146 | 1229 | 1.07x |
-| `pi` | 138579450 | 75736969 | 1.83x | 832 | 3445 | 4.14x | 2183 | 4368 | 2.00x |
+| `pi` | 138579450 | 75563940 | 1.83x | 832 | 3276 | 3.94x | 2183 | 4199 | 1.92x |
 | `ahlbench` | 229718612 | 228329802 | 1.01x | 420 | 1273 | 3.03x | 1937 | 2578 | 1.33x |
 | `mc-loops` | 11275 | 4271 | 2.64x | 69 | 257 | 3.72x | 967 | 777 | 0.80x |
-| `mc-recursion` | 20264 | 7260 | 2.79x | 43 | 126 | 2.93x | 714 | 545 | 0.76x |
+| `mc-recursion` | 20264 | 6840 | 2.96x | 43 | 113 | 2.63x | 714 | 532 | 0.75x |
 
 `ahlbench` is the dedicated FP benchmark test.  `sieve` and `pi` are the
 integer samples; `mc-loops` and `mc-recursion` are the new MC tests.
@@ -53,7 +53,7 @@ loop and the jump table, so the total footprint is the user-relevant measure.
 | Non-skipped tests | all pass | 174/174 (int+fp) | pass |
 | Median speedup | >= 2.0x | 2.64x | pass |
 | Median XEX size | <= 2.5x | 1.07x | pass |
-| Worst XEX size | <= 4x | 2.00x | pass |
+| Worst XEX size | <= 4x | 1.92x | pass |
 | Shim usage | 0 | 0 | pass |
 
 **Decision: go for Stage 7.**  The isolated `BYTECODE` segment is larger
@@ -64,13 +64,13 @@ started.
 
 ## Interpretation
 
-- Control-flow-heavy programs (loops, recursion, sieve) reach 2.6-2.8x:
+- Control-flow-heavy programs (loops, recursion, sieve) reach 2.6-3.0x:
   MC removes the interpreter loop and the per-routine JMP/RTS.
 - Floating-point and division-heavy programs are limited by the runtime
   routines themselves, not dispatch: `ahlbench` is 1.01x and `pi` 1.83x.
 - The isolated code segment is larger because each token is at least one
   `jsr` (3 bytes) or a template, versus one byte in bytecode.  The total XEX
-  stays close to bytecode (median 1.07x, worst 2.00x) because the JUMPTAB and
+  stays close to bytecode (median 1.07x, worst 1.92x) because the JUMPTAB and
   the interpreter are removed.
 - Further size work (2-byte threaded calls / shared subroutines) is optional;
   it is not required by the revised gate.
@@ -282,3 +282,20 @@ Results: `pi` 76,507,014 -> 75,736,969 cycles (1.81x -> 1.83x), code
 49,509,202 cycles (2.63x -> 2.67x), code 627 -> 607, XEX 1,249 -> 1,229;
 `mc-recursion` 7,920 -> 7,260 cycles (2.56x -> 2.79x), code 146 -> 126, XEX
 565 -> 545.  `ahlbench` and `mc-loops` are unchanged.
+
+## Keeping -1 as a word constant in MC
+
+The common `shorten-number` phase turns `TOK_NUM -1` into `TOK_1 TOK_NEG`.
+That saves one byte in bytecode, but in MC it expands to the full `NEG`
+template (16 bytes).  The shortening is now skipped for MC, so `-1` stays a
+word constant and emits `lda #$FF ; ldx #$FF`.
+
+A `NUM X ; NEG` peephole would not have matched the observed sequence: by the
+time `NEG` appears, the constant is already `TOK_1`, and the rewrite happens
+after the main peephole loop.  Disabling the MC shortening fixes the root
+cause for every `-1` constant.
+
+Results: `pi` 75,736,969 -> 75,563,940 cycles, code 3,445 -> 3,276, XEX
+4,368 -> 4,199 (2.00x -> 1.92x); `mc-recursion` 7,260 -> 6,840 cycles
+(2.79x -> 2.96x), code 126 -> 113, XEX 545 -> 532.  `sieve`, `ahlbench`, and
+`mc-loops` are unchanged.

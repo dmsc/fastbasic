@@ -518,3 +518,26 @@ usage) because the MC runtime removes the interpreter and jump table.
   `mc-recursion` 7,260 cycles (2.79x), code 126, XEX 545; `ahlbench` and
   `mc-loops` unchanged.  Gate remains pass (median speedup 2.64x, median XEX
   1.07x, worst 2.00x).
+
+## 2026-11-24 — Post-gate cleanup 10: keep -1 as a word constant in MC
+
+- The common `shorten-number` phase turns `TOK_NUM -1` into `TOK_1 TOK_NEG`,
+  which saves one byte in bytecode but expands to the full MC `NEG` template.
+  The -1 shortening is now skipped in MC mode, so `-1` stays a word constant
+  and emits `lda #$FF ; ldx #$FF`.
+- A `NUM X ; NEG` peephole would not match the generated sequence: the
+  constant has already been shortened to `TOK_1`, and the shortening runs
+  after the main peephole loop.  Disabling the MC shortening fixes the root
+  cause.
+- Verification:
+  - `make test`: 174/174.
+  - `make test-mc`: 174/174.
+  - Baseline: 0 differences (548 files).
+  - `make check-mc-tokens`: 73 templated tokens, consistent.
+  - `make check-mc-operands`: 244 programs pass.
+  - `make peephole-coverage`: 135/135 rules matched.
+- Results: `pi` MC cycles 75,563,940 (1.83x), code 3,276 bytes, XEX 4,199
+  (1.92x); `mc-recursion` 6,840 cycles (2.96x), code 113, XEX 532; `sieve`
+  49,509,202 cycles, code 607, XEX 1,229; `ahlbench` and `mc-loops`
+  unchanged.  Gate remains pass (median speedup 2.64x, median XEX 1.07x,
+  worst 1.92x).

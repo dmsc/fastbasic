@@ -503,23 +503,27 @@ static std::vector<peep_rule> make_expand_number_rules()
     };
 }
 
-static std::vector<peep_rule> make_shorten_number_rules()
+static std::vector<peep_rule> make_shorten_number_rules(bool mc)
 {
-    return {
+    std::vector<peep_rule> rules = {
         {"TOK_NUM %w:x", "TOK_0",
             [](const peep_match &m) { return m.word("x") == 0; }},
         {"TOK_NUM %w:x", "TOK_1",
             [](const peep_match &m) { return m.word("x") == 1; }},
-        {"TOK_NUM %w:x", "TOK_1 TOK_NEG",
-            [](const peep_match &m) { return m.word("x") == -1; }},
-        {"TOK_NUM %w:x",
-            [](const peep_match &m, peep_builder &b) {
-                b.write("TOK_BYTE %b", m.word("x"));
-            },
-            [](const peep_match &m) {
-                return 0 == (m.word("x") & ~0xFF);
-            }},
     };
+    // TOK_1 + TOK_NEG is smaller in bytecode, but in MC it expands to the
+    // full NEG template.  Keep the word constant instead.
+    if(!mc)
+        rules.push_back({"TOK_NUM %w:x", "TOK_1 TOK_NEG",
+            [](const peep_match &m) { return m.word("x") == -1; }});
+    rules.push_back({"TOK_NUM %w:x",
+        [](const peep_match &m, peep_builder &b) {
+            b.write("TOK_BYTE %b", m.word("x"));
+        },
+        [](const peep_match &m) {
+            return 0 == (m.word("x") & ~0xFF);
+        }});
+    return rules;
 }
 
 static std::vector<peep_rule> make_expand_push_rules()
@@ -824,7 +828,7 @@ class peephole
         : code(code), rules("main", make_peephole_rules(mc)),
           expand_push_rules("expand-push", make_expand_push_rules()),
           expand_rules("expand-number", make_expand_number_rules()),
-          shorten_rules("shorten-number", make_shorten_number_rules()),
+          shorten_rules("shorten-number", make_shorten_number_rules(mc)),
           fold_push_rules("fold-push", make_fold_push_rules()),
           fold_saddr_rules("fold-saddr", make_fold_saddr_rules()),
           label_target_rules("label-target", make_label_target_rules()),
