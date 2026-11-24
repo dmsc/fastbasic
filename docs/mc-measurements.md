@@ -13,11 +13,11 @@ XEX (integer variant when a test has both variants).  "Code" is the size of the
 
 | Program | Cycles (bytecode) | Cycles (MC) | Speedup | Code (bytecode) | Code (MC) | Code ratio | XEX (bytecode) | XEX (MC) | XEX ratio |
 |:--------|------------------:|------------:|--------:|----------------:|----------:|-----------:|---------------:|---------:|----------:|
-| `sieve` | 132079174 | 47292433 | 2.79x | 196 | 595 | 3.04x | 1146 | 1186 | 1.03x |
-| `pi` | 138579450 | 75018373 | 1.85x | 832 | 3250 | 3.91x | 2183 | 4142 | 1.90x |
-| `ahlbench` | 229718612 | 228329799 | 1.01x | 420 | 1272 | 3.03x | 1937 | 2577 | 1.33x |
+| `sieve` | 132079174 | 47292431 | 2.79x | 196 | 595 | 3.04x | 1146 | 1186 | 1.03x |
+| `pi` | 138579450 | 74920725 | 1.85x | 832 | 3250 | 3.91x | 2183 | 4142 | 1.90x |
+| `ahlbench` | 229718612 | 228329793 | 1.01x | 420 | 1272 | 3.03x | 1937 | 2577 | 1.33x |
 | `mc-loops` | 11275 | 4271 | 2.64x | 69 | 257 | 3.72x | 967 | 777 | 0.80x |
-| `mc-recursion` | 20264 | 6506 | 3.11x | 43 | 120 | 2.79x | 714 | 508 | 0.71x |
+| `mc-recursion` | 20264 | 6466 | 3.13x | 43 | 120 | 2.79x | 714 | 508 | 0.71x |
 
 `ahlbench` is the dedicated FP benchmark test.  `sieve` and `pi` are the
 integer samples; `mc-loops` and `mc-recursion` are the new MC tests.
@@ -418,3 +418,22 @@ Results: `sieve` 48,029,623 -> 47,292,433 cycles (2.75x -> 2.79x), code
 605 -> 595, XEX 1,196 -> 1,186; `pi` 75,159,937 -> 75,018,373 cycles (1.84x
 -> 1.85x), code 3,267 -> 3,250, XEX 4,159 -> 4,142.  `ahlbench`,
 `mc-loops`, and `mc-recursion` are unchanged.
+
+## `iny` + `sty sptr` stack pop
+
+Every template that pops one word from the integer stack now advances the
+pointer as:
+
+```text
+iny
+sty sptr
+```
+
+instead of `inc sptr ; iny`.  `iny` makes Y the new stack pointer and
+`sty sptr` writes it back, replacing the 5-cycle zero-page increment with a
+2-cycle `iny` plus a 3-cycle store.  The code size is unchanged.  This
+applies to `POP`, `ADD`, `SUB`, `BIT_*`, `L_AND`, `L_OR`, `LT`, `GT`, `EQ`,
+and `NEQ`.
+
+This moved `pi` from 75,018,373 to 74,920,725 cycles and `mc-recursion` from
+6,506 to 6,466; `sieve` and `ahlbench` are essentially unchanged.

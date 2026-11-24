@@ -664,3 +664,22 @@ usage) because the MC runtime removes the interpreter and jump table.
   (1.03x); `pi` 75,018,373 cycles (1.85x), code 3,250, XEX 4,142;
   `ahlbench`, `mc-loops`, and `mc-recursion` unchanged.  Gate remains pass
   (median speedup 2.64x, median XEX 1.03x, worst 1.90x).
+
+## 2026-11-24 — Post-gate cleanup 17: iny + sty sptr
+
+- Replaced `inc sptr ; iny` with `iny ; sty sptr` in every one-word stack
+  pop (`POP`, `ADD`, `SUB`, `BIT_*`, `L_AND`, `L_OR`, `LT`, `GT`, `EQ`,
+  `NEQ`).  `iny` makes Y the new stack pointer and `sty sptr` writes it
+  back, saving two cycles with the same code size.
+- Verification:
+  - `make test`: 175/175.
+  - `make test-mc`: 175/175.
+  - Baseline: 0 differences (552 files).
+  - `make check-mc-tokens`: 79 templated tokens, consistent.
+  - `make check-mc-operands`: 246 programs pass.
+  - `make peephole-coverage`: 141/141 rules matched.
+- Results: `pi` MC cycles 74,920,725 (1.85x), code 3,250, XEX 4,142;
+  `mc-recursion` 6,466 cycles (3.13x), code 120, XEX 508; `sieve`
+  47,292,431 cycles, code 595, XEX 1,186; `ahlbench` and `mc-loops`
+  essentially unchanged.  Gate remains pass (median speedup 2.64x, median
+  XEX 1.03x, worst 1.90x).
