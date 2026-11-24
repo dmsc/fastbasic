@@ -65,7 +65,7 @@ Notes:
 | CMP_STR | src/interp/cmpstr.asm |  | no | no |  | jsr EXE_x (Stage 3); inline (Stage 5) |
 | CNJUMP | src/interp/jump.asm | l | yes | no |  | inline template (Stage 3) |
 | CNRET | src/interp/return.asm |  | pop | yes | control flow | jsr EXE_x (Stage 3); inline (Stage 5) |
-| COMP_0 | src/interp/comp0.asm |  | no | no |  | jsr EXE_x (Stage 3); inline (Stage 5) |
+| COMP_0 | src/interp/comp0.asm |  | no | no |  | inline template (MC) |
 | COPY_STR | src/interp/copystr.asm |  | no | no |  | jsr EXE_x (Stage 3); inline (Stage 5) |
 | CRET | src/interp/return.asm |  | pop | yes | control flow | jsr EXE_x (Stage 3); inline (Stage 5) |
 | CSTRING | src/interp/const.asm | s | yes | no |  | inline template (Stage 3) |
@@ -235,7 +235,7 @@ both macros expand to the original definition (byte-identical output).
 
 `tools/check-mc-tokens.sh` (also `make check-mc-tokens`) compares the
 `deftoken`/`deftoken_mc` marking against the template table and special
-cases in `src/compiler/mcode.cc`.  Current result: 73 templated tokens, all
+cases in `src/compiler/mcode.cc`.  Current result: 74 templated tokens, all
 markings consistent.
 
 Ten of those templates are emitter-only fused tokens created by the MC

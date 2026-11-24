@@ -69,7 +69,7 @@
 .endproc
 
         .include "deftok.inc"
-        deftoken_mc "COMP_0"
+        deftoken "COMP_0"
         deftoken "0"
         deftoken "1"
         deftoken "PUSH_1"

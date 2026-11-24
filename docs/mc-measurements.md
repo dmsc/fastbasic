@@ -13,11 +13,11 @@ XEX (integer variant when a test has both variants).  "Code" is the size of the
 
 | Program | Cycles (bytecode) | Cycles (MC) | Speedup | Code (bytecode) | Code (MC) | Code ratio | XEX (bytecode) | XEX (MC) | XEX ratio |
 |:--------|------------------:|------------:|--------:|----------------:|----------:|-----------:|---------------:|---------:|----------:|
-| `sieve` | 132079174 | 49490194 | 2.67x | 196 | 597 | 3.05x | 1146 | 1219 | 1.06x |
-| `pi` | 138579450 | 75348054 | 1.84x | 832 | 3251 | 3.91x | 2183 | 4174 | 1.91x |
+| `sieve` | 132079174 | 48029624 | 2.75x | 196 | 606 | 3.09x | 1146 | 1197 | 1.04x |
+| `pi` | 138579450 | 75167390 | 1.84x | 832 | 3269 | 3.93x | 2183 | 4161 | 1.91x |
 | `ahlbench` | 229718612 | 228329799 | 1.01x | 420 | 1272 | 3.03x | 1937 | 2577 | 1.33x |
 | `mc-loops` | 11275 | 4271 | 2.64x | 69 | 257 | 3.72x | 967 | 777 | 0.80x |
-| `mc-recursion` | 20264 | 6820 | 2.97x | 43 | 112 | 2.60x | 714 | 531 | 0.74x |
+| `mc-recursion` | 20264 | 6506 | 3.11x | 43 | 121 | 2.81x | 714 | 509 | 0.71x |
 
 `ahlbench` is the dedicated FP benchmark test.  `sieve` and `pi` are the
 integer samples; `mc-loops` and `mc-recursion` are the new MC tests.
@@ -52,7 +52,7 @@ loop and the jump table, so the total footprint is the user-relevant measure.
 |:----------|:---------|:---------|:-------|
 | Non-skipped tests | all pass | 174/174 (int+fp) | pass |
 | Median speedup | >= 2.0x | 2.64x | pass |
-| Median XEX size | <= 2.5x | 1.06x | pass |
+| Median XEX size | <= 2.5x | 1.04x | pass |
 | Worst XEX size | <= 4x | 1.91x | pass |
 | Shim usage | 0 | 0 | pass |
 
@@ -64,13 +64,13 @@ started.
 
 ## Interpretation
 
-- Control-flow-heavy programs (loops, recursion, sieve) reach 2.6-3.0x:
+- Control-flow-heavy programs (loops, recursion, sieve) reach 2.6-3.1x:
   MC removes the interpreter loop and the per-routine JMP/RTS.
 - Floating-point and division-heavy programs are limited by the runtime
   routines themselves, not dispatch: `ahlbench` is 1.01x and `pi` 1.84x.
 - The isolated code segment is larger because each token is at least one
   `jsr` (3 bytes) or a template, versus one byte in bytecode.  The total XEX
-  stays close to bytecode (median 1.06x, worst 1.91x) because the JUMPTAB and
+  stays close to bytecode (median 1.04x, worst 1.91x) because the JUMPTAB and
   the interpreter are removed.
 - Further size work (2-byte threaded calls / shared subroutines) is optional;
   it is not required by the revised gate.
@@ -363,3 +363,30 @@ Results: `pi` 75,396,879 -> 75,348,054 cycles, code 3,258 -> 3,251, XEX
 4,181 -> 4,174; `mc-recursion` 6,840 -> 6,820 cycles, code 113 -> 112, XEX
 532 -> 531; `sieve` code 598 -> 597, XEX 1,220 -> 1,219; `ahlbench` code
 1,273 -> 1,272, XEX 2,578 -> 2,577; `mc-loops` unchanged.
+
+## Inlined COMP_0
+
+`COMP_0` was the last common operation using a runtime call (`jsr
+EXE_COMP_0`).  It now has an inline template that tests both halves of `AX`
+without touching Y:
+
+```text
+cmp #0
+bne one
+cpx #0
+beq done
+one: lda #1
+     ldx #0
+done:
+```
+
+`src/interp/comp0.asm` marks `COMP_0` with `deftoken` instead of
+`deftoken_mc`, so the runtime entry point is no longer exported in MC.
+
+This removed the `jsr`/`rts` overhead and the runtime routine.  The program
+segment grows by 9 bytes per inlined site, but the complete XEX shrinks
+because `EXE_COMP_0` is no longer linked.  Results: `sieve` 49,490,194 ->
+48,029,624 cycles (2.67x -> 2.75x), code 597 -> 606, XEX 1,219 -> 1,197;
+`pi` 75,348,054 -> 75,167,390 cycles, code 3,251 -> 3,269, XEX 4,174 ->
+4,161; `mc-recursion` 6,820 -> 6,506 cycles (2.97x -> 3.11x), code 112 ->
+121, XEX 531 -> 509.  `ahlbench` and `mc-loops` are unchanged.

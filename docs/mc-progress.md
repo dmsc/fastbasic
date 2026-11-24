@@ -601,3 +601,26 @@ usage) because the MC runtime removes the interpreter and jump table.
   cycles (2.67x), code 597, XEX 1,219; `ahlbench` code 1,272, XEX 2,577;
   `mc-loops` unchanged.  Gate remains pass (median speedup 2.64x, median XEX
   1.06x, worst 1.91x).
+
+## 2026-11-24 — Post-gate cleanup 14: inline COMP_0
+
+- Added an inline `COMP_0` template testing both halves of `AX` without
+  touching Y: `cmp #0 ; bne one ; cpx #0 ; beq done ; one: lda #1 ;
+  ldx #0 ; done:`.
+- `src/interp/comp0.asm` now marks `COMP_0` with `deftoken` rather than
+  `deftoken_mc`, so `EXE_COMP_0` is no longer exported in MC.  The runtime
+  entry point remains for bytecode.
+- The inline site grows by 9 bytes, but the XEX shrinks because the runtime
+  routine is no longer linked.
+- Verification:
+  - `make test`: 174/174.
+  - `make test-mc`: 174/174.
+  - Baseline: 0 differences (548 files).
+  - `make check-mc-tokens`: 74 templated tokens, consistent.
+  - `make check-mc-operands`: 244 programs pass.
+  - `make peephole-coverage`: 135/135 rules matched.
+- Results: `sieve` MC cycles 48,029,624 (2.75x), code 606, XEX 1,197
+  (1.04x); `pi` 75,167,390 cycles (1.84x), code 3,269, XEX 4,161;
+  `mc-recursion` 6,506 cycles (3.11x), code 121, XEX 509; `ahlbench` and
+  `mc-loops` unchanged.  Gate remains pass (median speedup 2.64x, median XEX
+  1.04x, worst 1.91x).
