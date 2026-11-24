@@ -238,8 +238,8 @@ struct for_loop_info
     size_t exit_idx = no_index;
     std::string exit_label;
     std::string body_label;
+    std::vector<size_t> cleanup;
     bool ok = false;
-    bool has_return = false;
     int limit = 0;
     int limit_var = -1;
     size_t limit_idx = no_index;
@@ -439,18 +439,33 @@ void mc_rewrite_for_loops(std::vector<codew> &code)
             if(l.ok && l.step_var >= 0 &&
                writes_var(code, l.body_idx, l.next_idx, l.step_var))
                 l.ok = false;
-            l.ok = l.ok && l.exit_idx != no_index && !l.has_return;
+            l.ok = l.ok && l.exit_idx != no_index;
             if(l.ok)
                 markers.erase(l.marker);
             loops.push_back(l);
             continue;
         }
-        if(code[i].is_tok("TOK_RET") ||
-           (code[i].is_tok("TOK_FOR_EXIT") &&
-            loop_exits.find(i) == loop_exits.end()))
+        if(code[i].is_tok("TOK_FOR_EXIT") &&
+           loop_exits.find(i) == loop_exits.end())
         {
-            for(auto &l : active)
-                l.has_return = true;
+            // RETURN cleanup.  The parser emits one FOR_EXIT per active FOR,
+            // innermost first, so the run maps directly onto the active-loop
+            // stack.  Keep the token only for loops that stay generic.
+            size_t n = 0;
+            while(i + n < code.size() && code[i + n].is_tok("TOK_FOR_EXIT") &&
+                  loop_exits.find(i + n) == loop_exits.end())
+                n++;
+            if(n > active.size())
+            {
+                for(auto &l : active)
+                    l.ok = false;
+            }
+            else
+            {
+                for(size_t k = 0; k < n; k++)
+                    active[active.size() - 1 - k].cleanup.push_back(i + k);
+            }
+            i += n - 1;
         }
     }
 
@@ -466,6 +481,8 @@ void mc_rewrite_for_loops(std::vector<codew> &code)
         int line = code[l.for_idx].linenum();
         codew varn = code[l.marker + 1];
 
+        for(auto c : l.cleanup)
+            skip.insert(c);
         for(size_t k = l.marker; k < l.marker + 4; k++)
             skip.insert(k);
         size_t p = l.marker + 4;

@@ -885,3 +885,26 @@ usage) because the MC runtime removes the interpreter and jump table.
   `pi` 1.96x with XEX 3976 -> 3948; `ahlbench`, `mc-loops`, and
   `mc-recursion` unchanged.  Gate: median speedup 3.18x, median XEX 0.91x,
   worst 1.81x.
+
+## 2026-11-24 — RETURN inside rewritten FOR loops
+
+- The parser emits one `FOR_EXIT` per active FOR before a `RETURN`, innermost
+  first.  The pass now counts that cleanup run, maps it onto its nesting
+  stack, and removes only the tokens belonging to rewritten loops.  Cleanup
+  tokens for loops that stay generic remain.
+- The old `has_return` rejection is gone.  If a cleanup run is longer than the
+  active stack, all active loops are kept generic as a fallback.
+- Added `mc-for-return` covering nested rewritten loops, a rewritten outer
+  loop with a generic inner loop, a generic outer loop with a rewritten inner
+  loop, and a `RETURN` after a nested loop.
+- Verification:
+  - `make test`: 179/179.
+  - `make test-mc`: 179/179.
+  - Baseline: 0 differences after updating the reference (568 files; the new
+    test adds 4 artifacts).
+  - `make check-mc-tokens`: 92 templated tokens.
+  - `make check-mc-operands`: 254 programs pass.
+  - `make peephole-coverage`: 158/158 rules matched.
+- Results: `pi` 1.96x -> 2.00x (XEX 3948 -> 3921, code 3056 -> 3029);
+  `sieve`, `ahlbench`, `mc-loops`, and `mc-recursion` unchanged.  Gate:
+  median speedup 3.18x, median XEX 0.91x, worst 1.80x.

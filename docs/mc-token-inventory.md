@@ -12,7 +12,7 @@ lives in `src/compiler/mc-tokens.cc`.
 `make check-mc-operands` compiles the test and sample corpus in check-only
 mode (`fastbasic -mc-check`) and verifies that every token in the IR is
 followed by exactly the operands listed below.  Expected compile-error tests
-are skipped.  At the time of writing: 252 programs pass.
+are skipped.  At the time of writing: 254 programs pass.
 
 ## Operand kinds
 

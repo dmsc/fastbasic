@@ -14,7 +14,7 @@ XEX (integer variant when a test has both variants).  "Code" is the size of the
 | Program | Cycles (bytecode) | Cycles (MC) | Speedup | Code (bytecode) | Code (MC) | Code ratio | XEX (bytecode) | XEX (MC) | XEX ratio |
 |:--------|------------------:|------------:|--------:|----------------:|----------:|-----------:|---------------:|---------:|----------:|
 | `sieve` | 132079174 | 32732726 | 4.04x | 196 | 584 | 2.98x | 1146 | 1043 | 0.91x |
-| `pi` | 138579450 | 70682102 | 1.96x | 832 | 3056 | 3.67x | 2183 | 3948 | 1.81x |
+| `pi` | 138579450 | 69274719 | 2.00x | 832 | 3029 | 3.64x | 2183 | 3921 | 1.80x |
 | `ahlbench` | 229718612 | 227746005 | 1.01x | 420 | 1101 | 2.62x | 1937 | 2274 | 1.17x |
 | `mc-loops` | 11275 | 3543 | 3.18x | 69 | 210 | 3.04x | 967 | 598 | 0.62x |
 | `mc-recursion` | 20264 | 6361 | 3.19x | 43 | 117 | 2.72x | 714 | 505 | 0.71x |
@@ -53,7 +53,7 @@ loop and the jump table, so the total footprint is the user-relevant measure.
 | Non-skipped tests | all pass | 178/178 (int+fp) | pass |
 | Median speedup | >= 2.0x | 3.18x | pass |
 | Median XEX size | <= 2.5x | 0.91x | pass |
-| Worst XEX size | <= 4x | 1.81x | pass |
+| Worst XEX size | <= 4x | 1.80x | pass |
 | Shim usage | 0 | 0 | pass |
 
 **Decision: go for Stage 7.**  The isolated `BYTECODE` segment is larger
@@ -68,10 +68,10 @@ started.
   MC removes the interpreter loop and the per-routine JMP/RTS.  `mc-loops`
   reaches 3.18x and `sieve` 4.04x after the loop-invariant FOR rewrite.
 - Floating-point and division-heavy programs are limited by the runtime
-  routines themselves, not dispatch: `ahlbench` is 1.01x and `pi` 1.96x.
+  routines themselves, not dispatch: `ahlbench` is 1.01x and `pi` 2.00x.
 - The isolated code segment is larger because each token is at least one
   `jsr` (3 bytes) or a template, versus one byte in bytecode.  The total XEX
-  stays close to bytecode (median 0.91x, worst 1.81x) because the JUMPTAB and
+  stays close to bytecode (median 0.91x, worst 1.80x) because the JUMPTAB and
   the interpreter are removed.
 - Further size work (2-byte threaded calls / shared subroutines) is optional;
   it is not required by the revised gate.
@@ -576,8 +576,7 @@ exit:
 
 The initial store is kept and the address push is dropped.  The comparisons
 match the generic loop's inclusive pre-test; `EXIT` already jumps to the exit
-label.  Loops containing `RETURN` stay generic because `RETURN` has to unwind
-the FOR state.
+label.  `RETURN` cleanup is handled by the nesting mapping described below.
 
 To cover literals such as `Q=127`, a conservative MC pre-pass propagates
 single-assignment constants.  A variable qualifies only when it is written
@@ -586,8 +585,8 @@ every other use is a plain value read, and its address is never taken.
 `ZERO` is not a constant, but it can still be used as a loop-invariant
 variable limit.
 
-Results: `sieve` 2.80x -> 4.04x, XEX 1162 -> 1043; `pi` 1.85x -> 1.96x,
-XEX 4092 -> 3948.  Gate: median speedup 3.18x, median XEX 0.91x, worst 1.81x.
+Results: `sieve` 2.80x -> 4.04x, XEX 1162 -> 1043; `pi` 1.85x -> 2.00x,
+XEX 4092 -> 3921.  Gate: median speedup 3.18x, median XEX 0.91x, worst 1.80x.
 
 When the limit or step is a variable rather than a constant, the loop is
 still rewritten if the body neither writes that variable nor contains a CALL.
@@ -596,3 +595,8 @@ preserves the generic FOR's snapshot semantics.  A variable step gets a
 run-time sign test (positive and negative comparison paths) because its
 direction is not known at compile time.  This handles `pi`'s `FOR J=Q TO ZERO`
 loops and `sieve`'s `FOR K=... STEP Prime` inner loop.
+
+A `RETURN` inside a rewritten loop is also supported.  The parser emits one
+`FOR_EXIT` per active FOR before the `RET`, innermost first; the pass maps
+that run onto its nesting stack and removes only the tokens belonging to
+rewritten loops.  Cleanup tokens for loops that stay generic are kept.
