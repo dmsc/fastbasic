@@ -163,7 +163,7 @@ const mc_template templates[] = {
      "clc\n\tadc\tstack_l,y\n\tpha\n\ttxa\n\tadc\tstack_h,y\n\ttax\n\tpla\n\tinc\tsptr\n\tldy\tsptr",
      "stack_l stack_h", "sptr"},
     {"SUB",
-     "clc\n\teor\t#$FF\n\tadc\t#1\n\tpha\n\ttxa\n\teor\t#$FF\n\tadc\t#0\n\ttax\n\tpla\n\tclc\n\tadc\tstack_l,y\n\tpha\n\ttxa\n\tadc\tstack_h,y\n\ttax\n\tpla\n\tinc\tsptr\n\tldy\tsptr",
+     "sec\n\teor\t#$FF\n\tadc\tstack_l,y\n\tpha\n\ttxa\n\teor\t#$FF\n\tadc\tstack_h,y\n\ttax\n\tpla\n\tinc\tsptr\n\tldy\tsptr",
      "stack_l stack_h", "sptr"},
     {"BIT_AND",
      "and\tstack_l,y\n\tpha\n\ttxa\n\tand\tstack_h,y\n\ttax\n\tpla\n\tinc\tsptr\n\tldy\tsptr",

@@ -541,3 +541,24 @@ usage) because the MC runtime removes the interpreter and jump table.
   49,509,202 cycles, code 607, XEX 1,229; `ahlbench` and `mc-loops`
   unchanged.  Gate remains pass (median speedup 2.64x, median XEX 1.07x,
   worst 1.92x).
+
+## 2026-11-24 — Post-gate cleanup 11: fused SUB
+
+- Replaced the `SUB` template.  Instead of negating the right operand into
+  `AX` and then adding the left operand, it fuses the two's complement with
+  the addition using the incoming carry:
+  `sec; eor #$FF; adc stack_l,y; pha; txa; eor #$FF; adc stack_h,y;
+  tax; pla; inc sptr; ldy sptr`.
+- This removes seven instructions and about 17 cycles per variable-variable
+  subtraction.
+- Verification:
+  - `make test`: 174/174.
+  - `make test-mc`: 174/174.
+  - Baseline: 0 differences (548 files).
+  - `make check-mc-tokens`: 73 templated tokens, consistent.
+  - `make check-mc-operands`: 244 programs pass.
+  - `make peephole-coverage`: 135/135 rules matched.
+- Results: `pi` MC cycles 75,436,010 (1.84x), code 3,258 bytes, XEX 4,181
+  (1.92x); `sieve` 49,509,185 cycles (2.67x), code 598, XEX 1,220;
+  `ahlbench`, `mc-loops`, and `mc-recursion` unchanged.  Gate remains pass
+  (median speedup 2.64x, median XEX 1.06x, worst 1.92x).

@@ -13,8 +13,8 @@ XEX (integer variant when a test has both variants).  "Code" is the size of the
 
 | Program | Cycles (bytecode) | Cycles (MC) | Speedup | Code (bytecode) | Code (MC) | Code ratio | XEX (bytecode) | XEX (MC) | XEX ratio |
 |:--------|------------------:|------------:|--------:|----------------:|----------:|-----------:|---------------:|---------:|----------:|
-| `sieve` | 132079174 | 49509202 | 2.67x | 196 | 607 | 3.10x | 1146 | 1229 | 1.07x |
-| `pi` | 138579450 | 75563940 | 1.83x | 832 | 3276 | 3.94x | 2183 | 4199 | 1.92x |
+| `sieve` | 132079174 | 49509185 | 2.67x | 196 | 598 | 3.05x | 1146 | 1220 | 1.06x |
+| `pi` | 138579450 | 75436010 | 1.84x | 832 | 3258 | 3.92x | 2183 | 4181 | 1.92x |
 | `ahlbench` | 229718612 | 228329802 | 1.01x | 420 | 1273 | 3.03x | 1937 | 2578 | 1.33x |
 | `mc-loops` | 11275 | 4271 | 2.64x | 69 | 257 | 3.72x | 967 | 777 | 0.80x |
 | `mc-recursion` | 20264 | 6840 | 2.96x | 43 | 113 | 2.63x | 714 | 532 | 0.75x |
@@ -52,7 +52,7 @@ loop and the jump table, so the total footprint is the user-relevant measure.
 |:----------|:---------|:---------|:-------|
 | Non-skipped tests | all pass | 174/174 (int+fp) | pass |
 | Median speedup | >= 2.0x | 2.64x | pass |
-| Median XEX size | <= 2.5x | 1.07x | pass |
+| Median XEX size | <= 2.5x | 1.06x | pass |
 | Worst XEX size | <= 4x | 1.92x | pass |
 | Shim usage | 0 | 0 | pass |
 
@@ -67,10 +67,10 @@ started.
 - Control-flow-heavy programs (loops, recursion, sieve) reach 2.6-3.0x:
   MC removes the interpreter loop and the per-routine JMP/RTS.
 - Floating-point and division-heavy programs are limited by the runtime
-  routines themselves, not dispatch: `ahlbench` is 1.01x and `pi` 1.83x.
+  routines themselves, not dispatch: `ahlbench` is 1.01x and `pi` 1.84x.
 - The isolated code segment is larger because each token is at least one
   `jsr` (3 bytes) or a template, versus one byte in bytecode.  The total XEX
-  stays close to bytecode (median 1.07x, worst 1.92x) because the JUMPTAB and
+  stays close to bytecode (median 1.06x, worst 1.92x) because the JUMPTAB and
   the interpreter are removed.
 - Further size work (2-byte threaded calls / shared subroutines) is optional;
   it is not required by the revised gate.
@@ -299,3 +299,30 @@ Results: `pi` 75,736,969 -> 75,563,940 cycles, code 3,445 -> 3,276, XEX
 4,368 -> 4,199 (2.00x -> 1.92x); `mc-recursion` 7,260 -> 6,840 cycles
 (2.79x -> 2.96x), code 126 -> 113, XEX 545 -> 532.  `sieve`, `ahlbench`, and
 `mc-loops` are unchanged.
+
+## Fused SUB
+
+`SUB` previously negated the right operand into `AX`, then added the left
+operand from the stack.  It now fuses the two's complement with the addition
+using the incoming carry:
+
+```text
+sec
+eor #$FF
+adc stack_l,y
+pha
+txa
+eor #$FF
+adc stack_h,y
+tax
+pla
+inc sptr
+ldy sptr
+```
+
+This removes seven instructions and about 17 cycles per variable-variable
+subtraction.  It changed `pi` from 75,563,940 to 75,436,010 cycles (1.83x ->
+1.84x), code 3,276 -> 3,258, XEX 4,199 -> 4,181; `sieve` code 607 -> 598, XEX
+1,229 -> 1,220.  Constant subtractions already use `ADD_CONST`, so the
+cycle effect is small; `ahlbench`, `mc-loops`, and `mc-recursion` are
+unchanged.
