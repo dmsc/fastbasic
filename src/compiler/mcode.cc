@@ -29,6 +29,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -94,6 +95,8 @@ const mc_template templates[] = {
     {"VAR_LOAD", "lda\t%1\n\tldx\t%1+1", "", ""},
     {"VAR_STORE", "sta\t%1\n\tstx\t%1+1", "", ""},
     {"VAR_STORE_0", "lda\t#0\n\ttax\n\tsta\t%1\n\tstx\t%1+1", "", ""},
+    // No-code marker: the stored value is still live in AX.
+    {"VAR_USED", "", "", ""},
     {"VAR_ADDR", "lda\t#<%1\n\tldx\t#>%1", "", ""},
     {"VAR_SADDR",
      "lda\t#<%1\n\tldx\t#>%1\n\tsta\tsaddr\n\tstx\tsaddr+1", "", "saddr"},
@@ -102,6 +105,10 @@ const mc_template templates[] = {
     {"SUB_VAR",
      "sec\n\tsbc\t%1\n\tsta\ttmp1\n\ttxa\n\tsbc\t%1+1\n\ttax\n\tlda\ttmp1", "",
      "tmp1"},
+    {"ADD_VAR_STORE",
+     "clc\n\tadc\t%1\n\tsta\t%2\n\ttxa\n\tadc\t%1+1\n\tsta\t%2+1", "", ""},
+    {"SUB_VAR_STORE",
+     "sec\n\tsbc\t%1\n\tsta\t%2\n\ttxa\n\tsbc\t%1+1\n\tsta\t%2+1", "", ""},
     {"ADD_CONST",
      "clc\n\tadc\t#<%1\n\tpha\n\ttxa\n\tadc\t#>%1\n\ttax\n\tpla", "", ""},
     // ADD_VAR followed by a consumer that stores AX to tmp1/saddr.  The low
@@ -287,20 +294,26 @@ std::string template_operand(codew &c, char kind)
     throw std::runtime_error("internal error: invalid MC template operand");
 }
 
-std::string subst(const std::string &text, const std::string &op1, int uid)
+std::string subst(const std::string &text,
+                  const std::vector<std::string> &ops, int uid)
 {
     std::string ret;
     for(size_t i = 0; i < text.size(); i++)
     {
         if(text[i] == '%' && i + 1 < text.size())
         {
-            if(text[i + 1] == '1')
+            char kind = text[i + 1];
+            if(kind >= '1' && kind <= '9')
             {
-                ret += op1;
-                i++;
-                continue;
+                size_t op = kind - '1';
+                if(op < ops.size())
+                {
+                    ret += ops[op];
+                    i++;
+                    continue;
+                }
             }
-            if(text[i + 1] == 'c')
+            if(kind == 'c')
             {
                 ret += std::to_string(uid);
                 i++;
@@ -495,10 +508,10 @@ void emit_mc(parse &s, std::ostream &ofile, const compiler &comp)
         auto t = find_template(name);
         if(t)
         {
-            std::string op1;
-            if(*pattern)
-                op1 = template_operand(code[i + 1], *pattern);
-            body << "\t" << subst(t->text, op1, tmp_id++) << "\n";
+            std::vector<std::string> ops;
+            for(char kind : std::string(pattern))
+                ops.push_back(template_operand(code[i + 1 + ops.size()], kind));
+            body << "\t" << subst(t->text, ops, tmp_id++) << "\n";
             add_imports(imports, t->imports);
             add_imports(imports_zp, t->imports_zp);
             i += 1 + std::string(pattern).size();

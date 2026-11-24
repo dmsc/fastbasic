@@ -700,3 +700,26 @@ usage) because the MC runtime removes the interpreter and jump table.
   `sieve` 47,292,396 cycles (2.79x), code 574, XEX 1,165; `ahlbench`,
   `mc-loops`, and `mc-recursion` unchanged.  Gate remains pass (median
   speedup 2.64x, median XEX 1.02x, worst 1.89x).
+
+## 2026-11-24 — Post-gate cleanup 19: VAR_USED and variable stores
+
+- Added a no-code `VAR_USED` marker.  The MC pre-pass rewrites
+  `VAR_STORE X ; VAR_LOAD X` to `VAR_USED X ; VAR_STORE X`, preserving the
+  fact that AX is still live while preventing the store fusions from
+  matching that case.
+- Extended the MC template emitter to two operands (`%1`, `%2`).
+- Added `ADD_VAR_STORE` and `SUB_VAR_STORE`, which store the low byte early
+  and do not reconstruct AX.  They are used only when no `VAR_USED` marker
+  is present.
+- Verification:
+  - `make test`: 175/175.
+  - `make test-mc`: 175/175.
+  - Baseline: 0 differences (552 files).
+  - `make check-mc-tokens`: 83 templated tokens, consistent.
+  - `make check-mc-operands`: 246 programs pass.
+  - `make peephole-coverage`: 145/145 rules matched.
+- Results: `pi` MC cycles 74,849,211 (1.85x), code 3,200, XEX 4,092;
+  `sieve` 47,121,486 cycles (2.80x), code 571, XEX 1,162; `mc-loops` 4,286
+  cycles (2.63x), code 255, XEX 775; `ahlbench` and `mc-recursion`
+  unchanged.  Gate remains pass (median speedup 2.63x, median XEX 1.01x,
+  worst 1.87x).

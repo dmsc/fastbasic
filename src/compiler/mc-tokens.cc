@@ -43,6 +43,7 @@ const token_info token_table[] = {
     {"ADD", ""},
     {"ADD_CONST", "w"},
     {"ADD_VAR", "v"},
+    {"ADD_VAR_STORE", "vv"},
     {"ADD_VAR_DEC", "v"},
     {"ADD_VAR_DPEEK", "v"},
     {"ADD_VAR_INC", "v"},
@@ -169,6 +170,7 @@ const token_info token_table[] = {
     {"STR_IDX", ""},
     {"SUB", ""},
     {"SUB_VAR", "v"},
+    {"SUB_VAR_STORE", "vv"},
     {"TIME", ""},
     {"USHL", ""},
     {"USR_ADDR", ""},
@@ -180,6 +182,7 @@ const token_info token_table[] = {
     {"VAR_SADDR", "v"},
     {"VAR_STORE", "v"},
     {"VAR_STORE_0", "v"},
+    {"VAR_USED", "v"},
     {"XIO", ""},
 };
 } // namespace

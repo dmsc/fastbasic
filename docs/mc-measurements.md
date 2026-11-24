@@ -13,10 +13,10 @@ XEX (integer variant when a test has both variants).  "Code" is the size of the
 
 | Program | Cycles (bytecode) | Cycles (MC) | Speedup | Code (bytecode) | Code (MC) | Code ratio | XEX (bytecode) | XEX (MC) | XEX ratio |
 |:--------|------------------:|------------:|--------:|----------------:|----------:|-----------:|---------------:|---------:|----------:|
-| `sieve` | 132079174 | 47292396 | 2.79x | 196 | 574 | 2.93x | 1146 | 1165 | 1.02x |
-| `pi` | 138579450 | 74920690 | 1.85x | 832 | 3229 | 3.88x | 2183 | 4121 | 1.89x |
+| `sieve` | 132079174 | 47121486 | 2.80x | 196 | 571 | 2.91x | 1146 | 1162 | 1.01x |
+| `pi` | 138579450 | 74849211 | 1.85x | 832 | 3200 | 3.85x | 2183 | 4092 | 1.87x |
 | `ahlbench` | 229718612 | 228329793 | 1.01x | 420 | 1272 | 3.03x | 1937 | 2577 | 1.33x |
-| `mc-loops` | 11275 | 4271 | 2.64x | 69 | 257 | 3.72x | 967 | 777 | 0.80x |
+| `mc-loops` | 11275 | 4286 | 2.63x | 69 | 255 | 3.70x | 967 | 775 | 0.80x |
 | `mc-recursion` | 20264 | 6466 | 3.13x | 43 | 120 | 2.79x | 714 | 508 | 0.71x |
 
 `ahlbench` is the dedicated FP benchmark test.  `sieve` and `pi` are the
@@ -51,9 +51,9 @@ loop and the jump table, so the total footprint is the user-relevant measure.
 | Criterion | Required | Measured | Result |
 |:----------|:---------|:---------|:-------|
 | Non-skipped tests | all pass | 175/175 (int+fp) | pass |
-| Median speedup | >= 2.0x | 2.64x | pass |
-| Median XEX size | <= 2.5x | 1.02x | pass |
-| Worst XEX size | <= 4x | 1.89x | pass |
+| Median speedup | >= 2.0x | 2.63x | pass |
+| Median XEX size | <= 2.5x | 1.01x | pass |
+| Worst XEX size | <= 4x | 1.87x | pass |
 | Shim usage | 0 | 0 | pass |
 
 **Decision: go for Stage 7.**  The isolated `BYTECODE` segment is larger
@@ -70,7 +70,7 @@ started.
   routines themselves, not dispatch: `ahlbench` is 1.01x and `pi` 1.85x.
 - The isolated code segment is larger because each token is at least one
   `jsr` (3 bytes) or a template, versus one byte in bytecode.  The total XEX
-  stays close to bytecode (median 1.02x, worst 1.89x) because the JUMPTAB and
+  stays close to bytecode (median 1.01x, worst 1.87x) because the JUMPTAB and
   the interpreter are removed.
 - Further size work (2-byte threaded calls / shared subroutines) is optional;
   it is not required by the revised gate.
@@ -456,3 +456,40 @@ This removes the push/pop and the generic `SUB` path.  It changed `pi` code
 3,250 -> 3,229, XEX 4,142 -> 4,121, cycles 74,920,725 -> 74,920,690; `sieve`
 code 595 -> 574, XEX 1,186 -> 1,165, cycles 47,292,431 -> 47,292,396.
 `ahlbench`, `mc-loops`, and `mc-recursion` are unchanged.
+
+## `VAR_USED` and variable arithmetic stores
+
+`VAR_STORE` preserves AX, and the common peephole relies on that to remove a
+following `VAR_LOAD` of the same variable.  MC therefore inserts a no-code
+`VAR_USED` marker between the producer and the store:
+
+```text
+VAR_STORE X ; VAR_LOAD X
+VAR_USED X ; VAR_STORE X
+```
+
+`VAR_USED` compiles to no code.  It prevents the new store fusions from
+matching when AX is still live, while cases without the marker are safe:
+
+```text
+ADD_VAR v ; VAR_STORE w  ->  ADD_VAR_STORE v w
+SUB_VAR v ; VAR_STORE w  ->  SUB_VAR_STORE v w
+```
+
+The fused templates store the low byte early and do not reconstruct AX:
+
+```asm
+ADD_VAR_STORE:           SUB_VAR_STORE:
+clc                      sec
+adc  src                 sbc  src
+sta  dest                sta  dest
+txa                      txa
+adc  src+1               sbc  src+1
+sta  dest+1              sta  dest+1
+```
+
+This changed `pi` code 3,229 -> 3,200, XEX 4,121 -> 4,092, cycles
+74,920,690 -> 74,849,211; `sieve` code 574 -> 571, XEX 1,165 -> 1,162,
+cycles 47,292,396 -> 47,121,486; `mc-loops` code 257 -> 255, XEX 777 -> 775,
+cycles 4,271 -> 4,286 (a code-alignment effect).  `ahlbench` and
+`mc-recursion` are unchanged.

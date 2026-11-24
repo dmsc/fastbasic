@@ -464,6 +464,8 @@ static std::vector<peep_rule> make_mc_peephole_rules()
          "TOK_CMP_LT_W $c TOK_BRANCH_NV0 $t"},
         // Direct variable subtraction: the left operand is already in AX.
         {"TOK_PUSH TOK_VAR_LOAD %v:v TOK_SUB", "TOK_SUB_VAR $v"},
+        {"TOK_ADD_VAR %v:v TOK_VAR_STORE %v:w", "TOK_ADD_VAR_STORE $v $w"},
+        {"TOK_SUB_VAR %v:v TOK_VAR_STORE %v:w", "TOK_SUB_VAR_STORE $v $w"},
         // PEEK and ADD_VAR_PEEK leave X = 0, so COMP_0 only needs to test A.
         {"TOK_PEEK TOK_COMP_0", "TOK_PEEK TOK_COMP_0_BYTE"},
         {"TOK_ADD_VAR_PEEK %v:v TOK_COMP_0",
@@ -482,6 +484,20 @@ static std::vector<peep_rule> make_mc_peephole_rules()
                 b.tok("TOK_ADD");
             },
             [](const peep_match &m) { return m.word("x") != 0; }},
+    };
+}
+
+// MC pre-pass: the common VAR_STORE/VAR_LOAD removal means the stored value
+// is still live in AX.  Insert a no-code marker between the producer and the
+// store so later peepholes do not clobber AX.
+static std::vector<peep_rule> make_mc_pre_rules(bool mc)
+{
+    if(!mc)
+        return {};
+    return {
+        {"TOK_VAR_STORE %v:x TOK_VAR_LOAD %v:y",
+         "TOK_VAR_USED $x TOK_VAR_STORE $x",
+         [](const peep_match &m) { return m.varn("x") == m.varn("y"); }},
     };
 }
 
@@ -682,6 +698,7 @@ class peephole
     bool changed;
     std::vector<codew> &code;
     peep_rules rules;
+    peep_rules mc_pre_rules;
     peep_rules expand_push_rules;
     peep_rules expand_rules;
     peep_rules shorten_rules;
@@ -837,6 +854,7 @@ class peephole
   public:
     peephole(std::vector<codew> &code, bool mc)
         : code(code), rules("main", make_peephole_rules(mc)),
+          mc_pre_rules("mc-pre", make_mc_pre_rules(mc)),
           expand_push_rules("expand-push", make_expand_push_rules()),
           expand_rules("expand-number", make_expand_number_rules()),
           shorten_rules("shorten-number", make_shorten_number_rules(mc)),
@@ -852,6 +870,7 @@ class peephole
         {
             changed = false;
             remove_unused_labels();
+            run_rules(mc_pre_rules);
             peep_state state;
             build_label_targets(state);
             run_rules(label_target_rules, state);
