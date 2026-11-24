@@ -13,8 +13,8 @@ XEX (integer variant when a test has both variants).  "Code" is the size of the
 
 | Program | Cycles (bytecode) | Cycles (MC) | Speedup | Code (bytecode) | Code (MC) | Code ratio | XEX (bytecode) | XEX (MC) | XEX ratio |
 |:--------|------------------:|------------:|--------:|----------------:|----------:|-----------:|---------------:|---------:|----------:|
-| `sieve` | 132079174 | 52670524 | 2.51x | 196 | 643 | 3.28x | 1146 | 1265 | 1.10x |
-| `pi` | 138579450 | 78352351 | 1.77x | 832 | 4034 | 4.85x | 2183 | 4957 | 2.27x |
+| `sieve` | 132079174 | 50583424 | 2.61x | 196 | 637 | 3.25x | 1146 | 1259 | 1.10x |
+| `pi` | 138579450 | 77188483 | 1.80x | 832 | 3968 | 4.77x | 2183 | 4891 | 2.24x |
 | `ahlbench` | 229718612 | 228334008 | 1.01x | 420 | 1291 | 3.07x | 1937 | 2596 | 1.34x |
 | `mc-loops` | 11275 | 4566 | 2.47x | 69 | 286 | 4.14x | 967 | 806 | 0.83x |
 | `mc-recursion` | 20264 | 7920 | 2.56x | 43 | 146 | 3.40x | 714 | 565 | 0.79x |
@@ -50,10 +50,10 @@ loop and the jump table, so the total footprint is the user-relevant measure.
 
 | Criterion | Required | Measured | Result |
 |:----------|:---------|:---------|:-------|
-| Non-skipped tests | all pass | 172/172 (int+fp) | pass |
+| Non-skipped tests | all pass | 173/173 (int+fp) | pass |
 | Median speedup | >= 2.0x | 2.47x | pass |
 | Median XEX size | <= 2.5x | 1.10x | pass |
-| Worst XEX size | <= 4x | 2.27x | pass |
+| Worst XEX size | <= 4x | 2.24x | pass |
 | Shim usage | 0 | 0 | pass |
 
 **Decision: go for Stage 7.**  The isolated `BYTECODE` segment is larger
@@ -64,13 +64,13 @@ started.
 
 ## Interpretation
 
-- Control-flow-heavy programs (loops, recursion, sieve) reach 2.3-2.5x:
+- Control-flow-heavy programs (loops, recursion, sieve) reach 2.4-2.6x:
   MC removes the interpreter loop and the per-routine JMP/RTS.
 - Floating-point and division-heavy programs are limited by the runtime
-  routines themselves, not dispatch: `ahlbench` is 1.01x and `pi` 1.77x.
+  routines themselves, not dispatch: `ahlbench` is 1.01x and `pi` 1.80x.
 - The isolated code segment is larger because each token is at least one
   `jsr` (3 bytes) or a template, versus one byte in bytecode.  The total XEX
-  stays close to bytecode (median 1.13x, worst 2.36x) because the JUMPTAB and
+  stays close to bytecode (median 1.10x, worst 2.24x) because the JUMPTAB and
   the interpreter are removed.
 - Further size work (2-byte threaded calls / shared subroutines) is optional;
   it is not required by the revised gate.
@@ -125,3 +125,49 @@ The MC peepholes are now part of `src/compiler/peephole.cc`: the FOR rule is a
 normal `peep_rule` selected by the `mc` flag, and the whole-program PROC
 call-argument pass runs at the end of the same `do_peephole()` entry point.
 The separate `mc-peephole.cc/.h` files were removed.
+
+## ADD_VAR + tmp1/saddr fusion
+
+`ADD_VAR` leaves its result in `AX` through `pha`/`tax`/`pla`.  Array and
+lvalue address calculations immediately store that `AX` to `tmp1` or `saddr`
+for the next step (`PEEK`, `DPEEK`, `INC`, `DEC`, `SADDR`).  The MC peephole
+fuses those pairs into `ADD_VAR_PEEK`, `ADD_VAR_DPEEK`, `ADD_VAR_INC`,
+`ADD_VAR_DEC`, and `ADD_VAR_SADDR`, so the low byte is stored as soon as it is
+computed:
+
+Before:
+
+```text
+clc
+adc var
+pha
+txa
+adc var+1
+tax
+pla
+sta tmp1
+stx tmp1+1
+```
+
+After:
+
+```text
+clc
+adc var
+sta tmp1
+txa
+adc var+1
+sta tmp1+1
+```
+
+This saves three instructions and 9 cycles per fused address calculation.  It
+changed `pi` from 78,352,351 to 77,188,483 cycles (1.77x -> 1.80x), code
+4,034 -> 3,968 bytes, XEX 4,957 -> 4,891 (2.27x -> 2.24x).  `sieve` improved
+from 52,670,524 to 50,583,424 cycles (2.51x -> 2.61x), code 643 -> 637, XEX
+1,265 -> 1,259.  `ahlbench`, `mc-loops`, and `mc-recursion` are unchanged
+because the fused sequence does not occur there.
+
+`TOK_ADD_VAR_SADDR` is treated like `TOK_SADDR` by the SADDR liveness pass, so
+calls in the following value expression still save and restore `saddr`
+correctly.  The new regression test `mc-array-mod` covers `INC`/`DEC` on array
+elements as well as the existing array read/write paths.

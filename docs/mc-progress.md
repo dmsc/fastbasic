@@ -380,3 +380,34 @@ usage) because the MC runtime removes the interpreter and jump table.
   cycles, code 286, XEX 806; `mc-recursion` unchanged at 7,920 cycles, code
   146, XEX 565.  Gate remains pass (median speedup 2.47x, median XEX 1.10x,
   worst 2.27x).
+
+## 2026-11-23 — Post-gate cleanup 4: ADD_VAR address fusion
+
+- Added five MC-only fused tokens: `ADD_VAR_PEEK`, `ADD_VAR_DPEEK`,
+  `ADD_VAR_INC`, `ADD_VAR_DEC`, and `ADD_VAR_SADDR`.  `ADD_VAR` produces its
+  result in `AX` with `pha`/`tax`/`pla`; when the next token immediately
+  stores `AX` to `tmp1` or `saddr`, the low byte is stored as soon as it is
+  computed and `pha`/`tax`/`pla` are removed.  Each fused address calculation
+  saves 3 instructions and 9 cycles.
+- The new tokens are created by normal template rules in
+  `make_mc_peephole_rules()`, so bytecode output is unchanged.  They have
+  one variable operand and are not runtime routines.
+- Updated the SADDR liveness pass to treat `TOK_ADD_VAR_SADDR` like
+  `TOK_SADDR`, so `PUSH_SADDR`/`POP_SADDR` around calls in the following value
+  expression are still handled correctly.
+- Added `testsuite/tests/mc-array-mod` (`INC`/`DEC` on array elements), which
+  exercises `ADD_VAR_INC`/`ADD_VAR_DEC`; the existing array tests cover the
+  PEEK/DPEEK/SADDR variants.
+- Verification after a full rebuild:
+  - `make test`: 173/173.
+  - `make test-mc`: 173/173.
+  - Baseline: 0 differences (544 files; the 4 new test artifacts are the
+    only additions).
+  - `make check-mc-tokens`: 68 templated tokens, consistent.
+  - `make check-mc-operands`: 242 programs pass.
+  - `make peephole-coverage`: 129/129 rules matched (coverage now compiles
+    MC mode too).
+- Results: `pi` MC cycles 77,188,483 (1.80x), code 3,968 bytes, XEX 4,891
+  (2.24x); `sieve` 50,583,424 cycles (2.61x), code 637, XEX 1,259;
+  `ahlbench`, `mc-loops`, and `mc-recursion` are unchanged.  Gate remains
+  pass (median speedup 2.47x, median XEX 1.10x, worst 2.24x).

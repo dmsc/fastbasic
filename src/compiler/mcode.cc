@@ -81,6 +81,32 @@ const mc_template templates[] = {
      "lda\t#<%1\n\tldx\t#>%1\n\tsta\tsaddr\n\tstx\tsaddr+1", "", "saddr"},
     {"ADD_VAR", "clc\n\tadc\t%1\n\tpha\n\ttxa\n\tadc\t%1+1\n\ttax\n\tpla", "",
      ""},
+    // ADD_VAR followed by a consumer that stores AX to tmp1/saddr.  The low
+    // byte is stored as soon as it is computed, instead of preserving it
+    // with pha/pla.  X is dead at each of these consumers.
+    {"ADD_VAR_PEEK",
+     "clc\n\tadc\t%1\n\tsta\ttmp1\n\ttxa\n\tadc\t%1+1\n\tsta\ttmp1+1\n"
+     "\tldx\t#0\n\tlda\t(tmp1,x)\n\tldy\tsptr",
+     "", "tmp1, sptr"},
+    {"ADD_VAR_DPEEK",
+     "clc\n\tadc\t%1\n\tsta\ttmp1\n\ttxa\n\tadc\t%1+1\n\tsta\ttmp1+1\n"
+     "\tldy\t#1\n\tlda\t(tmp1),y\n\ttax\n\tdey\n\tlda\t(tmp1),y\n\tldy\tsptr",
+     "", "tmp1, sptr"},
+    {"ADD_VAR_INC",
+     "clc\n\tadc\t%1\n\tsta\ttmp1\n\ttxa\n\tadc\t%1+1\n\tsta\ttmp1+1\n"
+     "\tldy\t#0\n\tlda\t(tmp1),y\n\tclc\n\tadc\t#1\n\tsta\t(tmp1),y\n"
+     "\tbcc\t:+\n\tiny\n\tlda\t(tmp1),y\n\tadc\t#0\n\tsta\t(tmp1),y\n:\n"
+     "\tldy\tsptr",
+     "", "tmp1, sptr"},
+    {"ADD_VAR_DEC",
+     "clc\n\tadc\t%1\n\tsta\ttmp1\n\ttxa\n\tadc\t%1+1\n\tsta\ttmp1+1\n"
+     "\tldy\t#0\n\tlda\t(tmp1),y\n\tclc\n\tadc\t#$FF\n\tsta\t(tmp1),y\n"
+     "\tbcs\t:+\n\tiny\n\tlda\t(tmp1),y\n\tadc\t#$FF\n\tsta\t(tmp1),y\n:\n"
+     "\tldy\tsptr",
+     "", "tmp1, sptr"},
+    {"ADD_VAR_SADDR",
+     "clc\n\tadc\t%1\n\tsta\tsaddr\n\ttxa\n\tadc\t%1+1\n\tsta\tsaddr+1",
+     "", "saddr"},
     {"PUSH_VAR_LOAD", MC_PUSH_SEQ "\n\tlda\t%1\n\tldx\t%1+1",
      "stack_l stack_h", "sptr"},
     {"DIM",

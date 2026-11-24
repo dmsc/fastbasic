@@ -235,8 +235,13 @@ both macros expand to the original definition (byte-identical output).
 
 `tools/check-mc-tokens.sh` (also `make check-mc-tokens`) compares the
 `deftoken`/`deftoken_mc` marking against the template table and special
-cases in `src/compiler/mcode.cc`.  Current result: 63 templated tokens, all
+cases in `src/compiler/mcode.cc`.  Current result: 68 templated tokens, all
 markings consistent.
+
+Five of those templates are emitter-only fused tokens created by the MC
+peephole: `ADD_VAR_PEEK`, `ADD_VAR_DPEEK`, `ADD_VAR_INC`, `ADD_VAR_DEC`, and
+`ADD_VAR_SADDR`.  They have no runtime routine and no `deftoken` line; the
+peephole only creates them for `-mc` output.
 
 Files whose tokens are all MC-invalid and which export no other needed
 symbol are removed from the MC source lists (`MC_EXCLUDE_AS_SRC`):

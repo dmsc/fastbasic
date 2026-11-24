@@ -438,6 +438,19 @@ static std::vector<peep_rule> make_mc_peephole_rules()
                 b.raw(m, "init");
                 b.write("TOK_VAR_STORE $v", m);
             }},
+        // ADD_VAR leaves its result in AX via pha/pla.  When the next token
+        // immediately stores AX to tmp1 or saddr, the low byte can be stored
+        // as soon as it is computed:
+        //     add; pha; ...; tax; pla; sta tmp1; stx tmp1+1
+        // becomes:
+        //     add; sta tmp1; ...; sta tmp1+1
+        // X is dead in PEEK/DPEEK/INC/DEC/SADDR, so the final tax is not
+        // needed.
+        {"TOK_ADD_VAR %v:v TOK_PEEK", "TOK_ADD_VAR_PEEK $v"},
+        {"TOK_ADD_VAR %v:v TOK_DPEEK", "TOK_ADD_VAR_DPEEK $v"},
+        {"TOK_ADD_VAR %v:v TOK_INC", "TOK_ADD_VAR_INC $v"},
+        {"TOK_ADD_VAR %v:v TOK_DEC", "TOK_ADD_VAR_DEC $v"},
+        {"TOK_ADD_VAR %v:v TOK_SADDR", "TOK_ADD_VAR_SADDR $v"},
     };
 }
 
@@ -700,7 +713,8 @@ class peephole
             if(!code[i].is_tok())
                 continue;
             auto tok = code[i].get_tok();
-            if(tok == "TOK_SADDR" || tok == "TOK_VAR_SADDR")
+            if(tok == "TOK_SADDR" || tok == "TOK_VAR_SADDR" ||
+               tok == "TOK_ADD_VAR_SADDR")
                 live = true;
             else if(tok == "TOK_POKE" || tok == "TOK_DPOKE" ||
                     tok == "TOK_NUM_POKE" || tok == "TOK_BYTE_POKE" ||
