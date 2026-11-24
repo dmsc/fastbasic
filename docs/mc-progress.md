@@ -430,3 +430,29 @@ usage) because the MC runtime removes the interpreter and jump table.
   (2.23x); `sieve` 50,337,694 cycles (2.62x), code 635, XEX 1,257.
   `ahlbench`, `mc-loops`, and `mc-recursion` are unchanged.  Gate remains
   pass (median speedup 2.47x, median XEX 1.10x, worst 2.23x).
+
+## 2026-11-23 — Post-gate cleanup 6: signed comparison branches
+
+- Added four MC-only tokens: `CMP_GT_W`, `CMP_LT_W`, `BRANCH_NV0`, and
+  `BRANCH_NV1`.  The peephole replaces
+  `PUSH ; NUM c ; GT/LT ; CJUMP/CNJUMP target` with a direct comparison of
+  the left operand already in `AX` and a branch on N xor V.
+- The push/pop, the 0/1 boolean materialization, and the `CJUMP`/`CNJUMP`
+  test are removed.  The branch templates use only short local branches and
+  a final `jmp` for the target, so long branches are not a range problem.
+- `GT` is true when N xor V = 1; `LT` is true when N xor V = 0, giving the
+  four combinations.  Equality and signed-overflow edge cases are covered by
+  the new `mc-cmp-const` test.
+- Verification:
+  - `make test`: 174/174.
+  - `make test-mc`: 174/174.
+  - Baseline: 0 differences (548 files; the 4 new test artifacts are the
+    only additions).
+  - `make check-mc-tokens`: 72 templated tokens, consistent.
+  - `make check-mc-operands`: 244 programs pass.
+  - `make peephole-coverage`: 133/133 rules matched.
+- Results: `pi` MC cycles 76,508,915 (1.81x), code 3,775 bytes, XEX 4,698
+  (2.15x); `mc-loops` 4,280 cycles (2.63x), code 261, XEX 781; `sieve`
+  50,337,694 cycles, code 635, XEX 1,257; `ahlbench` and `mc-recursion`
+  unchanged.  Gate remains pass (median speedup 2.56x, median XEX 1.10x,
+  worst 2.15x).

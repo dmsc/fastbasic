@@ -65,6 +65,19 @@ const mc_template templates[] = {
     {"RET", "rts", "", ""},
     {"CJUMP", "lsr\n\tbcs\t:+\n\tjmp\t%1\n:", "", ""},
     {"CNJUMP", "eor\t#1\n\tlsr\n\tbcs\t:+\n\tjmp\t%1\n:", "", ""},
+    // Branch on the N xor V flags.  Only the target uses a long jump.
+    {"BRANCH_NV0",
+     "bvc\t@mc_bnv0_noov_%c\n\tbmi\t@mc_bnv0_jump_%c\n"
+     "\tbpl\t@mc_bnv0_done_%c\n@mc_bnv0_noov_%c:\n"
+     "\tbmi\t@mc_bnv0_done_%c\n@mc_bnv0_jump_%c:\n\tjmp\t%1\n"
+     "@mc_bnv0_done_%c:",
+     "", ""},
+    {"BRANCH_NV1",
+     "bvc\t@mc_bnv1_noov_%c\n\tbpl\t@mc_bnv1_jump_%c\n"
+     "\tbmi\t@mc_bnv1_done_%c\n@mc_bnv1_noov_%c:\n"
+     "\tbpl\t@mc_bnv1_done_%c\n@mc_bnv1_jump_%c:\n\tjmp\t%1\n"
+     "@mc_bnv1_done_%c:",
+     "", ""},
     {"CRET", "lsr\n\tbcs\t:+\n\trts\n:", "", ""},
     {"CNRET", "eor\t#1\n\tlsr\n\tbcs\t:+\n\trts\n:", "", ""},
     {"PUSH_SADDR", "lda\tsaddr\n\tpha\n\tlda\tsaddr+1\n\tpha", "", "saddr"},
@@ -170,6 +183,16 @@ const mc_template templates[] = {
     {"NEQ",
      "cmp\tstack_l,y\n\tbne\t@mc_true_%c\n\ttxa\n\teor\tstack_h,y\n\tbne\t@mc_true_%c\n\tlda\t#0\n\ttax\n\tjmp\t@mc_done_%c\n@mc_true_%c:\n\tlda\t#1\n\tldx\t#0\n@mc_done_%c:\n\tinc\tsptr\n\tldy\tsptr",
      "stack_l stack_h", "sptr"},
+    // Signed comparison against a constant, leaving only N/V for a
+    // following BRANCH_NV*.  AX holds the left operand.
+    {"CMP_GT_W",
+     "sta\ttmp1\n\tstx\ttmp1+1\n\tlda\t#<%1\n\tldx\t#>%1\n"
+     "\tcmp\ttmp1\n\ttxa\n\tsbc\ttmp1+1",
+     "", "tmp1"},
+    {"CMP_LT_W",
+     "sta\ttmp1\n\tstx\ttmp1+1\n\tlda\t#<%1\n\tldx\t#>%1\n"
+     "\tclc\n\tsbc\ttmp1\n\ttxa\n\tsbc\ttmp1+1",
+     "", "tmp1"},
     {"LT",
      "clc\n\tsbc\tstack_l,y\n\ttxa\n\tsbc\tstack_h,y\n\tbvc\t@mc_noov_%c\n\tbmi\t@mc_set1_%c\n\tbpl\t@mc_set0_%c\n@mc_noov_%c:\n\tbmi\t@mc_set0_%c\n@mc_set1_%c:\n\tlda\t#1\n\tldx\t#0\n\tjmp\t@mc_done_%c\n@mc_set0_%c:\n\tlda\t#0\n\ttax\n@mc_done_%c:\n\tinc\tsptr\n\tldy\tsptr",
      "stack_l stack_h", "sptr"},

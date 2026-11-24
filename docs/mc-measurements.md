@@ -14,9 +14,9 @@ XEX (integer variant when a test has both variants).  "Code" is the size of the
 | Program | Cycles (bytecode) | Cycles (MC) | Speedup | Code (bytecode) | Code (MC) | Code ratio | XEX (bytecode) | XEX (MC) | XEX ratio |
 |:--------|------------------:|------------:|--------:|----------------:|----------:|-----------:|---------------:|---------:|----------:|
 | `sieve` | 132079174 | 50337694 | 2.62x | 196 | 635 | 3.24x | 1146 | 1257 | 1.10x |
-| `pi` | 138579450 | 76994035 | 1.80x | 832 | 3946 | 4.74x | 2183 | 4869 | 2.23x |
+| `pi` | 138579450 | 76508915 | 1.81x | 832 | 3775 | 4.54x | 2183 | 4698 | 2.15x |
 | `ahlbench` | 229718612 | 228334008 | 1.01x | 420 | 1291 | 3.07x | 1937 | 2596 | 1.34x |
-| `mc-loops` | 11275 | 4566 | 2.47x | 69 | 286 | 4.14x | 967 | 806 | 0.83x |
+| `mc-loops` | 11275 | 4280 | 2.63x | 69 | 261 | 3.78x | 967 | 781 | 0.81x |
 | `mc-recursion` | 20264 | 7920 | 2.56x | 43 | 146 | 3.40x | 714 | 565 | 0.79x |
 
 `ahlbench` is the dedicated FP benchmark test.  `sieve` and `pi` are the
@@ -50,10 +50,10 @@ loop and the jump table, so the total footprint is the user-relevant measure.
 
 | Criterion | Required | Measured | Result |
 |:----------|:---------|:---------|:-------|
-| Non-skipped tests | all pass | 173/173 (int+fp) | pass |
-| Median speedup | >= 2.0x | 2.47x | pass |
+| Non-skipped tests | all pass | 174/174 (int+fp) | pass |
+| Median speedup | >= 2.0x | 2.56x | pass |
 | Median XEX size | <= 2.5x | 1.10x | pass |
-| Worst XEX size | <= 4x | 2.23x | pass |
+| Worst XEX size | <= 4x | 2.15x | pass |
 | Shim usage | 0 | 0 | pass |
 
 **Decision: go for Stage 7.**  The isolated `BYTECODE` segment is larger
@@ -64,13 +64,13 @@ started.
 
 ## Interpretation
 
-- Control-flow-heavy programs (loops, recursion, sieve) reach 2.4-2.6x:
+- Control-flow-heavy programs (loops, recursion, sieve) reach 2.5-2.6x:
   MC removes the interpreter loop and the per-routine JMP/RTS.
 - Floating-point and division-heavy programs are limited by the runtime
-  routines themselves, not dispatch: `ahlbench` is 1.01x and `pi` 1.80x.
+  routines themselves, not dispatch: `ahlbench` is 1.01x and `pi` 1.81x.
 - The isolated code segment is larger because each token is at least one
   `jsr` (3 bytes) or a template, versus one byte in bytecode.  The total XEX
-  stays close to bytecode (median 1.10x, worst 2.23x) because the JUMPTAB and
+  stays close to bytecode (median 1.10x, worst 2.15x) because the JUMPTAB and
   the interpreter are removed.
 - Further size work (2-byte threaded calls / shared subroutines) is optional;
   it is not required by the revised gate.
@@ -183,3 +183,32 @@ This changed `pi` from 77,188,483 to 76,994,035 cycles, code 3,968 -> 3,946,
 XEX 4,891 -> 4,869, and `sieve` from 50,583,424 to 50,337,694 cycles, code
 637 -> 635, XEX 1,259 -> 1,257.  `ahlbench`, `mc-loops`, and `mc-recursion`
 are unchanged.
+
+## Signed comparison + branch fusion
+
+A signed comparison against a constant followed by a branch was materialized
+as a 0/1 result and then tested.  The MC peephole now removes the push/pop and
+the 0/1 result, comparing the left operand already in `AX` directly:
+
+```text
+PUSH ; NUM c ; GT/LT ; CJUMP/CNJUMP target
+```
+
+becomes:
+
+```text
+CMP_GT_W c / CMP_LT_W c ; BRANCH_NV0/NV1 target
+```
+
+`GT` leaves N xor V = 1 when true and `LT` leaves N xor V = 0 when true, so
+the two branch tokens cover both comparison directions and both branch
+polarities.  The branches use only short local branches and one final `jmp`
+for the target, so the target range is not limited.
+
+This changed `pi` from 76,994,035 to 76,508,915 cycles (1.80x -> 1.81x),
+code 3,946 -> 3,775, XEX 4,869 -> 4,698 (2.23x -> 2.15x), and `mc-loops` from
+4,566 to 4,280 cycles (2.47x -> 2.63x), code 286 -> 261, XEX 806 -> 781.
+`sieve`, `ahlbench`, and `mc-recursion` are unchanged because their branches
+do not compare a variable against a constant.  The new test `mc-cmp-const`
+covers both comparison directions, both branch polarities, equality, signed
+overflow edge cases, and word constants.

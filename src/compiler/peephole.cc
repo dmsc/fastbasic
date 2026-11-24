@@ -451,6 +451,17 @@ static std::vector<peep_rule> make_mc_peephole_rules()
         {"TOK_ADD_VAR %v:v TOK_INC", "TOK_ADD_VAR_INC $v"},
         {"TOK_ADD_VAR %v:v TOK_DEC", "TOK_ADD_VAR_DEC $v"},
         {"TOK_ADD_VAR %v:v TOK_SADDR", "TOK_ADD_VAR_SADDR $v"},
+        // Signed comparison with a constant followed by a branch.  The left
+        // operand is already in AX; skip the push/pop and the 0/1 result.
+        // GT leaves N xor V = 1 when true; LT leaves N xor V = 0 when true.
+        {"TOK_PUSH TOK_NUM %W:c TOK_GT TOK_CJUMP %l:t",
+         "TOK_CMP_GT_W $c TOK_BRANCH_NV0 $t"},
+        {"TOK_PUSH TOK_NUM %W:c TOK_GT TOK_CNJUMP %l:t",
+         "TOK_CMP_GT_W $c TOK_BRANCH_NV1 $t"},
+        {"TOK_PUSH TOK_NUM %W:c TOK_LT TOK_CJUMP %l:t",
+         "TOK_CMP_LT_W $c TOK_BRANCH_NV1 $t"},
+        {"TOK_PUSH TOK_NUM %W:c TOK_LT TOK_CNJUMP %l:t",
+         "TOK_CMP_LT_W $c TOK_BRANCH_NV0 $t"},
     };
 }
 

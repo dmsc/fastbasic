@@ -1,0 +1,106 @@
+' MC signed comparison branches with constant operands
+A=99
+IF A>99
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF A<99
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF NOT (A>99)
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF NOT (A<99)
+ ? 1
+ELSE
+ ? 0
+ENDIF
+A=100
+IF A>99
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF A<99
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF NOT (A>99)
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF NOT (A<99)
+ ? 1
+ELSE
+ ? 0
+ENDIF
+A=98
+IF A>99
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF A<99
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF NOT (A>99)
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF NOT (A<99)
+ ? 1
+ELSE
+ ? 0
+ENDIF
+A=-32768
+IF A>1
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF A<1
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF NOT (A>1)
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF NOT (A<1)
+ ? 1
+ELSE
+ ? 0
+ENDIF
+A=32767
+IF A>-1
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF A<-1
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF NOT (A>-1)
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF NOT (A<-1)
+ ? 1
+ELSE
+ ? 0
+ENDIF
