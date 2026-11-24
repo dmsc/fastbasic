@@ -600,3 +600,50 @@ A `RETURN` inside a rewritten loop is also supported.  The parser emits one
 `FOR_EXIT` per active FOR before the `RET`, innermost first; the pass maps
 that run onto its nesting stack and removes only the tokens belonging to
 rewritten loops.  Cleanup tokens for loops that stay generic are kept.
+
+## Current profiles (`pi`, `sieve`)
+
+Generated with the mini65 standalone simulator (`atarisim -p`) from the
+current compiler.  The MC totals match the benchmark table above.
+
+### `sieve` MC — 32,732,720 cycles
+
+| Symbol / segment | Cycles | Share |
+|:--|--:|--:|
+| user bytecode | 31,726,168 | 96.9% |
+| `mem_set` | 994,652 | 3.0% |
+| other | 11,900 | 0.0% |
+
+No `EXE_FOR`/`EXE_FOR_NEXT` calls remain.  The rewritten K loop is the hot
+code: `jump_lbl_7_body` 21.1%, the loop test labels 31.5%, and the
+`A(K)=1` body 14.2%.
+
+### `pi` MC — 69,274,713 cycles
+
+| Symbol / segment | Cycles | Share |
+|:--|--:|--:|
+| `EXE_MOD` | 33,352,401 | 48.1% |
+| `EXE_MUL` | 16,920,756 | 24.4% |
+| user bytecode | 16,697,339 | 24.1% |
+| `EXE_DIV` | 1,088,985 | 1.6% |
+| interpreter | 889,095 | 1.3% |
+| other | 326,137 | 0.5% |
+
+There are no executed `EXE_FOR`/`EXE_FOR_NEXT` cycles.  The binary still
+contains two unreachable `EXE_FOR_NEXT` calls in the dead remnants of the
+unused `MUL` and `DIV4` procs; the profiler shows 0 cycles there.  Division
+and multiplication are now 72.5% of the total; further speedup needs strength
+reduction in those runtime routines, not more FOR work.
+
+### Before the FOR work
+
+The pre-FOR profiles are from a slightly older build, so their absolute
+totals are higher; the shares show the change:
+
+| Program | Before | Now |
+|:--|:--|:--|
+| `sieve` | `EXE_FOR_NEXT` 56.8%, user 37.3%, `mem_set` 3.4% | user 96.9%, `mem_set` 3.0%, no FOR runtime |
+| `pi` | `EXE_MOD` 42.4%, `EXE_MUL` 21.5%, user 22.1%, `EXE_FOR_NEXT` 10.6%, `EXE_DIV` 1.4% | `EXE_MOD` 48.1%, `EXE_MUL` 24.4%, user 24.1%, `EXE_DIV` 1.6%, no executed FOR runtime (two dead calls remain) |
+
+The old FOR runtime cost is replaced by inline pre-tests and updates.  Sieve
+is now dominated by the actual sieve body; pi is dominated by `MOD`/`MUL`.
