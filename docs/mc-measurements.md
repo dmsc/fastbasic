@@ -14,7 +14,7 @@ XEX (integer variant when a test has both variants).  "Code" is the size of the
 | Program | Cycles (bytecode) | Cycles (MC) | Speedup | Code (bytecode) | Code (MC) | Code ratio | XEX (bytecode) | XEX (MC) | XEX ratio |
 |:--------|------------------:|------------:|--------:|----------------:|----------:|-----------:|---------------:|---------:|----------:|
 | `sieve` | 132079174 | 40598976 | 3.25x | 196 | 532 | 2.71x | 1146 | 1123 | 0.98x |
-| `pi` | 138579450 | 71931268 | 1.93x | 832 | 3114 | 3.74x | 2183 | 4006 | 1.84x |
+| `pi` | 138579450 | 70727925 | 1.96x | 832 | 3084 | 3.71x | 2183 | 3976 | 1.82x |
 | `ahlbench` | 229718612 | 227746005 | 1.01x | 420 | 1101 | 2.62x | 1937 | 2274 | 1.17x |
 | `mc-loops` | 11275 | 3543 | 3.18x | 69 | 210 | 3.04x | 967 | 598 | 0.62x |
 | `mc-recursion` | 20264 | 6361 | 3.19x | 43 | 117 | 2.72x | 714 | 505 | 0.71x |
@@ -50,10 +50,10 @@ loop and the jump table, so the total footprint is the user-relevant measure.
 
 | Criterion | Required | Measured | Result |
 |:----------|:---------|:---------|:-------|
-| Non-skipped tests | all pass | 177/177 (int+fp) | pass |
+| Non-skipped tests | all pass | 178/178 (int+fp) | pass |
 | Median speedup | >= 2.0x | 3.18x | pass |
 | Median XEX size | <= 2.5x | 0.98x | pass |
-| Worst XEX size | <= 4x | 1.84x | pass |
+| Worst XEX size | <= 4x | 1.82x | pass |
 | Shim usage | 0 | 0 | pass |
 
 **Decision: go for Stage 7.**  The isolated `BYTECODE` segment is larger
@@ -68,10 +68,10 @@ started.
   MC removes the interpreter loop and the per-routine JMP/RTS.  `mc-loops`
   reaches 3.18x and `sieve` 3.25x after the constant-limit FOR rewrite.
 - Floating-point and division-heavy programs are limited by the runtime
-  routines themselves, not dispatch: `ahlbench` is 1.01x and `pi` 1.93x.
+  routines themselves, not dispatch: `ahlbench` is 1.01x and `pi` 1.96x.
 - The isolated code segment is larger because each token is at least one
   `jsr` (3 bytes) or a template, versus one byte in bytecode.  The total XEX
-  stays close to bytecode (median 0.98x, worst 1.84x) because the JUMPTAB and
+  stays close to bytecode (median 0.98x, worst 1.82x) because the JUMPTAB and
   the interpreter are removed.
 - Further size work (2-byte threaded calls / shared subroutines) is optional;
   it is not required by the revised gate.
@@ -557,7 +557,7 @@ This changed `mc-recursion` from 6,466 to 6,361 cycles (3.13x -> 3.19x),
 code 120 -> 117, XEX 508 -> 505.  `pi`, `sieve`, `ahlbench`, and `mc-loops`
 are unchanged.
 
-## Constant-limit/step FOR loops
+## Constant and loop-invariant limit FOR loops
 
 An eligible MC `FOR` is rewritten from the generic form:
 
@@ -568,8 +568,8 @@ FOR ; CNJUMP exit ; body: ... ; FOR_NEXT ; CJUMP body ; exit: FOR_EXIT
 to a pre-tested direct loop:
 
 ```text
-body: VAR_LOAD v ; CMP_GT_W limit ; BRANCH_NV1 exit   (positive step)
-      VAR_LOAD v ; CMP_LT_W limit ; BRANCH_NV0 exit   (negative step)
+body: VAR_LOAD v ; CMP_GT_W/V limit ; BRANCH_NV1 exit   (positive step)
+      VAR_LOAD v ; CMP_LT_W/V limit ; BRANCH_NV0 exit   (negative step)
       ... ; INCVAR/DECVAR/ADD_VAR_STORE ; JUMP body
 exit:
 ```
@@ -583,7 +583,14 @@ To cover literals such as `Q=127`, a conservative MC pre-pass propagates
 single-assignment constants.  A variable qualifies only when it is written
 exactly once, that write is a constant in the straight-line entry prefix,
 every other use is a plain value read, and its address is never taken.
-`ZERO`, written more than once, stays dynamic.
+`ZERO` is not a constant, but it can still be used as a loop-invariant
+variable limit.
 
-Results: `sieve` 2.80x -> 3.25x, XEX 1162 -> 1123; `pi` 1.85x -> 1.93x,
-XEX 4092 -> 4006.  Gate: median speedup 3.18x, median XEX 0.98x, worst 1.84x.
+Results: `sieve` 2.80x -> 3.25x, XEX 1162 -> 1123; `pi` 1.85x -> 1.96x,
+XEX 4092 -> 3976.  Gate: median speedup 3.18x, median XEX 0.98x, worst 1.82x.
+
+When the limit is a variable rather than a constant, the loop is still
+rewritten if the body neither writes that variable nor contains a CALL.  The
+comparison then reads the variable each iteration; the body scan preserves
+the generic FOR's snapshot semantics.  This handles `pi`'s `FOR J=Q TO ZERO`
+loops.

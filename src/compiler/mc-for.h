@@ -26,6 +26,7 @@
 // peephole so that expressions such as `Q-1` fold into literals.
 void mc_propagate_constants(std::vector<codew> &code);
 
-// Rewrites FOR loops over a direct variable with constant limit and step to
-// a pre-tested direct loop.  Runs after the peephole.
+// Rewrites FOR loops over a direct variable with a constant step and either
+// a constant limit or a loop-invariant variable limit to a pre-tested direct
+// loop.  Runs after the peephole.
 void mc_rewrite_for_loops(std::vector<codew> &code);

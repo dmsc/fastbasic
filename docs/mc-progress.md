@@ -835,3 +835,27 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Results: `sieve` 2.80x -> 3.25x (XEX 1162 -> 1123), `pi` 1.85x -> 1.93x
   (XEX 4092 -> 4006); `ahlbench`, `mc-loops`, and `mc-recursion` unchanged.
   Gate: median speedup 3.18x, median XEX 0.98x, worst 1.84x.
+
+## 2026-11-24 — Variable-limit FOR loops
+
+- The FOR rewrite now accepts a plain variable limit (`VAR_LOAD v`) when the
+  loop body neither writes `v` nor contains a CALL.  The comparison reads the
+  variable each iteration (`CMP_GT_V`/`CMP_LT_V`), which preserves the generic
+  FOR's limit snapshot.
+- The body scan treats `VAR_STORE`/`VAR_STORE_0`, `INCVAR`/`DECVAR`,
+  `ADD/SUB_VAR_STORE` destinations, `DIM`, and any address-taken use as a
+  write.  A loop whose limit variable is also the loop variable is rejected.
+- Added `mc-for-var` covering positive/negative/constant steps, no-run loops,
+  `EXIT`, reads in the body, writes, CALL, INC/DEC, a self-limit loop, and a
+  nested loop that writes the limit variable.
+- Verification:
+  - `make test`: 178/178.
+  - `make test-mc`: 178/178.
+  - Baseline: 0 differences after updating the reference (564 files; the new
+    test adds 4 artifacts).
+  - `make check-mc-tokens`: 92 templated tokens, consistent.
+  - `make check-mc-operands`: 252 programs pass.
+  - `make peephole-coverage`: 158/158 rules matched.
+- Results: `pi` 1.93x -> 1.96x (XEX 4006 -> 3976, code 3114 -> 3084);
+  `sieve`, `ahlbench`, `mc-loops`, and `mc-recursion` unchanged.  Gate:
+  median speedup 3.18x, median XEX 0.98x, worst 1.82x.

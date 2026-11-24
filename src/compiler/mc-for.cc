@@ -108,9 +108,13 @@ bool step_value(const std::vector<codew> &code, size_t for_idx, int &step,
     return false;
 }
 
-// The limit is the expression immediately before the step push.
-bool limit_value(const std::vector<codew> &code, size_t push_idx, int &limit)
+// The limit is the expression immediately before the step push.  It is
+// either a constant or a plain variable read; the caller must ensure that a
+// variable limit is not written in the loop body.
+bool limit_value(const std::vector<codew> &code, size_t push_idx, int &limit,
+                 int &limit_var)
 {
+    limit_var = -1;
     if(!push_idx)
         return false;
     size_t i = push_idx - 1;
@@ -132,6 +136,11 @@ bool limit_value(const std::vector<codew> &code, size_t push_idx, int &limit)
     if(i && code[i].is_word() && code[i - 1].is_tok("TOK_NUM"))
     {
         limit = (int16_t)code[i].get_val();
+        return true;
+    }
+    if(i && code[i].is_varn() && code[i - 1].is_tok("TOK_VAR_LOAD"))
+    {
+        limit_var = code[i].get_varn();
         return true;
     }
     return false;
@@ -166,6 +175,49 @@ codew init_push_value(const codew &push, int line)
     return push;
 }
 
+// Returns true when the loop body may write `var`.  Any CALL is assumed to
+// write it; address-taken uses are treated as writes because a POKE/INC/DEC
+// through the address could otherwise slip through.  Plain reads and control
+// flow do not write.
+bool writes_var(const std::vector<codew> &code, size_t begin, size_t end,
+                int var)
+{
+    for(size_t i = begin; i < end; i++)
+    {
+        if(!code[i].is_tok())
+            continue;
+        auto tok = code[i].get_tok();
+        if(tok == "TOK_CALL")
+            return true;
+        auto pattern = mc_operand_pattern(tok);
+        if(!pattern)
+            return true;
+        size_t op = i + 1;
+        int vindex = 0;
+        for(const char *p = pattern; *p; p++, op++)
+        {
+            if(op >= end)
+                return true;
+            if(*p != 'v')
+                continue;
+            bool write =
+                vindex == 0 &&
+                (tok == "TOK_VAR_STORE" || tok == "TOK_VAR_STORE_0" ||
+                 tok == "TOK_INCVAR" || tok == "TOK_DECVAR" ||
+                 tok == "TOK_DIM" || tok == "TOK_VAR_ADDR" ||
+                 tok == "TOK_VAR_SADDR");
+            if(vindex == 1 &&
+               (tok == "TOK_ADD_VAR_STORE" || tok == "TOK_SUB_VAR_STORE"))
+                write = true;
+            if(write && code[op].is_varn() && code[op].get_varn() == var)
+                return true;
+            vindex++;
+        }
+        i = op - 1;
+    }
+    return false;
+}
+
 struct for_loop_info
 {
     size_t marker = no_index;
@@ -180,6 +232,8 @@ struct for_loop_info
     bool ok = false;
     bool has_return = false;
     int limit = 0;
+    int limit_var = -1;
+    size_t limit_idx = no_index;
     int step = 0;
 };
 } // namespace
@@ -318,9 +372,17 @@ void mc_rewrite_for_loops(std::vector<codew> &code)
             l.ok = l.var >= 0 && l.init_end != no_index &&
                    l.body_idx != no_index;
             if(l.ok)
+            {
                 l.ok = step_value(code, i, l.step, step_start) &&
                        step_start >= l.init_end && l.step != 0 &&
-                       limit_value(code, step_start, l.limit);
+                       limit_value(code, step_start, l.limit, l.limit_var);
+                if(l.ok && l.limit_var >= 0)
+                {
+                    l.limit_idx = step_start - 1;
+                    if(l.limit_var == l.var)
+                        l.ok = false;
+                }
+            }
             active.push_back(l);
             continue;
         }
@@ -343,6 +405,9 @@ void mc_rewrite_for_loops(std::vector<codew> &code)
                     loop_exits.insert(j);
                 }
             }
+            if(l.ok && l.limit_var >= 0 &&
+               writes_var(code, l.body_idx, l.next_idx, l.limit_var))
+                l.ok = false;
             l.ok = l.ok && l.exit_idx != no_index && !l.has_return;
             if(l.ok)
                 markers.erase(l.marker);
@@ -386,17 +451,26 @@ void mc_rewrite_for_loops(std::vector<codew> &code)
         std::vector<codew> test;
         test.push_back(codew::ctok("TOK_VAR_LOAD", line));
         test.push_back(varn);
+        bool var_limit = l.limit_var >= 0;
         if(l.step > 0)
         {
-            test.push_back(codew::ctok("TOK_CMP_GT_W", line));
-            test.push_back(codew::cword(l.limit, line));
+            test.push_back(codew::ctok(
+                var_limit ? "TOK_CMP_GT_V" : "TOK_CMP_GT_W", line));
+            if(var_limit)
+                test.push_back(code[l.limit_idx]);
+            else
+                test.push_back(codew::cword(l.limit, line));
             test.push_back(codew::ctok("TOK_BRANCH_NV1", line));
             test.push_back(codew::cword(l.exit_label, line));
         }
         else
         {
-            test.push_back(codew::ctok("TOK_CMP_LT_W", line));
-            test.push_back(codew::cword(l.limit, line));
+            test.push_back(codew::ctok(
+                var_limit ? "TOK_CMP_LT_V" : "TOK_CMP_LT_W", line));
+            if(var_limit)
+                test.push_back(code[l.limit_idx]);
+            else
+                test.push_back(codew::cword(l.limit, line));
             test.push_back(codew::ctok("TOK_BRANCH_NV0", line));
             test.push_back(codew::cword(l.exit_label, line));
         }
