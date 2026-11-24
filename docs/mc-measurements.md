@@ -14,9 +14,9 @@ XEX (integer variant when a test has both variants).  "Code" is the size of the
 | Program | Cycles (bytecode) | Cycles (MC) | Speedup | Code (bytecode) | Code (MC) | Code ratio | XEX (bytecode) | XEX (MC) | XEX ratio |
 |:--------|------------------:|------------:|--------:|----------------:|----------:|-----------:|---------------:|---------:|----------:|
 | `sieve` | 132079174 | 50337694 | 2.62x | 196 | 635 | 3.24x | 1146 | 1257 | 1.10x |
-| `pi` | 138579450 | 76508915 | 1.81x | 832 | 3775 | 4.54x | 2183 | 4698 | 2.15x |
+| `pi` | 138579450 | 76509599 | 1.81x | 832 | 3761 | 4.52x | 2183 | 4684 | 2.15x |
 | `ahlbench` | 229718612 | 228334008 | 1.01x | 420 | 1291 | 3.07x | 1937 | 2596 | 1.34x |
-| `mc-loops` | 11275 | 4280 | 2.63x | 69 | 261 | 3.78x | 967 | 781 | 0.81x |
+| `mc-loops` | 11275 | 4273 | 2.64x | 69 | 259 | 3.75x | 967 | 779 | 0.81x |
 | `mc-recursion` | 20264 | 7920 | 2.56x | 43 | 146 | 3.40x | 714 | 565 | 0.79x |
 
 `ahlbench` is the dedicated FP benchmark test.  `sieve` and `pi` are the
@@ -203,11 +203,23 @@ CMP_GT_W c / CMP_LT_W c ; BRANCH_NV0/NV1 target
 `GT` leaves N xor V = 1 when true and `LT` leaves N xor V = 0 when true, so
 the two branch tokens cover both comparison directions and both branch
 polarities.  The branches use only short local branches and one final `jmp`
-for the target, so the target range is not limited.
+for the target, so the target range is not limited.  The template is:
+
+```text
+bvc noov
+bpl done
+jump: jmp target
+noov: bpl jump
+done:
+```
 
 This changed `pi` from 76,994,035 to 76,508,915 cycles (1.80x -> 1.81x),
 code 3,946 -> 3,775, XEX 4,869 -> 4,698 (2.23x -> 2.15x), and `mc-loops` from
 4,566 to 4,280 cycles (2.47x -> 2.63x), code 286 -> 261, XEX 806 -> 781.
+Shortening the branch template by one instruction then saved another 3 bytes
+per branch: `pi` code 3,775 -> 3,761, XEX 4,698 -> 4,684, `mc-loops` code
+261 -> 259, XEX 781 -> 779.  It trades one cycle between the taken and
+not-taken paths, so `pi` moved to 76,509,599 cycles and `mc-loops` to 4,273.
 `sieve`, `ahlbench`, and `mc-recursion` are unchanged because their branches
 do not compare a variable against a constant.  The new test `mc-cmp-const`
 covers both comparison directions, both branch polarities, equality, signed

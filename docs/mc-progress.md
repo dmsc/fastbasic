@@ -456,3 +456,25 @@ usage) because the MC runtime removes the interpreter and jump table.
   50,337,694 cycles, code 635, XEX 1,257; `ahlbench` and `mc-recursion`
   unchanged.  Gate remains pass (median speedup 2.56x, median XEX 1.10x,
   worst 2.15x).
+
+## 2026-11-24 — Post-gate cleanup 7: shorter N/V branches
+
+- Shortened `BRANCH_NV0`/`BRANCH_NV1` from four conditional branches plus
+  `jmp` to three conditional branches plus `jmp`, saving three bytes per
+  fused comparison branch.  The NV0 sequence is now:
+  `bvc noov; bpl done; jump: jmp target; noov: bpl jump; done:`.
+- The shorter form trades one cycle between the taken and not-taken paths,
+  depending on the branch outcome.  For `pi` the common path is one cycle
+  slower; for `mc-loops` it is faster.
+- Verification:
+  - `make test`: 174/174.
+  - `make test-mc`: 174/174.
+  - Baseline: 0 differences (548 files).
+  - `make check-mc-tokens`: 72 templated tokens, consistent.
+  - `make check-mc-operands`: 244 programs pass.
+  - `make peephole-coverage`: 133/133 rules matched.
+- Results: `pi` MC cycles 76,509,599 (1.81x), code 3,761 bytes, XEX 4,684
+  (2.15x); `mc-loops` 4,273 cycles (2.64x), code 259, XEX 779; `sieve`
+  50,337,694 cycles, code 635, XEX 1,257; `ahlbench` and `mc-recursion`
+  unchanged.  Gate remains pass (median speedup 2.56x, median XEX 1.10x,
+  worst 2.15x).

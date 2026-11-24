@@ -67,16 +67,14 @@ const mc_template templates[] = {
     {"CNJUMP", "eor\t#1\n\tlsr\n\tbcs\t:+\n\tjmp\t%1\n:", "", ""},
     // Branch on the N xor V flags.  Only the target uses a long jump.
     {"BRANCH_NV0",
-     "bvc\t@mc_bnv0_noov_%c\n\tbmi\t@mc_bnv0_jump_%c\n"
-     "\tbpl\t@mc_bnv0_done_%c\n@mc_bnv0_noov_%c:\n"
-     "\tbmi\t@mc_bnv0_done_%c\n@mc_bnv0_jump_%c:\n\tjmp\t%1\n"
-     "@mc_bnv0_done_%c:",
+     "bvc\t@mc_bnv0_noov_%c\n\tbpl\t@mc_bnv0_done_%c\n"
+     "@mc_bnv0_jump_%c:\n\tjmp\t%1\n@mc_bnv0_noov_%c:\n"
+     "\tbpl\t@mc_bnv0_jump_%c\n@mc_bnv0_done_%c:",
      "", ""},
     {"BRANCH_NV1",
-     "bvc\t@mc_bnv1_noov_%c\n\tbpl\t@mc_bnv1_jump_%c\n"
-     "\tbmi\t@mc_bnv1_done_%c\n@mc_bnv1_noov_%c:\n"
-     "\tbpl\t@mc_bnv1_done_%c\n@mc_bnv1_jump_%c:\n\tjmp\t%1\n"
-     "@mc_bnv1_done_%c:",
+     "bvc\t@mc_bnv1_noov_%c\n\tbmi\t@mc_bnv1_done_%c\n"
+     "@mc_bnv1_jump_%c:\n\tjmp\t%1\n@mc_bnv1_noov_%c:\n"
+     "\tbmi\t@mc_bnv1_jump_%c\n@mc_bnv1_done_%c:",
      "", ""},
     {"CRET", "lsr\n\tbcs\t:+\n\trts\n:", "", ""},
     {"CNRET", "eor\t#1\n\tlsr\n\tbcs\t:+\n\trts\n:", "", ""},
