@@ -82,6 +82,15 @@ const mc_template templates[] = {
      "cmp\t#<%1\n\tbne\t@mc_eqd_%c\n\tcpx\t#0\n\tbne\t@mc_eqd_%c\n"
      "\tjmp\t%2\n@mc_eqd_%c:",
      "", ""},
+    // Equality against a variable followed by a branch.
+    {"CJUMP_EQ_V",
+     "cmp\t%1\n\tbne\t@mc_eqv_j_%c\n\ttxa\n\tcmp\t%1+1\n"
+     "\tbeq\t@mc_eqv_d_%c\n@mc_eqv_j_%c:\n\tjmp\t%2\n@mc_eqv_d_%c:",
+     "", ""},
+    {"CJUMP_NE_V",
+     "cmp\t%1\n\tbne\t@mc_nev_d_%c\n\ttxa\n\tcmp\t%1+1\n"
+     "\tbne\t@mc_nev_d_%c\n\tjmp\t%2\n@mc_nev_d_%c:",
+     "", ""},
     // Branch on the N xor V flags.  Only the target uses a long jump.
     {"BRANCH_NV0",
      "bvc\t@mc_bnv0_noov_%c\n\tbpl\t@mc_bnv0_done_%c\n"
@@ -220,6 +229,14 @@ const mc_template templates[] = {
      "", "tmp1"},
     {"CMP_LT_W",
      "sta\ttmp1\n\tstx\ttmp1+1\n\tlda\t#<%1\n\tldx\t#>%1\n"
+     "\tclc\n\tsbc\ttmp1\n\ttxa\n\tsbc\ttmp1+1",
+     "", "tmp1"},
+    {"CMP_GT_V",
+     "sta\ttmp1\n\tstx\ttmp1+1\n\tlda\t%1\n\tldx\t%1+1\n"
+     "\tcmp\ttmp1\n\ttxa\n\tsbc\ttmp1+1",
+     "", "tmp1"},
+    {"CMP_LT_V",
+     "sta\ttmp1\n\tstx\ttmp1+1\n\tlda\t%1\n\tldx\t%1+1\n"
      "\tclc\n\tsbc\ttmp1\n\ttxa\n\tsbc\ttmp1+1",
      "", "tmp1"},
     {"LT",

@@ -1,0 +1,21 @@
+Name: MC variable comparison branches
+Test: run-cross
+Output:
+1
+0
+0
+1
+0
+1
+1
+0
+0
+1
+0
+1
+0
+1
+1
+0
+0
+1

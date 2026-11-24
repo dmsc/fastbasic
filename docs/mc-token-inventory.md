@@ -235,17 +235,18 @@ both macros expand to the original definition (byte-identical output).
 
 `tools/check-mc-tokens.sh` (also `make check-mc-tokens`) compares the
 `deftoken`/`deftoken_mc` marking against the template table and special
-cases in `src/compiler/mcode.cc`.  Current result: 85 templated tokens, all
+cases in `src/compiler/mcode.cc`.  Current result: 89 templated tokens, all
 markings consistent.
 
-Twenty-one of those templates are emitter-only fused or marker tokens
+Twenty-five of those templates are emitter-only fused or marker tokens
 created by the MC peephole: `ADD_CONST`, `ADD_VAR_PEEK`, `ADD_VAR_DPEEK`,
 `ADD_VAR_INC`, `ADD_VAR_DEC`, `ADD_VAR_SADDR`, `ADD_VAR_STORE`, `SUB_VAR`,
-`SUB_VAR_STORE`, `COMP_0_BYTE`, `CMP_GT_W`, `CMP_LT_W`, `BRANCH_NV0`,
-`BRANCH_NV1`, `CJUMP_Z`, `CJUMP_NZ`, `CJUMP_BYTE_Z`, `CJUMP_BYTE_NZ`,
-`CJUMP_EQ_BYTE`, `CJUMP_NE_BYTE`, and `VAR_USED`.  They have no runtime
-routine and no `deftoken` line; the peephole only creates them for `-mc`
-output.  `VAR_USED` is a no-code liveness marker.
+`SUB_VAR_STORE`, `COMP_0_BYTE`, `CMP_GT_W`, `CMP_LT_W`, `CMP_GT_V`,
+`CMP_LT_V`, `BRANCH_NV0`, `BRANCH_NV1`, `CJUMP_Z`, `CJUMP_NZ`,
+`CJUMP_BYTE_Z`, `CJUMP_BYTE_NZ`, `CJUMP_EQ_BYTE`, `CJUMP_NE_BYTE`,
+`CJUMP_EQ_V`, `CJUMP_NE_V`, and `VAR_USED`.  They have no runtime routine
+and no `deftoken` line; the peephole only creates them for `-mc` output.
+`VAR_USED` is a no-code liveness marker.
 
 Files whose tokens are all MC-invalid and which export no other needed
 symbol are removed from the MC source lists (`MC_EXCLUDE_AS_SRC`):

@@ -742,3 +742,22 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Results: `mc-loops` MC cycles 4,180 (2.70x), code 229, XEX 749; `pi`,
   `sieve`, `ahlbench`, and `mc-recursion` unchanged.  Gate remains pass
   (median speedup 2.70x, median XEX 1.01x, worst 1.87x).
+
+## 2026-11-24 — Post-gate cleanup 21: variable comparison branches
+
+- Added `CMP_GT_V`/`CMP_LT_V` for `PUSH ; VAR_LOAD v ; GT/LT ; branch`,
+  reusing `BRANCH_NV*`.
+- Added `CJUMP_EQ_V`/`CJUMP_NE_V` for
+  `PUSH ; VAR_LOAD v ; EQ/NEQ ; CJUMP`.
+- Added `testsuite/tests/mc-cmp-var` covering all four comparisons, both
+  branch polarities, equality, and signed-overflow cases.
+- Verification:
+  - `make test`: 176/176.
+  - `make test-mc`: 176/176.
+  - Baseline: 0 differences (556 files; the new test adds 4 artifacts).
+  - `make check-mc-tokens`: 89 templated tokens, consistent.
+  - `make check-mc-operands`: 248 programs pass.
+  - `make peephole-coverage`: 153/153 rules matched.
+- Benchmarks: `pi`, `sieve`, `ahlbench`, `mc-loops`, and `mc-recursion`
+  unchanged; this is a general corpus win.  Gate remains pass (median
+  speedup 2.70x, median XEX 1.01x, worst 1.87x).

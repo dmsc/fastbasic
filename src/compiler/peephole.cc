@@ -473,6 +473,19 @@ static std::vector<peep_rule> make_mc_peephole_rules()
          [](const peep_match &m) {
              return m.word("c") >= 0 && m.word("c") <= 255;
          }},
+        // Variable comparison followed by a branch.
+        {"TOK_PUSH TOK_VAR_LOAD %v:v TOK_GT TOK_CJUMP %l:t",
+         "TOK_CMP_GT_V $v TOK_BRANCH_NV0 $t"},
+        {"TOK_PUSH TOK_VAR_LOAD %v:v TOK_GT TOK_CNJUMP %l:t",
+         "TOK_CMP_GT_V $v TOK_BRANCH_NV1 $t"},
+        {"TOK_PUSH TOK_VAR_LOAD %v:v TOK_LT TOK_CJUMP %l:t",
+         "TOK_CMP_LT_V $v TOK_BRANCH_NV1 $t"},
+        {"TOK_PUSH TOK_VAR_LOAD %v:v TOK_LT TOK_CNJUMP %l:t",
+         "TOK_CMP_LT_V $v TOK_BRANCH_NV0 $t"},
+        {"TOK_PUSH TOK_VAR_LOAD %v:v TOK_EQ TOK_CJUMP %l:t",
+         "TOK_CJUMP_EQ_V $v $t"},
+        {"TOK_PUSH TOK_VAR_LOAD %v:v TOK_NEQ TOK_CJUMP %l:t",
+         "TOK_CJUMP_NE_V $v $t"},
         // Direct variable subtraction: the left operand is already in AX.
         {"TOK_PUSH TOK_VAR_LOAD %v:v TOK_SUB", "TOK_SUB_VAR $v"},
         {"TOK_ADD_VAR %v:v TOK_VAR_STORE %v:w", "TOK_ADD_VAR_STORE $v $w"},

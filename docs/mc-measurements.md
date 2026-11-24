@@ -50,7 +50,7 @@ loop and the jump table, so the total footprint is the user-relevant measure.
 
 | Criterion | Required | Measured | Result |
 |:----------|:---------|:---------|:-------|
-| Non-skipped tests | all pass | 175/175 (int+fp) | pass |
+| Non-skipped tests | all pass | 176/176 (int+fp) | pass |
 | Median speedup | >= 2.0x | 2.70x | pass |
 | Median XEX size | <= 2.5x | 1.01x | pass |
 | Worst XEX size | <= 4x | 1.87x | pass |
@@ -510,3 +510,22 @@ for `IF NOT (A=c)` / `A<>c`, so the `EQ + CNJUMP` form is not generated.
 This changed `mc-loops` code 255 -> 229, XEX 775 -> 749, cycles 4,286 ->
 4,180 (2.63x -> 2.70x).  `pi`, `sieve`, `ahlbench`, and `mc-recursion` are
 unchanged.
+
+## Variable comparison branches
+
+`PUSH ; VAR_LOAD v ; GT/LT/EQ/NEQ ; CJUMP/CNJUMP` is fused into direct
+comparisons:
+
+```text
+GT/LT + branch  ->  CMP_GT_V/CMP_LT_V + BRANCH_NV*
+EQ/NEQ + CJUMP  ->  CJUMP_EQ_V / CJUMP_NE_V
+```
+
+The signed branches reuse the existing N/V tokens.  The equality variants
+compare both halves of AX with the variable directly.  The new test
+`mc-cmp-var` covers GT/LT/EQ/NEQ, both branch polarities, equality, and
+signed-overflow cases.
+
+`pi`, `sieve`, `ahlbench`, `mc-loops`, and `mc-recursion` are unchanged —
+their hot comparisons are constant or byte-value cases.  This is a general
+corpus win rather than a benchmark change.

@@ -1,0 +1,96 @@
+' MC variable comparison branches
+A=5:B=3
+IF A>B
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF A<B
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF A=B
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF A<>B
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF NOT (A>B)
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF NOT (A<B)
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF NOT (A=B)
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF NOT (A<>B)
+ ? 1
+ELSE
+ ? 0
+ENDIF
+A=3:B=5
+IF A>B
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF A<B
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF A=B
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF A<>B
+ ? 1
+ELSE
+ ? 0
+ENDIF
+A=-1:B=1
+IF A>B
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF A<B
+ ? 1
+ELSE
+ ? 0
+ENDIF
+A=32767:B=-1
+IF A>B
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF A<B
+ ? 1
+ELSE
+ ? 0
+ENDIF
+A=-32768:B=1
+IF A>B
+ ? 1
+ELSE
+ ? 0
+ENDIF
+IF A<B
+ ? 1
+ELSE
+ ? 0
+ENDIF
