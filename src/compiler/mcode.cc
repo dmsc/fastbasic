@@ -65,6 +65,13 @@ const mc_template templates[] = {
     {"RET", "rts", "", ""},
     {"CJUMP", "lsr\n\tbcs\t:+\n\tjmp\t%1\n:", "", ""},
     {"CNJUMP", "lsr\n\tbcc\t:+\n\tjmp\t%1\n:", "", ""},
+    // COMP_0 + CJUMP/CNJUMP fused: branch on AX == 0 / != 0.
+    {"CJUMP_Z",
+     "cmp\t#0\n\tbne\t:+\n\ttxa\n\tbne\t:+\n\tjmp\t%1\n:", "", ""},
+    {"CJUMP_NZ",
+     "cmp\t#0\n\tbne\t:+\n\ttxa\n\tbeq\t:++\n:\n\tjmp\t%1\n:", "", ""},
+    {"CJUMP_BYTE_Z", "cmp\t#0\n\tbne\t:+\n\tjmp\t%1\n:", "", ""},
+    {"CJUMP_BYTE_NZ", "cmp\t#0\n\tbeq\t:+\n\tjmp\t%1\n:", "", ""},
     // Branch on the N xor V flags.  Only the target uses a long jump.
     {"BRANCH_NV0",
      "bvc\t@mc_bnv0_noov_%c\n\tbpl\t@mc_bnv0_done_%c\n"
@@ -155,6 +162,7 @@ const mc_template templates[] = {
     {"COMP_0",
      "cmp\t#0\n\tbne\t:+\n\ttxa\n\tbeq\t:++\n:\n\tlda\t#1\n\tldx\t#0\n:",
      "", ""},
+    {"COMP_0_BYTE", "cmp\t#1\n\tlda\t#0\n\tadc\t#0", "", ""},
     // Simple arithmetic and bitwise tokens.
     {"USHL", "asl\n\tsta\ttmp1\n\ttxa\n\trol\n\ttax\n\tlda\ttmp1", "", "tmp1"},
     {"SHL8", "tax\n\tlda\t#0", "", ""},

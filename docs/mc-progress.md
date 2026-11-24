@@ -642,3 +642,25 @@ usage) because the MC runtime removes the interpreter and jump table.
   6,506 cycles (3.11x), code 120, XEX 508; `ahlbench` and `mc-loops`
   unchanged.  Gate remains pass (median speedup 2.64x, median XEX 1.04x,
   worst 1.91x).
+
+## 2026-11-24 — Post-gate cleanup 16: PEEK COMP_0 and COMP_0 branches
+
+- Added `COMP_0_BYTE` (`cmp #1 ; lda #0 ; adc #0`), used when the value is
+  known to have X = 0: `PEEK` and `ADD_VAR_PEEK` followed by `COMP_0`.
+- Fused `COMP_0` with `CJUMP`/`CNJUMP` into direct AX tests, and
+  `COMP_0_BYTE` into direct A tests: `CJUMP_Z`, `CJUMP_NZ`,
+  `CJUMP_BYTE_Z`, and `CJUMP_BYTE_NZ`.
+- Added `testsuite/tests/mc-byte-cond` for byte conditions in both branch
+  polarities.
+- Verification:
+  - `make test`: 175/175.
+  - `make test-mc`: 175/175.
+  - Baseline: 0 differences (552 files; the 4 new test artifacts are the
+    only additions).
+  - `make check-mc-tokens`: 79 templated tokens, consistent.
+  - `make check-mc-operands`: 246 programs pass.
+  - `make peephole-coverage`: 141/141 rules matched.
+- Results: `sieve` MC cycles 47,292,433 (2.79x), code 595, XEX 1,186
+  (1.03x); `pi` 75,018,373 cycles (1.85x), code 3,250, XEX 4,142;
+  `ahlbench`, `mc-loops`, and `mc-recursion` unchanged.  Gate remains pass
+  (median speedup 2.64x, median XEX 1.03x, worst 1.90x).

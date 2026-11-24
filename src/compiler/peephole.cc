@@ -462,6 +462,15 @@ static std::vector<peep_rule> make_mc_peephole_rules()
          "TOK_CMP_LT_W $c TOK_BRANCH_NV1 $t"},
         {"TOK_PUSH TOK_NUM %W:c TOK_LT TOK_CNJUMP %l:t",
          "TOK_CMP_LT_W $c TOK_BRANCH_NV0 $t"},
+        // PEEK and ADD_VAR_PEEK leave X = 0, so COMP_0 only needs to test A.
+        {"TOK_PEEK TOK_COMP_0", "TOK_PEEK TOK_COMP_0_BYTE"},
+        {"TOK_ADD_VAR_PEEK %v:v TOK_COMP_0",
+         "TOK_ADD_VAR_PEEK $v TOK_COMP_0_BYTE"},
+        // COMP_0 followed by a branch: test AX directly.
+        {"TOK_COMP_0 TOK_CJUMP %l:t", "TOK_CJUMP_Z $t"},
+        {"TOK_COMP_0 TOK_CNJUMP %l:t", "TOK_CJUMP_NZ $t"},
+        {"TOK_COMP_0_BYTE TOK_CJUMP %l:t", "TOK_CJUMP_BYTE_Z $t"},
+        {"TOK_COMP_0_BYTE TOK_CNJUMP %l:t", "TOK_CJUMP_BYTE_NZ $t"},
         // Direct constant addition: the left operand is already in AX.
         {"TOK_PUSH TOK_NUM %W:c TOK_ADD", "TOK_ADD_CONST $c"},
         // A - c == A + (65536 - c).  This lets ADD_CONST handle subtraction.

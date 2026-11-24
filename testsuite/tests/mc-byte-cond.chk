@@ -1,0 +1,7 @@
+Name: MC byte conditions
+Test: run-cross
+Output:
+0
+1
+1
+0
