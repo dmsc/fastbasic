@@ -478,3 +478,23 @@ usage) because the MC runtime removes the interpreter and jump table.
   50,337,694 cycles, code 635, XEX 1,257; `ahlbench` and `mc-recursion`
   unchanged.  Gate remains pass (median speedup 2.56x, median XEX 1.10x,
   worst 2.15x).
+
+## 2026-11-24 — Post-gate cleanup 8: shorter CNJUMP/CNRET
+
+- `CNJUMP` and `CNRET` act when the boolean is true.  Replaced the
+  `eor #1; lsr; bcs` sequence with `lsr; bcc`: the `lsr` already puts the
+  original bit 0 in carry, so the inversion is unnecessary.
+- This saves two bytes and two cycles per use.  `CNJUMP` is used for `FOR`
+  entry and negated conditions; `CNRET` is used for conditional returns.
+- Verification:
+  - `make test`: 174/174.
+  - `make test-mc`: 174/174.
+  - Baseline: 0 differences (548 files).
+  - `make check-mc-tokens`: 72 templated tokens, consistent.
+  - `make check-mc-operands`: 244 programs pass.
+  - `make peephole-coverage`: 133/133 rules matched.
+- Results: `sieve` MC cycles 50,135,872 (2.63x), code 627 bytes, XEX 1,249
+  (1.09x); `pi` 76,507,014 cycles (1.81x), code 3,743, XEX 4,666; `ahlbench`
+  code 1,273, XEX 2,578; `mc-loops` 4,271 cycles (2.64x), code 257, XEX 777;
+  `mc-recursion` unchanged.  Gate remains pass (median speedup 2.56x, median
+  XEX 1.09x, worst 2.14x).

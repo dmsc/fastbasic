@@ -64,7 +64,7 @@ const mc_template templates[] = {
     {"CALL", "jsr\t%1", "", ""},
     {"RET", "rts", "", ""},
     {"CJUMP", "lsr\n\tbcs\t:+\n\tjmp\t%1\n:", "", ""},
-    {"CNJUMP", "eor\t#1\n\tlsr\n\tbcs\t:+\n\tjmp\t%1\n:", "", ""},
+    {"CNJUMP", "lsr\n\tbcc\t:+\n\tjmp\t%1\n:", "", ""},
     // Branch on the N xor V flags.  Only the target uses a long jump.
     {"BRANCH_NV0",
      "bvc\t@mc_bnv0_noov_%c\n\tbpl\t@mc_bnv0_done_%c\n"
@@ -77,7 +77,7 @@ const mc_template templates[] = {
      "\tbmi\t@mc_bnv1_jump_%c\n@mc_bnv1_done_%c:",
      "", ""},
     {"CRET", "lsr\n\tbcs\t:+\n\trts\n:", "", ""},
-    {"CNRET", "eor\t#1\n\tlsr\n\tbcs\t:+\n\trts\n:", "", ""},
+    {"CNRET", "lsr\n\tbcc\t:+\n\trts\n:", "", ""},
     {"PUSH_SADDR", "lda\tsaddr\n\tpha\n\tlda\tsaddr+1\n\tpha", "", "saddr"},
     {"POP_SADDR",
      "tay\n\tpla\n\tsta\tsaddr+1\n\tpla\n\tsta\tsaddr\n\ttya\n\tldy\tsptr", "",

@@ -13,10 +13,10 @@ XEX (integer variant when a test has both variants).  "Code" is the size of the
 
 | Program | Cycles (bytecode) | Cycles (MC) | Speedup | Code (bytecode) | Code (MC) | Code ratio | XEX (bytecode) | XEX (MC) | XEX ratio |
 |:--------|------------------:|------------:|--------:|----------------:|----------:|-----------:|---------------:|---------:|----------:|
-| `sieve` | 132079174 | 50337694 | 2.62x | 196 | 635 | 3.24x | 1146 | 1257 | 1.10x |
-| `pi` | 138579450 | 76509599 | 1.81x | 832 | 3761 | 4.52x | 2183 | 4684 | 2.15x |
-| `ahlbench` | 229718612 | 228334008 | 1.01x | 420 | 1291 | 3.07x | 1937 | 2596 | 1.34x |
-| `mc-loops` | 11275 | 4273 | 2.64x | 69 | 259 | 3.75x | 967 | 779 | 0.81x |
+| `sieve` | 132079174 | 50135872 | 2.63x | 196 | 627 | 3.20x | 1146 | 1249 | 1.09x |
+| `pi` | 138579450 | 76507014 | 1.81x | 832 | 3743 | 4.50x | 2183 | 4666 | 2.14x |
+| `ahlbench` | 229718612 | 228329802 | 1.01x | 420 | 1273 | 3.03x | 1937 | 2578 | 1.33x |
+| `mc-loops` | 11275 | 4271 | 2.64x | 69 | 257 | 3.72x | 967 | 777 | 0.80x |
 | `mc-recursion` | 20264 | 7920 | 2.56x | 43 | 146 | 3.40x | 714 | 565 | 0.79x |
 
 `ahlbench` is the dedicated FP benchmark test.  `sieve` and `pi` are the
@@ -52,8 +52,8 @@ loop and the jump table, so the total footprint is the user-relevant measure.
 |:----------|:---------|:---------|:-------|
 | Non-skipped tests | all pass | 174/174 (int+fp) | pass |
 | Median speedup | >= 2.0x | 2.56x | pass |
-| Median XEX size | <= 2.5x | 1.10x | pass |
-| Worst XEX size | <= 4x | 2.15x | pass |
+| Median XEX size | <= 2.5x | 1.09x | pass |
+| Worst XEX size | <= 4x | 2.14x | pass |
 | Shim usage | 0 | 0 | pass |
 
 **Decision: go for Stage 7.**  The isolated `BYTECODE` segment is larger
@@ -70,7 +70,7 @@ started.
   routines themselves, not dispatch: `ahlbench` is 1.01x and `pi` 1.81x.
 - The isolated code segment is larger because each token is at least one
   `jsr` (3 bytes) or a template, versus one byte in bytecode.  The total XEX
-  stays close to bytecode (median 1.10x, worst 2.15x) because the JUMPTAB and
+  stays close to bytecode (median 1.09x, worst 2.14x) because the JUMPTAB and
   the interpreter are removed.
 - Further size work (2-byte threaded calls / shared subroutines) is optional;
   it is not required by the revised gate.
@@ -224,3 +224,22 @@ not-taken paths, so `pi` moved to 76,509,599 cycles and `mc-loops` to 4,273.
 do not compare a variable against a constant.  The new test `mc-cmp-const`
 covers both comparison directions, both branch polarities, equality, signed
 overflow edge cases, and word constants.
+
+## CNJUMP/CNRET without the inversion
+
+`CNJUMP` and `CNRET` act when the boolean is true.  They previously inverted
+A with `eor #1`, shifted, and used `bcs`.  Since the boolean is normalized to
+0/1, `lsr` already moves the original bit 0 into carry, so `bcc` is the
+correct skip condition directly:
+
+```text
+eor #1 ; lsr ; bcs skip    ->    lsr ; bcc skip
+```
+
+This saves two bytes and two cycles per `CNJUMP`/`CNRET`.  `CNJUMP` is used
+for `FOR` entry and for negated conditions; `CNRET` is used for conditional
+returns.  It changed `sieve` from 50,337,694 to 50,135,872 cycles (2.62x ->
+2.63x), code 635 -> 627, XEX 1,257 -> 1,249; `pi` from 76,509,599 to
+76,507,014 cycles, code 3,761 -> 3,743, XEX 4,684 -> 4,666; `ahlbench` code
+1,291 -> 1,273, XEX 2,596 -> 2,578; and `mc-loops` code 259 -> 257, XEX
+779 -> 777.  `mc-recursion` is unchanged.
