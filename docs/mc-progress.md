@@ -796,3 +796,16 @@ usage) because the MC runtime removes the interpreter and jump table.
   - `make peephole-coverage`: 158/158 rules matched.
 - Benchmarks unchanged; gate remains pass (median speedup 2.70x, median XEX
   1.01x, worst 1.87x).
+
+## 2026-11-24 — MC correctness fix: ADD_VAR_SADDR
+
+- The `ADD_VAR v ; SADDR` fusion left A holding the high address byte and X
+  the old high byte, while the unfused pair leaves A=low, X=high.  This
+  broke array-lvalue FOR initial stores, which push the computed element
+  address before the value.
+- Restore the address in AX after the fused store (`tax ; lda saddr`).
+- Extended `mc-arrays` with an array-lvalue FOR.
+- Verification:
+  - `make test`: 176/176.
+  - `make test-mc`: 176/176.
+  - Baseline differs only in the updated `mc-arrays` artifacts.

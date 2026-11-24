@@ -162,7 +162,8 @@ const mc_template templates[] = {
      "\tldy\tsptr",
      "", "tmp1, sptr"},
     {"ADD_VAR_SADDR",
-     "clc\n\tadc\t%1\n\tsta\tsaddr\n\ttxa\n\tadc\t%1+1\n\tsta\tsaddr+1",
+     "clc\n\tadc\t%1\n\tsta\tsaddr\n\ttxa\n\tadc\t%1+1\n\tsta\tsaddr+1\n"
+     "\ttax\n\tlda\tsaddr",
      "", "saddr"},
     {"PUSH_VAR_LOAD", MC_PUSH_SEQ "\n\tlda\t%1\n\tldx\t%1+1",
      "stack_l stack_h", "sptr"},
