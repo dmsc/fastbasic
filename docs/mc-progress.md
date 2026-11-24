@@ -809,3 +809,29 @@ usage) because the MC runtime removes the interpreter and jump table.
   - `make test`: 176/176.
   - `make test-mc`: 176/176.
   - Baseline differs only in the updated `mc-arrays` artifacts.
+
+## 2026-11-24 — Constant-limit/step FOR loops
+
+- Added the MC-only `FOR_VAR` marker to the direct-variable FOR-init rule.
+- Added a label-pairing pass that rewrites `FOR`/`FOR_NEXT`/`FOR_EXIT` to a
+  pre-tested direct loop when the variable is a direct word variable and the
+  limit and step are constants.  The initial value can be any expression;
+  nested loops and `EXIT` are supported.  Loops with `RETURN` stay generic.
+- Added a conservative single-assignment constant pass.  It only propagates
+  variables written once by a constant in the straight-line entry prefix,
+  with no address taken and no non-read uses.  This makes `Q=127` limits and
+  `Q-1` expressions fold before the FOR rewrite; `ZERO` stays dynamic.
+- Added `mc-for-const` covering positive/negative/zero steps, no-run loops,
+  final values, `EXIT`, nested loops, variable initial values, `RETURN`, and
+  the constant-propagation guards.
+- Verification:
+  - `make test`: 177/177.
+  - `make test-mc`: 177/177.
+  - Baseline: 0 differences after updating the reference (560 files; the new
+    test adds 4 artifacts).
+  - `make check-mc-tokens`: 92 templated tokens, consistent.
+  - `make check-mc-operands`: 250 programs pass.
+  - `make peephole-coverage`: 158/158 rules matched.
+- Results: `sieve` 2.80x -> 3.25x (XEX 1162 -> 1123), `pi` 1.85x -> 1.93x
+  (XEX 4092 -> 4006); `ahlbench`, `mc-loops`, and `mc-recursion` unchanged.
+  Gate: median speedup 3.18x, median XEX 0.98x, worst 1.84x.

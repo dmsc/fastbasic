@@ -19,6 +19,7 @@
 // peephole.cc: Peephole optimizer
 
 #include "peephole.h"
+#include "mc-for.h"
 #include "parser.h"
 #include "peephole-patterns.h"
 #include <map>
@@ -433,6 +434,7 @@ static std::vector<peep_rule> make_mc_peephole_rules()
                     b.keep();
                     return;
                 }
+                b.write("TOK_FOR_VAR $v", m);
                 b.write("TOK_VAR_ADDR $v", m);
                 b.tok("TOK_PUSH");
                 b.raw(m, "init");
@@ -1008,7 +1010,11 @@ static void remove_proc_call_args(parse &s)
 
 void do_peephole(std::vector<codew> &code, bool mc, parse *s)
 {
+    if(mc)
+        mc_propagate_constants(code);
     peephole pp(code, mc);
+    if(mc)
+        mc_rewrite_for_loops(code);
     if(mc && s)
         remove_proc_call_args(*s);
 }

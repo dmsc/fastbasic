@@ -475,6 +475,7 @@ COMPILER_SRC=\
 	ifile.cc\
 	looptype.cc\
 	main.cc\
+	mc-for.cc\
 	mc-tokens.cc\
 	mcode.cc\
 	os.cc\

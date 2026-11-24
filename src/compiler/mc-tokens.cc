@@ -124,6 +124,7 @@ const token_info token_table[] = {
     {"FP_STR", ""},
     {"FP_SUB", ""},
     {"FP_TIME", ""},
+    {"FOR_VAR", "v"},
     {"FP_VAL", ""},
     {"GET", ""},
     {"GETKEY", ""},

@@ -124,6 +124,8 @@ const mc_template templates[] = {
     {"VAR_STORE_0", "lda\t#0\n\ttax\n\tsta\t%1\n\tstx\t%1+1", "", ""},
     // No-code marker: the stored value is still live in AX.
     {"VAR_USED", "", "", ""},
+    // No-code marker: this is a FOR over a direct variable.
+    {"FOR_VAR", "", "", ""},
     {"VAR_ADDR", "lda\t#<%1\n\tldx\t#>%1", "", ""},
     {"VAR_SADDR",
      "lda\t#<%1\n\tldx\t#>%1\n\tsta\tsaddr\n\tstx\tsaddr+1", "", "saddr"},
