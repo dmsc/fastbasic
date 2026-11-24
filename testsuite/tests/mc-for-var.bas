@@ -102,3 +102,60 @@ for i=0 to k
 next
 ? i
 ? k
+? "vstep"
+vs=2
+for i=0 to 10 step vs
+ ? i
+next
+? i
+? "vnegstep"
+ns=-3
+hi=10
+for i=hi to -2 step ns
+ ? i
+next
+? i
+? "vlimstep"
+st2=3
+lim=10
+for i=0 to lim step st2
+ ? i
+next
+? i
+? "stepwrite"
+sw=2
+for i=0 to 10 step sw
+ sw=3
+ ? i
+next
+? i
+? "stepcall"
+proc setsw
+ sx=3
+endproc
+sx=2
+for i=0 to 10 step sx
+ exec setsw
+ ? i
+next
+? i
+? "stepself"
+for i=1 to 10 step i
+ ? i
+next
+? i
+? "initadd"
+a=2
+b=1
+ist=3
+for i=a+b to 10 step ist
+ ? i
+next
+? i
+? "initsub"
+x=5
+ist2=2
+for i=10-x to 10 step ist2
+ ? i
+next
+? i

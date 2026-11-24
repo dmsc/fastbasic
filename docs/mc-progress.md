@@ -859,3 +859,29 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Results: `pi` 1.93x -> 1.96x (XEX 4006 -> 3976, code 3114 -> 3084);
   `sieve`, `ahlbench`, `mc-loops`, and `mc-recursion` unchanged.  Gate:
   median speedup 3.18x, median XEX 0.98x, worst 1.82x.
+
+## 2026-11-24 — Variable-step FOR loops
+
+- The step may now be a loop-invariant variable (`PUSH_VAR_LOAD v`) as well as
+  a constant.  Since its sign is not known at compile time, the pre-test has
+  a run-time sign test selecting the positive or negative comparison path.
+- The update reads the step variable and stores `v = v + step`; the body scan
+  checks both the limit and step variables for writes and CALLs.  A step
+  variable that is also the loop variable is rejected.  Step zero follows the
+  generic non-negative path.
+- The FOR initial store may now be fused as `ADD_VAR_STORE`/`SUB_VAR_STORE`,
+  which covers `FOR K=I+Prime` in `sieve` and `FOR I=N-1`.
+- Extended `mc-for-var` with positive/negative variable steps, variable
+  limit + variable step, step writes, CALL, self-step, and ADD/SUB initial
+  stores.
+- Verification:
+  - `make test`: 178/178.
+  - `make test-mc`: 178/178.
+  - Baseline: 0 differences after updating the reference (564 files).
+  - `make check-mc-tokens`: 92 templated tokens.
+  - `make check-mc-operands`: 252 programs pass.
+  - `make peephole-coverage`: 158/158 rules matched.
+- Results: `sieve` 3.25x -> 4.04x (XEX 1123 -> 1043, code 532 -> 584);
+  `pi` 1.96x with XEX 3976 -> 3948; `ahlbench`, `mc-loops`, and
+  `mc-recursion` unchanged.  Gate: median speedup 3.18x, median XEX 0.91x,
+  worst 1.81x.
