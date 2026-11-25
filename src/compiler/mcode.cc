@@ -470,16 +470,16 @@ void emit_mc(parse &s, std::ostream &ofile, const compiler &comp)
                                      ": token " + tok +
                                      " is not in the MC operand table");
 
-        // String constants need a label, inline data and a skip target.
+        // String constants live in the DATA segment; the code only loads the
+        // address.  This removes the inline data and the skip JMP.
         if(name == "CSTRING")
         {
             int n = str_num++;
             std::string lbl = "@mc_str_" + std::to_string(n);
-            std::string after = "@mc_str_after_" + std::to_string(n);
-            body << "\tlda\t#<" << lbl << "\n\tldx\t#>" << lbl << "\n\tjmp\t"
-                 << after << "\n";
+            body << "\tlda\t#<" << lbl << "\n\tldx\t#>" << lbl << "\n";
+            body << "\t.segment \"DATA\"\n";
             body << lbl << ":\n" << code[i + 1].to_asm() << "\n";
-            body << after << ":\n";
+            body << "\t.segment \"" << comp.segname << "\"\n";
             i += 2;
             continue;
         }
