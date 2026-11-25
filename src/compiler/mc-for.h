@@ -20,7 +20,37 @@
 // mc-for.h: MC constant-limit FOR optimization
 #pragma once
 #include "codew.h"
+#include "for-desc.h"
+#include <cstddef>
 #include <vector>
+
+// Host-only adapter data for one loop.  The portable for_desc deliberately
+// stores byte offsets and limit/step payloads but no codew indices, label
+// names or depth; this table keeps the data needed to reproduce the host
+// assembly output byte-for-byte.
+struct for_host
+{
+    size_t marker = size_t(-1);
+    size_t for_idx = 0;
+    size_t body_idx = size_t(-1);
+    size_t next_idx = 0;
+    size_t exit_idx = size_t(-1);
+    size_t init_end = size_t(-1);
+    size_t limit_op = size_t(-1); // original variable-limit varn
+    size_t step_op = size_t(-1);  // original variable-step varn
+    unsigned depth = 0;
+};
+
+struct for_analysis
+{
+    std::vector<for_desc> loops;   // portable descriptors, closure order
+    std::vector<for_host> host;    // parallel host adapter data
+    std::vector<size_t> cleanup;   // host indices of FOR_EXIT tokens
+};
+
+// Structural analysis without rewriting.  Never modifies `code`.  Only loops
+// at depth < FOR_MAX_DEPTH produce descriptors; deeper loops stay generic.
+for_analysis analyze_for_loops(const std::vector<codew> &code);
 
 // Propagates conservative single-assignment constants.  Runs before the
 // peephole so that expressions such as `Q-1` fold into literals.

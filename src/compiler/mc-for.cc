@@ -22,7 +22,10 @@
 #include "mc-for.h"
 #include "mc-tokens.h"
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <iostream>
 #include <map>
 #include <set>
 #include <string>
@@ -226,8 +229,10 @@ bool writes_var(const std::vector<codew> &code, size_t begin, size_t end,
     }
     return false;
 }
-
-struct for_loop_info
+// Internal analysis state.  Mirrors the old for_loop_info and also keeps the
+// codew indices/operands needed for byte-identical host emission.  The
+// portable record is for_desc in for-desc.h.
+struct for_loop_state
 {
     size_t marker = no_index;
     int var = -1;
@@ -239,6 +244,7 @@ struct for_loop_info
     std::string exit_label;
     std::string body_label;
     std::vector<size_t> cleanup;
+    size_t depth = 0;
     bool ok = false;
     int limit = 0;
     int limit_var = -1;
@@ -247,6 +253,100 @@ struct for_loop_info
     int step_var = -1;
     size_t step_idx = no_index;
 };
+
+// Number of IR bytes a codew item occupies.  Labels are zero bytes; this is
+// what makes body_idx = for_idx + 4 and exit_idx = next_idx + 4 hold.
+static size_t codew_bytes(const codew &c)
+{
+    if(c.is_label())
+        return 0;
+    if(c.is_fp())
+        return 6;
+    if(c.is_string())
+        return 1 + c.get_str().size();
+    if(c.is_word() || c.is_sword())
+        return 2;
+    return 1;
+}
+
+static uint16_t desc_offset(const std::vector<size_t> &off, size_t idx)
+{
+    return idx == no_index ? 0xFFFF : (uint16_t)off[idx];
+}
+
+static bool for_debug_enabled()
+{
+    static int enabled = -1;
+    if(enabled < 0)
+    {
+        auto e = std::getenv("FASTBASIC_MC_FOR_DEBUG");
+        enabled = e && *e && std::string(e) != "0";
+    }
+    return enabled;
+}
+
+static std::string hex_str(unsigned value, int digits)
+{
+    char buf[9];
+    std::snprintf(buf, sizeof buf, "%0*x", digits, value);
+    return buf;
+}
+
+// Host descriptor dump, format from MC-ATARI-PLAN.md §4.9.5.
+static void dump_for_analysis(const for_analysis &a)
+{
+    std::cerr << "# mc-for: " << a.loops.size() << " loops\n";
+    for(size_t i = 0; i < a.loops.size(); i++)
+    {
+        const auto &d = a.loops[i];
+        const auto &h = a.host[i];
+        uint16_t body = (d.flags & FOR_FLAG_HAS_BODY)
+                            ? (uint16_t)(d.for_idx + 4) : (uint16_t)0xFFFF;
+        uint16_t exit = (d.flags & FOR_FLAG_HAS_EXIT)
+                            ? (uint16_t)(d.next_idx + 4) : (uint16_t)0xFFFF;
+        std::cerr << "FOR " << i << " marker=" << hex_str(d.marker, 4)
+                  << " for=" << hex_str(d.for_idx, 4)
+                  << " body=" << hex_str(body, 4)
+                  << " next=" << hex_str(d.next_idx, 4)
+                  << " exit=" << hex_str(exit, 4) << " var=";
+        if(d.var == FOR_NO_VAR)
+            std::cerr << '-';
+        else
+            std::cerr << unsigned(d.var);
+        std::cerr << " limit=";
+        if(d.flags & FOR_FLAG_LIMIT_VAR)
+            std::cerr << 'V' << unsigned(d.limit & 0xFF);
+        else
+            std::cerr << int((int16_t)d.limit);
+        std::cerr << " step=";
+        if(d.flags & FOR_FLAG_STEP_VAR)
+            std::cerr << 'V' << unsigned(d.step & 0xFF);
+        else
+            std::cerr << int((int16_t)d.step);
+        std::cerr << " depth=" << h.depth << " flags=0x"
+                  << hex_str(d.flags, 2) << "\n";
+
+        if(!(d.flags & FOR_FLAG_OK))
+        {
+            std::cerr << "REWRITE " << i
+                      << " kind=keep action=FOR_ACT_KEEP_GENERIC\n";
+            continue;
+        }
+        std::cerr << "REWRITE " << i << " kind=init action=FOR_ACT_INIT\n";
+        std::cerr << "REWRITE " << i << " kind=test action="
+                  << ((d.flags & (FOR_FLAG_LIMIT_VAR | FOR_FLAG_STEP_VAR))
+                          ? "FOR_ACT_TEST_VAR" : "FOR_ACT_TEST_CONST")
+                  << "\n";
+        std::cerr << "REWRITE " << i << " kind=update action="
+                  << ((d.flags & FOR_FLAG_STEP_VAR)
+                          ? "FOR_ACT_UPDATE_VAR" : "FOR_ACT_UPDATE_CONST")
+                  << "\n";
+        std::cerr << "REWRITE " << i << " kind=next action=FOR_ACT_NEXT\n";
+        if(d.flags & FOR_FLAG_RETURN_CLEANUP)
+            std::cerr << "REWRITE " << i
+                      << " kind=cleanup action=FOR_ACT_CLEANUP\n";
+    }
+}
 } // namespace
 
 void mc_propagate_constants(std::vector<codew> &code)
@@ -327,27 +427,33 @@ void mc_propagate_constants(std::vector<codew> &code)
     }
 }
 
-void mc_rewrite_for_loops(std::vector<codew> &code)
+for_analysis analyze_for_loops(const std::vector<codew> &code)
 {
-    std::vector<for_loop_info> active;
-    std::vector<for_loop_info> loops;
-    std::set<size_t> markers;
+    for_analysis result;
+    std::vector<for_loop_state> active;
     std::set<size_t> loop_exits;
     size_t pending_marker = no_index;
+
+    // Byte offset of every codew item.  The compact descriptor uses byte
+    // offsets, matching the Atari IR walker.
+    std::vector<size_t> off(code.size() + 1, 0);
+    for(size_t i = 0; i < code.size(); i++)
+        off[i + 1] = off[i] + codew_bytes(code[i]);
+    bool ir_fits = off.back() <= 0xFFFF;
 
     for(size_t i = 0; i < code.size(); i++)
     {
         if(code[i].is_tok("TOK_FOR_VAR"))
         {
-            markers.insert(i);
             pending_marker = i;
             continue;
         }
         if(code[i].is_tok("TOK_FOR"))
         {
-            for_loop_info l;
+            for_loop_state l;
             l.marker = pending_marker;
             l.for_idx = i;
+            l.depth = active.size();
             pending_marker = no_index;
 
             if(l.marker != no_index && i + 4 < code.size() &&
@@ -391,7 +497,8 @@ void mc_rewrite_for_loops(std::vector<codew> &code)
 
             size_t step_start = no_index;
             l.ok = l.var >= 0 && l.init_end != no_index &&
-                   l.body_idx != no_index;
+                   l.body_idx != no_index && l.depth < FOR_MAX_DEPTH &&
+                   ir_fits;
             if(l.ok)
             {
                 l.ok = step_value(code, i, l.step, l.step_var, step_start) &&
@@ -418,7 +525,7 @@ void mc_rewrite_for_loops(std::vector<codew> &code)
         {
             if(active.empty())
                 continue;
-            for_loop_info l = active.back();
+            for_loop_state l = active.back();
             active.pop_back();
             l.next_idx = i;
             if(i + 2 < code.size() && code[i + 1].is_tok("TOK_CJUMP") &&
@@ -440,9 +547,69 @@ void mc_rewrite_for_loops(std::vector<codew> &code)
                writes_var(code, l.body_idx, l.next_idx, l.step_var))
                 l.ok = false;
             l.ok = l.ok && l.exit_idx != no_index;
-            if(l.ok)
-                markers.erase(l.marker);
-            loops.push_back(l);
+            if(l.ok && off[l.body_idx] != off[l.for_idx] + 4)
+                l.ok = false;
+            if(l.ok && off[l.exit_idx] != off[l.next_idx] + 4)
+                l.ok = false;
+
+            if(l.depth < FOR_MAX_DEPTH)
+            {
+                bool cleanup_fits =
+                    result.cleanup.size() + l.cleanup.size() <= 0xFF;
+                if(!cleanup_fits)
+                    l.ok = false;
+
+                for_desc d;
+                d.marker = desc_offset(off, l.marker);
+                d.for_idx = (uint16_t)off[l.for_idx];
+                d.next_idx = (uint16_t)off[l.next_idx];
+                d.init_end = desc_offset(off, l.init_end);
+                d.limit = l.limit_var >= 0
+                              ? (uint16_t)l.limit_var
+                              : (uint16_t)(int16_t)l.limit;
+                d.step = l.step_var >= 0
+                             ? (uint16_t)l.step_var
+                             : (uint16_t)(int16_t)l.step;
+                d.var = l.var >= 0 ? (uint8_t)l.var : FOR_NO_VAR;
+                d.cleanup_start = 0;
+                d.cleanup_count = 0;
+                if(!l.cleanup.empty() && cleanup_fits)
+                {
+                    d.cleanup_start = (uint8_t)result.cleanup.size();
+                    d.cleanup_count = (uint8_t)l.cleanup.size();
+                    result.cleanup.insert(result.cleanup.end(),
+                                          l.cleanup.begin(), l.cleanup.end());
+                }
+                d.flags = 0;
+                if(l.ok)
+                    d.flags |= FOR_FLAG_OK;
+                if(l.body_idx != no_index)
+                    d.flags |= FOR_FLAG_HAS_BODY;
+                if(l.exit_idx != no_index)
+                    d.flags |= FOR_FLAG_HAS_EXIT;
+                if(l.limit_var >= 0)
+                    d.flags |= FOR_FLAG_LIMIT_VAR;
+                if(l.step_var >= 0)
+                    d.flags |= FOR_FLAG_STEP_VAR;
+                if(d.cleanup_count)
+                    d.flags |= FOR_FLAG_RETURN_CLEANUP;
+                if(l.ok && l.depth == 0 && l.limit_var < 0 &&
+                   l.step_var < 0 && d.cleanup_count == 0)
+                    d.flags |= FOR_FLAG_SIMPLE;
+
+                for_host h;
+                h.marker = l.marker;
+                h.for_idx = l.for_idx;
+                h.body_idx = l.body_idx;
+                h.next_idx = l.next_idx;
+                h.exit_idx = l.exit_idx;
+                h.init_end = l.init_end;
+                h.limit_op = l.limit_idx;
+                h.step_op = l.step_idx;
+                h.depth = (unsigned)l.depth;
+                result.loops.push_back(d);
+                result.host.push_back(h);
+            }
             continue;
         }
         if(code[i].is_tok("TOK_FOR_EXIT") &&
@@ -469,47 +636,62 @@ void mc_rewrite_for_loops(std::vector<codew> &code)
         }
     }
 
+    return result;
+}
+
+void mc_rewrite_for_loops(std::vector<codew> &code)
+{
+    for_analysis analysis = analyze_for_loops(code);
+    if(for_debug_enabled())
+        dump_for_analysis(analysis);
+
     std::set<size_t> skip;
     std::map<size_t, codew> replace;
     std::map<size_t, std::vector<codew>> insert_at;
     std::map<size_t, std::vector<codew>> insert_after;
 
-    for(auto &l : loops)
+    for(size_t li = 0; li < analysis.loops.size(); li++)
     {
-        if(!l.ok)
+        const for_desc &d = analysis.loops[li];
+        const for_host &h = analysis.host[li];
+        if(!(d.flags & FOR_FLAG_OK))
             continue;
-        int line = code[l.for_idx].linenum();
-        codew varn = code[l.marker + 1];
+        int line = code[h.for_idx].linenum();
+        codew varn = code[h.marker + 1];
 
-        for(auto c : l.cleanup)
-            skip.insert(c);
-        for(size_t k = l.marker; k < l.marker + 4; k++)
+        for(size_t k = 0; k < d.cleanup_count; k++)
+            skip.insert(analysis.cleanup[d.cleanup_start + k]);
+        for(size_t k = h.marker; k < h.marker + 4; k++)
             skip.insert(k);
-        size_t p = l.marker + 4;
+        size_t p = h.marker + 4;
         if(code[p].is_tok("TOK_PUSH"))
             skip.insert(p);
         else
             replace.emplace(p, init_push_value(code[p], line));
-        for(size_t k = l.init_end; k < l.body_idx; k++)
+        for(size_t k = h.init_end; k < h.body_idx; k++)
             skip.insert(k);
-        for(size_t k = l.next_idx; k <= l.next_idx + 2; k++)
+        for(size_t k = h.next_idx; k <= h.next_idx + 2; k++)
             skip.insert(k);
-        skip.insert(l.exit_idx);
+        skip.insert(h.exit_idx);
 
-        bool var_limit = l.limit_var >= 0;
+        bool var_limit = (d.flags & FOR_FLAG_LIMIT_VAR) != 0;
+        bool var_step = (d.flags & FOR_FLAG_STEP_VAR) != 0;
         auto add_limit_cmp = [&](std::vector<codew> &vec, bool gt) {
             vec.push_back(codew::ctok(
                 gt ? (var_limit ? "TOK_CMP_GT_V" : "TOK_CMP_GT_W")
                    : (var_limit ? "TOK_CMP_LT_V" : "TOK_CMP_LT_W"),
                 line));
             if(var_limit)
-                vec.push_back(code[l.limit_idx]);
+                vec.push_back(code[h.limit_op]);
             else
-                vec.push_back(codew::cword(l.limit, line));
+                vec.push_back(codew::cword((int16_t)d.limit, line));
         };
 
+        std::string exit_label = code[h.for_idx + 2].get_str();
+        std::string body_label = code[h.body_idx].get_str();
+
         std::vector<codew> test;
-        if(l.step_var >= 0)
+        if(var_step)
         {
             // The step sign is only known at run time.  The token emits
             // both comparisons; the positive path jumps over the negative
@@ -517,48 +699,48 @@ void mc_rewrite_for_loops(std::vector<codew> &code)
             test.push_back(codew::ctok(var_limit ? "TOK_VAR_FOR_CMP_V"
                                                  : "TOK_VAR_FOR_CMP_W",
                                        line));
-            test.push_back(code[l.step_idx]);
+            test.push_back(code[h.step_op]);
             test.push_back(varn);
             if(var_limit)
-                test.push_back(code[l.limit_idx]);
+                test.push_back(code[h.limit_op]);
             else
-                test.push_back(codew::cword(l.limit, line));
-            test.push_back(codew::cword(l.exit_label, line));
+                test.push_back(codew::cword((int16_t)d.limit, line));
+            test.push_back(codew::cword(exit_label, line));
         }
         else
         {
             test.push_back(codew::ctok("TOK_VAR_LOAD", line));
             test.push_back(varn);
-            add_limit_cmp(test, l.step > 0);
-            if(l.step > 0)
+            add_limit_cmp(test, (int16_t)d.step > 0);
+            if((int16_t)d.step > 0)
             {
                 test.push_back(codew::ctok("TOK_BRANCH_NV1", line));
-                test.push_back(codew::cword(l.exit_label, line));
+                test.push_back(codew::cword(exit_label, line));
             }
             else
             {
                 test.push_back(codew::ctok("TOK_BRANCH_NV0", line));
-                test.push_back(codew::cword(l.exit_label, line));
+                test.push_back(codew::cword(exit_label, line));
             }
         }
-        insert_after[l.body_idx] = std::move(test);
+        insert_after[h.body_idx] = std::move(test);
 
-        int uline = code[l.next_idx].linenum();
+        int uline = code[h.next_idx].linenum();
         std::vector<codew> update;
-        if(l.step_var >= 0)
+        if(var_step)
         {
             update.push_back(codew::ctok("TOK_VAR_LOAD", uline));
-            update.push_back(code[l.step_idx]);
+            update.push_back(code[h.step_op]);
             update.push_back(codew::ctok("TOK_ADD_VAR_STORE", uline));
             update.push_back(varn);
             update.push_back(varn);
         }
-        else if(l.step == 1)
+        else if((int16_t)d.step == 1)
         {
             update.push_back(codew::ctok("TOK_INCVAR", uline));
             update.push_back(varn);
         }
-        else if(l.step == -1)
+        else if((int16_t)d.step == -1)
         {
             update.push_back(codew::ctok("TOK_DECVAR", uline));
             update.push_back(varn);
@@ -566,21 +748,30 @@ void mc_rewrite_for_loops(std::vector<codew> &code)
         else
         {
             update.push_back(codew::ctok("TOK_NUM", uline));
-            update.push_back(codew::cword(l.step, uline));
+            update.push_back(codew::cword((int16_t)d.step, uline));
             update.push_back(codew::ctok("TOK_ADD_VAR_STORE", uline));
             update.push_back(varn);
             update.push_back(varn);
         }
         update.push_back(codew::ctok("TOK_JUMP", uline));
-        update.push_back(codew::cword(l.body_label, uline));
-        insert_at[l.next_idx] = std::move(update);
+        update.push_back(codew::cword(body_label, uline));
+        insert_at[h.next_idx] = std::move(update);
     }
 
     // Drop unused markers, leaving the generic FOR initialization intact.
-    for(auto m : markers)
+    // These are all TOK_FOR_VAR positions except the markers of rewritten
+    // loops (the old `markers.erase` behavior).
+    std::set<size_t> ok_markers;
+    for(size_t li = 0; li < analysis.loops.size(); li++)
+        if(analysis.loops[li].flags & FOR_FLAG_OK)
+            ok_markers.insert(analysis.host[li].marker);
+    for(size_t i = 0; i < code.size(); i++)
     {
-        skip.insert(m);
-        skip.insert(m + 1);
+        if(code[i].is_tok("TOK_FOR_VAR") && !ok_markers.count(i))
+        {
+            skip.insert(i);
+            skip.insert(i + 1);
+        }
     }
 
     std::vector<codew> out;

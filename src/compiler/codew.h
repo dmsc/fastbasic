@@ -165,7 +165,7 @@ class codew
         return type == byte_str || type == word_str || type == label;
     }
     // Get data
-    std::string get_str()
+    std::string get_str() const
     {
         if(type == byte_str || type == word_str || type == label || type == string)
             return str;
