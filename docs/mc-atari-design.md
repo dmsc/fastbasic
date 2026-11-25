@@ -141,7 +141,8 @@ sources.
   int: 0..98 (99 tokens); FP: 0..125 (126 tokens).
 - Internal tokens are the names present in `mc-tokens.cc` that appear in no
   `.syn` file, for example `FOR_VAR`, `CMP_GT_W`, `CMP_LT_V`, `CJUMP_Z`,
-  `CJUMP_EQ_BYTE`, `ADD_VAR_STORE`, `SUB_VAR`, `VAR_USED`, `TOK_DATA`.
+  `CJUMP_EQ_BYTE`, `ADD_VAR_STORE`, `SUB_VAR`, `VAR_USED`, `TOK_DATA`,
+  `VAR_FOR_CMP_V`, `VAR_FOR_CMP_W`.
   They are assigned at 128 in a stable order.
 - Assertions: syntax count < 128, internal end < 192, no internal name in the
   target syntax.
@@ -571,6 +572,73 @@ Port in order:
 
 The passes use the same walker and label/variable tables.  They do not use a
 separate IR representation.
+
+### 6.7 Variable-step FOR test: `VAR_FOR_CMP`
+
+The variable-step FOR test used to be emitted as `VAR_LOAD step`,
+`CMP_LT_W 0`, `BRANCH_NV1`, then two copies of `VAR_LOAD var` + `CMP_*` +
+`BRANCH_NV*`.  This is on the hot path of `sieve`.
+
+Two internal tokens replace it:
+
+```text
+VAR_FOR_CMP_V   layout vvvl   step-var, loop-var, limit-var, exit
+VAR_FOR_CMP_W   layout vvwl   step-var, loop-var, limit-word, exit
+```
+
+The body is implicit at the end of the token fragment.  Generated code:
+
+```asm
+        lda     step+1
+        bmi     @neg
+
+        ; Positive step: exit when var > limit.
+        lda     limit / #<limit
+        ldx     limit+1 / #>limit
+        cmp     var
+        txa
+        sbc     var+1
+        bvc     @pos_noov
+        bmi     @pos_body
+@pos_jump:
+        jmp     exit
+@pos_noov:
+        bmi     @pos_jump
+@pos_body:
+        jmp     @body
+
+@neg:
+        ; Negative step: exit when var < limit.
+        lda     limit / #<limit
+        ldx     limit+1 / #>limit
+        clc
+        sbc     var
+        txa
+        sbc     var+1
+        bvc     @neg_noov
+        bpl     @body
+@neg_jump:
+        jmp     exit
+@neg_noov:
+        bpl     @neg_jump
+@body:
+```
+
+- `lda step+1; bmi` matches the old `CMP_LT_W 0` + `BRANCH_NV1` step test:
+  step >= 0 takes the positive path (including zero).
+- `cmp`/`sbc` computes `limit - var`; the `NV1` branch exits when `var > limit`.
+- `clc`/`sbc` computes `limit - var - 1`; the `NV0` branch exits when
+  `var < limit`.
+- No `tmp1` is needed: the limit is loaded directly and compared against the
+  variable's memory operands.
+- The positive path jumps over the negative path to `@body`.
+
+The token is emitted by `mc-for.cc` after the loop body; the exit label is the
+loop exit.  The Atari template generator must include this special case (it is
+not a simple text template).
+
+This change took `sieve` from 32,732,720 cycles (4.04x) to 25,297,507 cycles
+(5.22x) with XEX 1,043 -> 1,001.
 
 ---------------------------------------------------------------------------
 

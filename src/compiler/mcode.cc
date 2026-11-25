@@ -543,6 +543,54 @@ void emit_mc(parse &s, std::ostream &ofile, const compiler &comp)
             continue;
         }
 
+        // Variable-step FOR loop test.  The step sign chooses between the
+        // positive and negative limit comparisons.  The body is the end of
+        // this fragment, so the positive path jumps over the negative test.
+        if(name == "VAR_FOR_CMP_V" || name == "VAR_FOR_CMP_W")
+        {
+            bool var_limit = (name == "VAR_FOR_CMP_V");
+            std::string step = template_operand(code[i + 1], 'v');
+            std::string var = template_operand(code[i + 2], 'v');
+            std::string limit =
+                template_operand(code[i + 3], var_limit ? 'v' : 'w');
+            std::string exit = template_operand(code[i + 4], 'l');
+            std::string lim_lo = var_limit ? limit : ("#<" + limit);
+            std::string lim_hi =
+                var_limit ? (limit + "+1") : ("#>" + limit);
+            int n = tmp_id++;
+            body << "\tlda\t" << step << "+1\n"
+                 << "\tbmi\t@mc_vfc_neg_" << n << "\n"
+                 // Positive step: exit when var > limit.
+                 << "\tlda\t" << lim_lo << "\n"
+                 << "\tldx\t" << lim_hi << "\n"
+                 << "\tcmp\t" << var << "\n"
+                 << "\ttxa\n\tsbc\t" << var << "+1\n"
+                 << "\tbvc\t@mc_vfc_pnoov_" << n << "\n"
+                 << "\tbmi\t@mc_vfc_pdone_" << n << "\n"
+                 << "@mc_vfc_pjump_" << n << ":\n"
+                 << "\tjmp\t" << exit << "\n"
+                 << "@mc_vfc_pnoov_" << n << ":\n"
+                 << "\tbmi\t@mc_vfc_pjump_" << n << "\n"
+                 << "@mc_vfc_pdone_" << n << ":\n"
+                 << "\tjmp\t@mc_vfc_body_" << n << "\n"
+                 // Negative step: exit when var < limit.
+                 << "@mc_vfc_neg_" << n << ":\n"
+                 << "\tlda\t" << lim_lo << "\n"
+                 << "\tldx\t" << lim_hi << "\n"
+                 << "\tclc\n\tsbc\t" << var << "\n"
+                 << "\ttxa\n\tsbc\t" << var << "+1\n"
+                 << "\tbvc\t@mc_vfc_nnoov_" << n << "\n"
+                 << "\tbpl\t@mc_vfc_ndone_" << n << "\n"
+                 << "@mc_vfc_njump_" << n << ":\n"
+                 << "\tjmp\t" << exit << "\n"
+                 << "@mc_vfc_nnoov_" << n << ":\n"
+                 << "\tbpl\t@mc_vfc_njump_" << n << "\n"
+                 << "@mc_vfc_ndone_" << n << ":\n"
+                 << "@mc_vfc_body_" << n << ":\n";
+            i += 5;
+            continue;
+        }
+
         auto t = find_template(name);
         if(t)
         {

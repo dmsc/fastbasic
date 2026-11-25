@@ -31,15 +31,15 @@ the interpreter.
 
 | Metric | NTSC | PAL |
 |:--|--:|--:|
-| MC cycles | 32,732,720 | 32,732,720 |
-| MC wall time, DMA off | **19.86 s** | **20.04 s** |
-| MC per iteration | 1.99 s | 2.00 s |
+| MC cycles | 25,297,507 | 25,297,507 |
+| MC wall time, DMA off | **15.35 s** | **15.49 s** |
+| MC per iteration | 1.53 s | 1.55 s |
 | Bytecode cycles | 132,079,174 | 132,079,174 |
 | Bytecode wall time, DMA off | 80.12 s | 80.86 s |
 | Bytecode per iteration | 8.01 s | 8.09 s |
-| MC speedup over bytecode | 4.04x | 4.04x |
+| MC speedup over bytecode | 5.22x | 5.22x |
 
-The current MC output is therefore about **20 seconds** for the classic
+The current MC output is therefore about **15.3 seconds** for the classic
 10-iteration Byte Sieve when the cycle count is converted at the effective
 DMA-off rate.  The sample itself does not disable DMA; with the screen
 active, real-hardware time will be higher.

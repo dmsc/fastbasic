@@ -511,31 +511,19 @@ void mc_rewrite_for_loops(std::vector<codew> &code)
         std::vector<codew> test;
         if(l.step_var >= 0)
         {
-            // The step sign is only known at run time.  Branch to the
-            // positive test; a negative step falls through and rejoins the
-            // body after its own test.
-            std::string pos = l.body_label + "_pos";
-            std::string body = l.body_label + "_body";
-            test.push_back(codew::ctok("TOK_VAR_LOAD", line));
+            // The step sign is only known at run time.  The token emits
+            // both comparisons; the positive path jumps over the negative
+            // one, and the body is the end of the fragment.
+            test.push_back(codew::ctok(var_limit ? "TOK_VAR_FOR_CMP_V"
+                                                 : "TOK_VAR_FOR_CMP_W",
+                                       line));
             test.push_back(code[l.step_idx]);
-            test.push_back(codew::ctok("TOK_CMP_LT_W", line));
-            test.push_back(codew::cword(0, line));
-            test.push_back(codew::ctok("TOK_BRANCH_NV1", line));
-            test.push_back(codew::cword(pos, line));
-            test.push_back(codew::ctok("TOK_VAR_LOAD", line));
             test.push_back(varn);
-            add_limit_cmp(test, false);
-            test.push_back(codew::ctok("TOK_BRANCH_NV0", line));
+            if(var_limit)
+                test.push_back(code[l.limit_idx]);
+            else
+                test.push_back(codew::cword(l.limit, line));
             test.push_back(codew::cword(l.exit_label, line));
-            test.push_back(codew::ctok("TOK_JUMP", line));
-            test.push_back(codew::cword(body, line));
-            test.push_back(codew::clabel(pos, line));
-            test.push_back(codew::ctok("TOK_VAR_LOAD", line));
-            test.push_back(varn);
-            add_limit_cmp(test, true);
-            test.push_back(codew::ctok("TOK_BRANCH_NV1", line));
-            test.push_back(codew::cword(l.exit_label, line));
-            test.push_back(codew::clabel(body, line));
         }
         else
         {

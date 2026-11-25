@@ -187,6 +187,8 @@ const token_info token_table[] = {
     {"USR_PARAM", ""},
     {"VAL", ""},
     {"VAR_ADDR", "v"},
+    {"VAR_FOR_CMP_V", "vvvl"},
+    {"VAR_FOR_CMP_W", "vvwl"},
     {"VAR_LOAD", "v"},
     {"VAR_SADDR", "v"},
     {"VAR_STORE", "v"},

@@ -965,3 +965,17 @@ usage) because the MC runtime removes the interpreter and jump table.
   fallback.
 - Rewrote `docs/mc-atari-design.md` with the detailed walker, peephole,
   label/variable, gap-buffer, runtime and validation design.
+
+## 2026-11-25 — MC cleanups
+
+- Folded the `%e` span checks into the pattern matcher; the separate
+  `valid_span` helper is gone and the four `%e` rules are simpler.
+  `make test`/`make test-mc` 179/179, baseline 0, coverage 158/158.
+- Simplified `BYTE_POKE` to `sta %1` (same as `NUM_POKE`) and `POKE` to
+  `ldx #0; sta (saddr,x)`, removing the `sptr` reloads.
+- Added `VAR_FOR_CMP_V/W` for variable-step FOR tests.  The token tests the
+  step sign directly and emits both limit comparisons inline, avoiding
+  `VAR_LOAD`/`CMP_*`/`BRANCH_NV*` on the hot path.
+- Results: `sieve` 32,732,720 -> 25,297,507 cycles (4.04x -> 5.22x), XEX
+  1,043 -> 1,001; `pi` 2.00x, XEX 3,911.  `make test`/`make test-mc`
+  179/179, baseline 0, coverage 158/158, token/operand checks pass.
