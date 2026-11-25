@@ -21,6 +21,7 @@
 
 #include "mc-for.h"
 #include "mc-tokens.h"
+#include "token-builder.h"
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -676,86 +677,83 @@ void mc_rewrite_for_loops(std::vector<codew> &code)
 
         bool var_limit = (d.flags & FOR_FLAG_LIMIT_VAR) != 0;
         bool var_step = (d.flags & FOR_FLAG_STEP_VAR) != 0;
-        auto add_limit_cmp = [&](std::vector<codew> &vec, bool gt) {
-            vec.push_back(codew::ctok(
-                gt ? (var_limit ? "TOK_CMP_GT_V" : "TOK_CMP_GT_W")
-                   : (var_limit ? "TOK_CMP_LT_V" : "TOK_CMP_LT_W"),
-                line));
-            if(var_limit)
-                vec.push_back(code[h.limit_op]);
-            else
-                vec.push_back(codew::cword((int16_t)d.limit, line));
-        };
 
         std::string exit_label = code[h.for_idx + 2].get_str();
         std::string body_label = code[h.body_idx].get_str();
 
-        std::vector<codew> test;
+        token_builder test(line);
+        auto add_limit_cmp = [&](bool gt) {
+            test.tok(gt ? (var_limit ? "TOK_CMP_GT_V" : "TOK_CMP_GT_W")
+                        : (var_limit ? "TOK_CMP_LT_V" : "TOK_CMP_LT_W"));
+            if(var_limit)
+                test.raw(code[h.limit_op]);
+            else
+                test.word((int16_t)d.limit);
+        };
+
         if(var_step)
         {
             // The step sign is only known at run time.  The token emits
             // both comparisons; the positive path jumps over the negative
             // one, and the body is the end of the fragment.
-            test.push_back(codew::ctok(var_limit ? "TOK_VAR_FOR_CMP_V"
-                                                 : "TOK_VAR_FOR_CMP_W",
-                                       line));
-            test.push_back(code[h.step_op]);
-            test.push_back(varn);
+            test.tok(var_limit ? "TOK_VAR_FOR_CMP_V" : "TOK_VAR_FOR_CMP_W");
+            test.raw(code[h.step_op]);
+            test.raw(varn);
             if(var_limit)
-                test.push_back(code[h.limit_op]);
+                test.raw(code[h.limit_op]);
             else
-                test.push_back(codew::cword((int16_t)d.limit, line));
-            test.push_back(codew::cword(exit_label, line));
+                test.word((int16_t)d.limit);
+            test.label(exit_label);
         }
         else
         {
-            test.push_back(codew::ctok("TOK_VAR_LOAD", line));
-            test.push_back(varn);
-            add_limit_cmp(test, (int16_t)d.step > 0);
+            test.tok("TOK_VAR_LOAD");
+            test.raw(varn);
+            add_limit_cmp((int16_t)d.step > 0);
             if((int16_t)d.step > 0)
             {
-                test.push_back(codew::ctok("TOK_BRANCH_NV1", line));
-                test.push_back(codew::cword(exit_label, line));
+                test.tok("TOK_BRANCH_NV1");
+                test.label(exit_label);
             }
             else
             {
-                test.push_back(codew::ctok("TOK_BRANCH_NV0", line));
-                test.push_back(codew::cword(exit_label, line));
+                test.tok("TOK_BRANCH_NV0");
+                test.label(exit_label);
             }
         }
-        insert_after[h.body_idx] = std::move(test);
+        insert_after[h.body_idx] = std::move(test.out);
 
         int uline = code[h.next_idx].linenum();
-        std::vector<codew> update;
+        token_builder update(uline);
         if(var_step)
         {
-            update.push_back(codew::ctok("TOK_VAR_LOAD", uline));
-            update.push_back(code[h.step_op]);
-            update.push_back(codew::ctok("TOK_ADD_VAR_STORE", uline));
-            update.push_back(varn);
-            update.push_back(varn);
+            update.tok("TOK_VAR_LOAD");
+            update.raw(code[h.step_op]);
+            update.tok("TOK_ADD_VAR_STORE");
+            update.raw(varn);
+            update.raw(varn);
         }
         else if((int16_t)d.step == 1)
         {
-            update.push_back(codew::ctok("TOK_INCVAR", uline));
-            update.push_back(varn);
+            update.tok("TOK_INCVAR");
+            update.raw(varn);
         }
         else if((int16_t)d.step == -1)
         {
-            update.push_back(codew::ctok("TOK_DECVAR", uline));
-            update.push_back(varn);
+            update.tok("TOK_DECVAR");
+            update.raw(varn);
         }
         else
         {
-            update.push_back(codew::ctok("TOK_NUM", uline));
-            update.push_back(codew::cword((int16_t)d.step, uline));
-            update.push_back(codew::ctok("TOK_ADD_VAR_STORE", uline));
-            update.push_back(varn);
-            update.push_back(varn);
+            update.tok("TOK_NUM");
+            update.word((int16_t)d.step);
+            update.tok("TOK_ADD_VAR_STORE");
+            update.raw(varn);
+            update.raw(varn);
         }
-        update.push_back(codew::ctok("TOK_JUMP", uline));
-        update.push_back(codew::cword(body_label, uline));
-        insert_at[h.next_idx] = std::move(update);
+        update.tok("TOK_JUMP");
+        update.label(body_label);
+        insert_at[h.next_idx] = std::move(update.out);
     }
 
     // Drop unused markers, leaving the generic FOR initialization intact.

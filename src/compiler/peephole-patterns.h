@@ -18,6 +18,7 @@
 #pragma once
 
 #include "codew.h"
+#include "token-builder.h"
 #include <cstdlib>
 #include <functional>
 #include <iostream>
@@ -358,21 +359,19 @@ class peep_pattern
     }
 };
 
-class peep_builder
+class peep_builder : public token_builder
 {
   private:
     const std::vector<codew> *code;
-    int line;
+
   public:
-    std::vector<codew> out;
+    using token_builder::raw;
     bool modified = true;
-    peep_builder(const std::vector<codew> &c, int l) : code(&c), line(l) {}
+    peep_builder(const std::vector<codew> &c, int l)
+        : token_builder(l), code(&c)
+    {
+    }
     void keep() { modified = false; }
-    void tok(std::string t) { out.push_back(codew::ctok(t, line)); }
-    void word(int v) { out.push_back(codew::cword(v, line)); }
-    void symbol(std::string s) { out.push_back(codew::cword(s, line)); }
-    void byte(int v) { out.push_back(codew::cbyte(v, line)); }
-    void string(std::string s) { out.push_back(codew::cstring(s, line)); }
     void emit_value(const std::string &part, int value)
     {
         if(part == "%w")
@@ -429,9 +428,9 @@ class peep_builder
         auto &c = m.caps.at(name);
         if(c.type == peep_match::cap_span)
             for(size_t i = c.index; i < c.end; ++i)
-                out.push_back((*code)[i]);
+                raw((*code)[i]);
         else
-            out.push_back((*code)[c.index]);
+            raw((*code)[c.index]);
     }
 };
 
