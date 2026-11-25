@@ -20,6 +20,7 @@
 // mc-for.cc: MC constant-limit FOR optimization
 
 #include "mc-for.h"
+#include "ir-editor.h"
 #include "mc-tokens.h"
 #include "token-builder.h"
 #include <cstdint>
@@ -47,31 +48,31 @@ struct var_info
     size_t first_read = no_index;
 };
 
-bool is_plain_read(const std::string &tok)
+bool is_plain_read(TokenId tok)
 {
-    return tok == "TOK_VAR_LOAD" || tok == "TOK_PUSH_VAR_LOAD";
+    return tok == TokenId::TokVarLoad || tok == TokenId::TokPushVarLoad;
 }
 
-bool is_constant_store(const std::vector<codew> &code, size_t i, int &value)
+bool is_constant_store(const ir_editor &ed, size_t i, int &value)
 {
     value = 0;
-    if(code[i].is_tok("TOK_VAR_STORE_0"))
+    if(ed.is_token(i, TokenId::TokVarStore0))
         return true;
-    if(i && code[i - 1].is_tok("TOK_0"))
+    if(i && ed.is_token(i - 1, TokenId::Tok0))
         return true;
-    if(i && code[i - 1].is_tok("TOK_1"))
+    if(i && ed.is_token(i - 1, TokenId::Tok1))
     {
         value = 1;
         return true;
     }
-    if(i > 1 && code[i - 2].is_tok("TOK_BYTE") && code[i - 1].is_byte())
+    if(i > 1 && ed.is_token(i - 2, TokenId::TokByte) && ed.is_byte(i - 1))
     {
-        value = code[i - 1].get_val();
+        value = ed.get_val(i - 1);
         return true;
     }
-    if(i > 1 && code[i - 2].is_tok("TOK_NUM") && code[i - 1].is_word())
+    if(i > 1 && ed.is_token(i - 2, TokenId::TokNum) && ed.is_word(i - 1))
     {
-        value = (int16_t)code[i - 1].get_val();
+        value = (int16_t)ed.get_val(i - 1);
         return true;
     }
     return false;
@@ -81,40 +82,40 @@ bool is_constant_store(const std::vector<codew> &code, size_t i, int &value)
 // constant step is PUSH_0/PUSH_1, or PUSH_BYTE/PUSH_NUM plus its operand.  A
 // variable step is PUSH_VAR_LOAD plus the variable; `step_var` is then its
 // number and the caller must check that the body does not write it.
-bool step_value(const std::vector<codew> &code, size_t for_idx, int &step,
-                int &step_var, size_t &start)
+bool step_value(const ir_editor &ed, size_t for_idx, int &step, int &step_var,
+                size_t &start)
 {
     step_var = -1;
     if(!for_idx)
         return false;
     size_t i = for_idx - 1;
-    if(code[i].is_tok("TOK_PUSH_0"))
+    if(ed.is_token(i, TokenId::TokPush0))
     {
         step = 0;
         start = i;
         return true;
     }
-    if(code[i].is_tok("TOK_PUSH_1"))
+    if(ed.is_token(i, TokenId::TokPush1))
     {
         step = 1;
         start = i;
         return true;
     }
-    if(i && code[i - 1].is_tok("TOK_PUSH_BYTE") && code[i].is_byte())
+    if(i && ed.is_token(i - 1, TokenId::TokPushByte) && ed.is_byte(i))
     {
-        step = code[i].get_val();
+        step = ed.get_val(i);
         start = i - 1;
         return true;
     }
-    if(i && code[i - 1].is_tok("TOK_PUSH_NUM") && code[i].is_word())
+    if(i && ed.is_token(i - 1, TokenId::TokPushNum) && ed.is_word(i))
     {
-        step = (int16_t)code[i].get_val();
+        step = (int16_t)ed.get_val(i);
         start = i - 1;
         return true;
     }
-    if(i && code[i - 1].is_tok("TOK_PUSH_VAR_LOAD") && code[i].is_varn())
+    if(i && ed.is_token(i - 1, TokenId::TokPushVarLoad) && ed.is_varn(i))
     {
-        step_var = code[i].get_varn();
+        step_var = ed.get_varn(i);
         start = i - 1;
         return true;
     }
@@ -124,85 +125,91 @@ bool step_value(const std::vector<codew> &code, size_t for_idx, int &step,
 // The limit is the expression immediately before the step push.  It is
 // either a constant or a plain variable read; the caller must ensure that a
 // variable limit is not written in the loop body.
-bool limit_value(const std::vector<codew> &code, size_t push_idx, int &limit,
+bool limit_value(const ir_editor &ed, size_t push_idx, int &limit,
                  int &limit_var)
 {
     limit_var = -1;
     if(!push_idx)
         return false;
     size_t i = push_idx - 1;
-    if(code[i].is_tok("TOK_0"))
+    if(ed.is_token(i, TokenId::Tok0))
     {
         limit = 0;
         return true;
     }
-    if(code[i].is_tok("TOK_1"))
+    if(ed.is_token(i, TokenId::Tok1))
     {
         limit = 1;
         return true;
     }
-    if(i && code[i].is_byte() && code[i - 1].is_tok("TOK_BYTE"))
+    if(i && ed.is_byte(i) && ed.is_token(i - 1, TokenId::TokByte))
     {
-        limit = code[i].get_val();
+        limit = ed.get_val(i);
         return true;
     }
-    if(i && code[i].is_word() && code[i - 1].is_tok("TOK_NUM"))
+    if(i && ed.is_word(i) && ed.is_token(i - 1, TokenId::TokNum))
     {
-        limit = (int16_t)code[i].get_val();
+        limit = (int16_t)ed.get_val(i);
         return true;
     }
-    if(i && code[i].is_varn() && code[i - 1].is_tok("TOK_VAR_LOAD"))
+    if(i && ed.is_varn(i) && ed.is_token(i - 1, TokenId::TokVarLoad))
     {
-        limit_var = code[i].get_varn();
+        limit_var = ed.get_varn(i);
         return true;
     }
     return false;
 }
 
-// True when code[i] is the address push emitted by the direct-variable FOR
+// True when item i is the address push emitted by the direct-variable FOR
 // init rule.  The push may be fused with the first token of the init
 // expression.
-bool is_init_push(const std::vector<codew> &code, size_t i)
+bool is_init_push(const ir_editor &ed, size_t i)
 {
-    if(i >= code.size())
+    if(i >= ed.size())
         return false;
-    return code[i].is_tok("TOK_PUSH") || code[i].is_tok("TOK_PUSH_0") ||
-           code[i].is_tok("TOK_PUSH_1") || code[i].is_tok("TOK_PUSH_BYTE") ||
-           code[i].is_tok("TOK_PUSH_NUM") ||
-           code[i].is_tok("TOK_PUSH_VAR_LOAD");
+    auto tok = ed.token(i);
+    return tok == TokenId::TokPush || tok == TokenId::TokPush0 ||
+           tok == TokenId::TokPush1 || tok == TokenId::TokPushByte ||
+           tok == TokenId::TokPushNum || tok == TokenId::TokPushVarLoad;
 }
 
-// Replaces the fused address push with the equivalent value load.
-codew init_push_value(const codew &push, int line)
+// Maps the fused address push to the equivalent value load.  Unknown items
+// are returned unchanged (the caller only uses this for valid init pushes).
+TokenId init_push_value(TokenId push)
 {
-    if(push.is_tok("TOK_PUSH_0"))
-        return codew::ctok("TOK_0", line);
-    if(push.is_tok("TOK_PUSH_1"))
-        return codew::ctok("TOK_1", line);
-    if(push.is_tok("TOK_PUSH_BYTE"))
-        return codew::ctok("TOK_BYTE", line);
-    if(push.is_tok("TOK_PUSH_NUM"))
-        return codew::ctok("TOK_NUM", line);
-    if(push.is_tok("TOK_PUSH_VAR_LOAD"))
-        return codew::ctok("TOK_VAR_LOAD", line);
-    return push;
+    switch(push)
+    {
+    case TokenId::TokPush0:
+        return TokenId::Tok0;
+    case TokenId::TokPush1:
+        return TokenId::Tok1;
+    case TokenId::TokPushByte:
+        return TokenId::TokByte;
+    case TokenId::TokPushNum:
+        return TokenId::TokNum;
+    case TokenId::TokPushVarLoad:
+        return TokenId::TokVarLoad;
+    default:
+        return push;
+    }
 }
 
 // Returns true when the loop body may write `var`.  Any CALL is assumed to
 // write it; address-taken uses are treated as writes because a POKE/INC/DEC
 // through the address could otherwise slip through.  Plain reads and control
 // flow do not write.
-bool writes_var(const std::vector<codew> &code, size_t begin, size_t end,
-                int var)
+bool writes_var(const ir_editor &ed, size_t begin, size_t end, int var)
 {
     for(size_t i = begin; i < end; i++)
     {
-        if(!code[i].is_tok())
+        if(!ed.is_tok(i))
             continue;
-        auto tok = code[i].get_tok();
-        if(tok == "TOK_CALL")
+        auto tok = ed.token(i);
+        if(tok == TokenId::TokCall)
             return true;
-        auto pattern = mc_operand_pattern(tok);
+        // Tokens outside the FOR ID subset still use the MC operand table;
+        // the name is read here at the adapter boundary.
+        auto pattern = mc_operand_pattern(ed.item(i).get_tok());
         if(!pattern)
             return true;
         size_t op = i + 1;
@@ -215,14 +222,15 @@ bool writes_var(const std::vector<codew> &code, size_t begin, size_t end,
                 continue;
             bool write =
                 vindex == 0 &&
-                (tok == "TOK_VAR_STORE" || tok == "TOK_VAR_STORE_0" ||
-                 tok == "TOK_INCVAR" || tok == "TOK_DECVAR" ||
-                 tok == "TOK_DIM" || tok == "TOK_VAR_ADDR" ||
-                 tok == "TOK_VAR_SADDR");
+                (tok == TokenId::TokVarStore || tok == TokenId::TokVarStore0 ||
+                 tok == TokenId::TokIncVar || tok == TokenId::TokDecVar ||
+                 tok == TokenId::TokDim || tok == TokenId::TokVarAddr ||
+                 tok == TokenId::TokVarSaddr);
             if(vindex == 1 &&
-               (tok == "TOK_ADD_VAR_STORE" || tok == "TOK_SUB_VAR_STORE"))
+               (tok == TokenId::TokAddVarStore ||
+                tok == TokenId::TokSubVarStore))
                 write = true;
-            if(write && code[op].is_varn() && code[op].get_varn() == var)
+            if(write && ed.is_varn(op) && ed.get_varn(op) == var)
                 return true;
             vindex++;
         }
@@ -352,35 +360,37 @@ static void dump_for_analysis(const for_analysis &a)
 
 void mc_propagate_constants(std::vector<codew> &code)
 {
+    ir_editor ed(code);
     std::map<int, var_info> vars;
-    size_t prefix_end = code.size();
+    size_t prefix_end = ed.size();
 
-    for(size_t i = 0; i < code.size(); i++)
+    for(size_t i = 0; i < ed.size(); i++)
     {
-        if(!code[i].is_tok())
+        if(!ed.is_tok(i))
             continue;
-        auto tok = code[i].get_tok();
-        auto pattern = mc_operand_pattern(tok);
+        auto tok = ed.token(i);
+        auto pattern = mc_operand_pattern(ed.item(i).get_tok());
         if(!pattern)
             return;
 
         // Stop at the first control transfer, procedure return or loop.
-        bool barrier = tok == "TOK_END" || tok == "TOK_RET" ||
-                       tok == "TOK_CRET" || tok == "TOK_CNRET" ||
-                       tok == "TOK_CRET_Z" || tok == "TOK_CNRET_Z" ||
-                       tok == "TOK_FOR" || tok == "TOK_FOR_NEXT" ||
-                       tok == "TOK_FOR_EXIT" || std::strchr(pattern, 'l');
+        bool barrier =
+            tok == TokenId::TokEnd || tok == TokenId::TokRet ||
+            tok == TokenId::TokCret || tok == TokenId::TokCnret ||
+            tok == TokenId::TokCretZ || tok == TokenId::TokCnretZ ||
+            tok == TokenId::TokFor || tok == TokenId::TokForNext ||
+            tok == TokenId::TokForExit || std::strchr(pattern, 'l');
         if(barrier && i < prefix_end)
             prefix_end = i;
 
         size_t op = i + 1;
         for(const char *p = pattern; *p; p++, op++)
         {
-            if(op >= code.size() || (*p == 'v' && !code[op].is_varn()))
+            if(op >= ed.size() || (*p == 'v' && !ed.is_varn(op)))
                 return;
             if(*p != 'v')
                 continue;
-            auto &inf = vars[code[op].get_varn()];
+            auto &inf = vars[ed.get_varn(op)];
             if(is_plain_read(tok))
             {
                 if(i < prefix_end &&
@@ -388,15 +398,15 @@ void mc_propagate_constants(std::vector<codew> &code)
                     inf.first_read = i;
                 continue;
             }
-            if(tok != "TOK_VAR_STORE" && tok != "TOK_VAR_STORE_0")
+            if(tok != TokenId::TokVarStore && tok != TokenId::TokVarStore0)
             {
-                if(tok != "TOK_VAR_USED" && tok != "TOK_FOR_VAR")
+                if(tok != TokenId::TokVarUsed && tok != TokenId::TokForVar)
                     inf.bad = true;
                 continue;
             }
             inf.stores++;
             inf.store = i;
-            inf.constant = is_constant_store(code, i, inf.value);
+            inf.constant = is_constant_store(ed, i, inf.value);
         }
         i = op - 1;
     }
@@ -411,24 +421,26 @@ void mc_propagate_constants(std::vector<codew> &code)
             constants[v.first] = inf.value;
     }
 
-    for(size_t i = 0; i + 1 < code.size(); i++)
+    for(size_t i = 0; i + 1 < ed.size(); i++)
     {
-        if(!code[i].is_tok() || !code[i + 1].is_varn())
+        if(!ed.is_tok(i) || !ed.is_varn(i + 1))
             continue;
-        auto tok = code[i].get_tok();
+        auto tok = ed.token(i);
         if(!is_plain_read(tok))
             continue;
-        auto it = constants.find(code[i + 1].get_varn());
+        auto it = constants.find(ed.get_varn(i + 1));
         if(it == constants.end())
             continue;
-        int line = code[i].linenum();
-        code[i] = codew::ctok(
-            tok == "TOK_VAR_LOAD" ? "TOK_NUM" : "TOK_PUSH_NUM", line);
+        int line = ed.linenum(i);
+        code[i] = codew::ctok(tok == TokenId::TokVarLoad
+                                  ? token_name(TokenId::TokNum)
+                                  : token_name(TokenId::TokPushNum),
+                              line);
         code[i + 1] = codew::cword(it->second, line);
     }
 }
 
-for_analysis analyze_for_loops(const std::vector<codew> &code)
+for_analysis analyze_for_loops(ir_editor &ed)
 {
     for_analysis result;
     std::vector<for_loop_state> active;
@@ -437,19 +449,19 @@ for_analysis analyze_for_loops(const std::vector<codew> &code)
 
     // Byte offset of every codew item.  The compact descriptor uses byte
     // offsets, matching the Atari IR walker.
-    std::vector<size_t> off(code.size() + 1, 0);
-    for(size_t i = 0; i < code.size(); i++)
-        off[i + 1] = off[i] + codew_bytes(code[i]);
+    std::vector<size_t> off(ed.size() + 1, 0);
+    for(size_t i = 0; i < ed.size(); i++)
+        off[i + 1] = off[i] + codew_bytes(ed.item(i));
     bool ir_fits = off.back() <= 0xFFFF;
 
-    for(size_t i = 0; i < code.size(); i++)
+    for(size_t i = 0; i < ed.size(); i = ed.next_item(i))
     {
-        if(code[i].is_tok("TOK_FOR_VAR"))
+        if(ed.is_token(i, TokenId::TokForVar))
         {
             pending_marker = i;
             continue;
         }
-        if(code[i].is_tok("TOK_FOR"))
+        if(ed.is_token(i, TokenId::TokFor))
         {
             for_loop_state l;
             l.marker = pending_marker;
@@ -457,38 +469,37 @@ for_analysis analyze_for_loops(const std::vector<codew> &code)
             l.depth = active.size();
             pending_marker = no_index;
 
-            if(l.marker != no_index && i + 4 < code.size() &&
-               code[l.marker + 1].is_varn() &&
-               code[l.marker + 2].is_tok("TOK_VAR_ADDR") &&
-               code[l.marker + 3].is_varn() &&
-               code[l.marker + 1].get_varn() == code[l.marker + 3].get_varn() &&
-               is_init_push(code, l.marker + 4))
-                l.var = code[l.marker + 1].get_varn();
+            if(l.marker != no_index && i + 4 < ed.size() &&
+               ed.is_varn(l.marker + 1) &&
+               ed.is_token(l.marker + 2, TokenId::TokVarAddr) &&
+               ed.is_varn(l.marker + 3) &&
+               ed.get_varn(l.marker + 1) == ed.get_varn(l.marker + 3) &&
+               is_init_push(ed, l.marker + 4))
+                l.var = ed.get_varn(l.marker + 1);
 
-            if(i + 3 < code.size() && code[i + 1].is_tok("TOK_CNJUMP") &&
-               code[i + 2].is_sword() && code[i + 3].is_label())
+            if(i + 3 < ed.size() && ed.is_token(i + 1, TokenId::TokCnJump) &&
+               ed.is_sword(i + 2) && ed.is_label(i + 3))
             {
-                l.exit_label = code[i + 2].get_str();
-                l.body_label = code[i + 3].get_str();
+                l.exit_label = ed.get_str(i + 2);
+                l.body_label = ed.get_str(i + 3);
                 l.body_idx = i + 3;
             }
 
             if(l.var >= 0)
             {
-                for(size_t k = l.marker + 5; k + 1 < code.size(); k++)
+                for(size_t k = l.marker + 5; k + 1 < ed.size(); k++)
                 {
-                    if((code[k].is_tok("TOK_VAR_STORE") ||
-                        code[k].is_tok("TOK_VAR_STORE_0")) &&
-                       code[k + 1].is_varn() &&
-                       code[k + 1].get_varn() == l.var)
+                    if((ed.is_token(k, TokenId::TokVarStore) ||
+                        ed.is_token(k, TokenId::TokVarStore0)) &&
+                       ed.is_varn(k + 1) && ed.get_varn(k + 1) == l.var)
                     {
                         l.init_end = k + 2;
                         break;
                     }
-                    if((code[k].is_tok("TOK_ADD_VAR_STORE") ||
-                        code[k].is_tok("TOK_SUB_VAR_STORE")) &&
-                       k + 2 < code.size() && code[k + 2].is_varn() &&
-                       code[k + 2].get_varn() == l.var)
+                    if((ed.is_token(k, TokenId::TokAddVarStore) ||
+                        ed.is_token(k, TokenId::TokSubVarStore)) &&
+                       k + 2 < ed.size() && ed.is_varn(k + 2) &&
+                       ed.get_varn(k + 2) == l.var)
                     {
                         l.init_end = k + 3;
                         break;
@@ -502,10 +513,10 @@ for_analysis analyze_for_loops(const std::vector<codew> &code)
                    ir_fits;
             if(l.ok)
             {
-                l.ok = step_value(code, i, l.step, l.step_var, step_start) &&
+                l.ok = step_value(ed, i, l.step, l.step_var, step_start) &&
                        step_start >= l.init_end &&
                        (l.step != 0 || l.step_var >= 0) &&
-                       limit_value(code, step_start, l.limit, l.limit_var);
+                       limit_value(ed, step_start, l.limit, l.limit_var);
                 if(l.ok && l.step_var >= 0)
                 {
                     l.step_idx = step_start + 1;
@@ -522,30 +533,30 @@ for_analysis analyze_for_loops(const std::vector<codew> &code)
             active.push_back(l);
             continue;
         }
-        if(code[i].is_tok("TOK_FOR_NEXT"))
+        if(ed.is_token(i, TokenId::TokForNext))
         {
             if(active.empty())
                 continue;
             for_loop_state l = active.back();
             active.pop_back();
             l.next_idx = i;
-            if(i + 2 < code.size() && code[i + 1].is_tok("TOK_CJUMP") &&
-               code[i + 2].is_sword() && code[i + 2].get_str() == l.body_label)
+            if(i + 2 < ed.size() && ed.is_token(i + 1, TokenId::TokCJump) &&
+               ed.is_sword(i + 2) && ed.get_str(i + 2) == l.body_label)
             {
                 size_t j = i + 3;
-                while(j < code.size() && code[j].is_label())
+                while(j < ed.size() && ed.is_label(j))
                     j++;
-                if(j < code.size() && code[j].is_tok("TOK_FOR_EXIT"))
+                if(j < ed.size() && ed.is_token(j, TokenId::TokForExit))
                 {
                     l.exit_idx = j;
                     loop_exits.insert(j);
                 }
             }
             if(l.ok && l.limit_var >= 0 &&
-               writes_var(code, l.body_idx, l.next_idx, l.limit_var))
+               writes_var(ed, l.body_idx, l.next_idx, l.limit_var))
                 l.ok = false;
             if(l.ok && l.step_var >= 0 &&
-               writes_var(code, l.body_idx, l.next_idx, l.step_var))
+               writes_var(ed, l.body_idx, l.next_idx, l.step_var))
                 l.ok = false;
             l.ok = l.ok && l.exit_idx != no_index;
             if(l.ok && off[l.body_idx] != off[l.for_idx] + 4)
@@ -613,14 +624,15 @@ for_analysis analyze_for_loops(const std::vector<codew> &code)
             }
             continue;
         }
-        if(code[i].is_tok("TOK_FOR_EXIT") &&
+        if(ed.is_token(i, TokenId::TokForExit) &&
            loop_exits.find(i) == loop_exits.end())
         {
             // RETURN cleanup.  The parser emits one FOR_EXIT per active FOR,
             // innermost first, so the run maps directly onto the active-loop
             // stack.  Keep the token only for loops that stay generic.
             size_t n = 0;
-            while(i + n < code.size() && code[i + n].is_tok("TOK_FOR_EXIT") &&
+            while(i + n < ed.size() &&
+                  ed.is_token(i + n, TokenId::TokForExit) &&
                   loop_exits.find(i + n) == loop_exits.end())
                 n++;
             if(n > active.size())
@@ -642,14 +654,10 @@ for_analysis analyze_for_loops(const std::vector<codew> &code)
 
 void mc_rewrite_for_loops(std::vector<codew> &code)
 {
-    for_analysis analysis = analyze_for_loops(code);
+    ir_editor ed(code);
+    for_analysis analysis = analyze_for_loops(ed);
     if(for_debug_enabled())
         dump_for_analysis(analysis);
-
-    std::set<size_t> skip;
-    std::map<size_t, codew> replace;
-    std::map<size_t, std::vector<codew>> insert_at;
-    std::map<size_t, std::vector<codew>> insert_after;
 
     for(size_t li = 0; li < analysis.loops.size(); li++)
     {
@@ -657,36 +665,45 @@ void mc_rewrite_for_loops(std::vector<codew> &code)
         const for_host &h = analysis.host[li];
         if(!(d.flags & FOR_FLAG_OK))
             continue;
-        int line = code[h.for_idx].linenum();
-        codew varn = code[h.marker + 1];
+        int line = ed.linenum(h.for_idx);
+        codew varn = ed.item(h.marker + 1);
 
         for(size_t k = 0; k < d.cleanup_count; k++)
-            skip.insert(analysis.cleanup[d.cleanup_start + k]);
-        for(size_t k = h.marker; k < h.marker + 4; k++)
-            skip.insert(k);
+        {
+            size_t c = analysis.cleanup[d.cleanup_start + k];
+            ed.replace(c, c + 1);
+        }
+        ed.replace(h.marker, h.marker + 4);
         size_t p = h.marker + 4;
-        if(code[p].is_tok("TOK_PUSH"))
-            skip.insert(p);
+        if(ed.is_token(p, TokenId::TokPush))
+            ed.replace(p, p + 1);
         else
-            replace.emplace(p, init_push_value(code[p], line));
-        for(size_t k = h.init_end; k < h.body_idx; k++)
-            skip.insert(k);
-        for(size_t k = h.next_idx; k <= h.next_idx + 2; k++)
-            skip.insert(k);
-        skip.insert(h.exit_idx);
+        {
+            token_builder init(line);
+            TokenId push = ed.token(p);
+            TokenId value = init_push_value(push);
+            if(value == push)
+                init.raw(ed.item(p));
+            else
+                init.tok(value);
+            ed.replace(p, p + 1, std::move(init.out));
+        }
+        ed.replace(h.init_end, h.body_idx);
 
         bool var_limit = (d.flags & FOR_FLAG_LIMIT_VAR) != 0;
         bool var_step = (d.flags & FOR_FLAG_STEP_VAR) != 0;
 
-        std::string exit_label = code[h.for_idx + 2].get_str();
-        std::string body_label = code[h.body_idx].get_str();
+        std::string exit_label = ed.get_str(h.for_idx + 2);
+        std::string body_label = ed.get_str(h.body_idx);
 
         token_builder test(line);
         auto add_limit_cmp = [&](bool gt) {
-            test.tok(gt ? (var_limit ? "TOK_CMP_GT_V" : "TOK_CMP_GT_W")
-                        : (var_limit ? "TOK_CMP_LT_V" : "TOK_CMP_LT_W"));
+            test.tok(gt ? (var_limit ? TokenId::TokCmpGtV
+                                    : TokenId::TokCmpGtW)
+                        : (var_limit ? TokenId::TokCmpLtV
+                                    : TokenId::TokCmpLtW));
             if(var_limit)
-                test.raw(code[h.limit_op]);
+                test.raw(ed.item(h.limit_op));
             else
                 test.word((int16_t)d.limit);
         };
@@ -696,64 +713,66 @@ void mc_rewrite_for_loops(std::vector<codew> &code)
             // The step sign is only known at run time.  The token emits
             // both comparisons; the positive path jumps over the negative
             // one, and the body is the end of the fragment.
-            test.tok(var_limit ? "TOK_VAR_FOR_CMP_V" : "TOK_VAR_FOR_CMP_W");
-            test.raw(code[h.step_op]);
+            test.tok(var_limit ? TokenId::TokVarForCmpV
+                               : TokenId::TokVarForCmpW);
+            test.raw(ed.item(h.step_op));
             test.raw(varn);
             if(var_limit)
-                test.raw(code[h.limit_op]);
+                test.raw(ed.item(h.limit_op));
             else
                 test.word((int16_t)d.limit);
             test.label(exit_label);
         }
         else
         {
-            test.tok("TOK_VAR_LOAD");
+            test.tok(TokenId::TokVarLoad);
             test.raw(varn);
             add_limit_cmp((int16_t)d.step > 0);
             if((int16_t)d.step > 0)
             {
-                test.tok("TOK_BRANCH_NV1");
+                test.tok(TokenId::TokBranchNv1);
                 test.label(exit_label);
             }
             else
             {
-                test.tok("TOK_BRANCH_NV0");
+                test.tok(TokenId::TokBranchNv0);
                 test.label(exit_label);
             }
         }
-        insert_after[h.body_idx] = std::move(test.out);
+        ed.replace(h.body_idx + 1, h.body_idx + 1, std::move(test.out));
 
-        int uline = code[h.next_idx].linenum();
+        int uline = ed.linenum(h.next_idx);
         token_builder update(uline);
         if(var_step)
         {
-            update.tok("TOK_VAR_LOAD");
-            update.raw(code[h.step_op]);
-            update.tok("TOK_ADD_VAR_STORE");
+            update.tok(TokenId::TokVarLoad);
+            update.raw(ed.item(h.step_op));
+            update.tok(TokenId::TokAddVarStore);
             update.raw(varn);
             update.raw(varn);
         }
         else if((int16_t)d.step == 1)
         {
-            update.tok("TOK_INCVAR");
+            update.tok(TokenId::TokIncVar);
             update.raw(varn);
         }
         else if((int16_t)d.step == -1)
         {
-            update.tok("TOK_DECVAR");
+            update.tok(TokenId::TokDecVar);
             update.raw(varn);
         }
         else
         {
-            update.tok("TOK_NUM");
+            update.tok(TokenId::TokNum);
             update.word((int16_t)d.step);
-            update.tok("TOK_ADD_VAR_STORE");
+            update.tok(TokenId::TokAddVarStore);
             update.raw(varn);
             update.raw(varn);
         }
-        update.tok("TOK_JUMP");
+        update.tok(TokenId::TokJump);
         update.label(body_label);
-        insert_at[h.next_idx] = std::move(update.out);
+        ed.replace(h.next_idx, h.next_idx + 3, std::move(update.out));
+        ed.replace(h.exit_idx, h.exit_idx + 1);
     }
 
     // Drop unused markers, leaving the generic FOR initialization intact.
@@ -763,30 +782,9 @@ void mc_rewrite_for_loops(std::vector<codew> &code)
     for(size_t li = 0; li < analysis.loops.size(); li++)
         if(analysis.loops[li].flags & FOR_FLAG_OK)
             ok_markers.insert(analysis.host[li].marker);
-    for(size_t i = 0; i < code.size(); i++)
-    {
-        if(code[i].is_tok("TOK_FOR_VAR") && !ok_markers.count(i))
-        {
-            skip.insert(i);
-            skip.insert(i + 1);
-        }
-    }
+    for(size_t i = 0; i < ed.size(); i++)
+        if(ed.is_token(i, TokenId::TokForVar) && !ok_markers.count(i))
+            ed.replace(i, i + 2);
 
-    std::vector<codew> out;
-    out.reserve(code.size());
-    for(size_t i = 0; i < code.size(); i++)
-    {
-        auto ai = insert_at.find(i);
-        if(ai != insert_at.end())
-            out.insert(out.end(), ai->second.begin(), ai->second.end());
-        if(skip.find(i) == skip.end())
-        {
-            auto ri = replace.find(i);
-            out.push_back(ri == replace.end() ? code[i] : ri->second);
-        }
-        auto af = insert_after.find(i);
-        if(af != insert_after.end())
-            out.insert(out.end(), af->second.begin(), af->second.end());
-    }
-    code.swap(out);
+    ed.apply();
 }

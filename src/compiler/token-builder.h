@@ -20,6 +20,7 @@
 // token-builder.h: Shared IR emission for the peephole and FOR rewrite.
 #pragma once
 #include "codew.h"
+#include "token-id.h"
 #include <string>
 #include <utility>
 #include <vector>
@@ -37,6 +38,7 @@ class token_builder
     int get_line() const { return line; }
 
     void tok(std::string t) { out.push_back(codew::ctok(std::move(t), line)); }
+    void tok(TokenId id) { tok(std::string(token_name(id))); }
     void word(int v) { out.push_back(codew::cword(v, line)); }
     void byte(int v) { out.push_back(codew::cbyte(v, line)); }
     void symbol(std::string s)

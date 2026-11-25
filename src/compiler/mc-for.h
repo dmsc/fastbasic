@@ -48,9 +48,10 @@ struct for_analysis
     std::vector<size_t> cleanup;   // host indices of FOR_EXIT tokens
 };
 
-// Structural analysis without rewriting.  Never modifies `code`.  Only loops
-// at depth < FOR_MAX_DEPTH produce descriptors; deeper loops stay generic.
-for_analysis analyze_for_loops(const std::vector<codew> &code);
+// Structural analysis without rewriting.  Only loops at depth <
+// FOR_MAX_DEPTH produce descriptors; deeper loops stay generic.
+class ir_editor;
+for_analysis analyze_for_loops(ir_editor &ed);
 
 // Propagates conservative single-assignment constants.  Runs before the
 // peephole so that expressions such as `Q-1` fold into literals.
