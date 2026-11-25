@@ -21,6 +21,7 @@
 #pragma once
 
 #include "codew.h"
+#include <string>
 #include <vector>
 
 class parse;
@@ -29,3 +30,8 @@ class parse;
 // target.  When mc is set, s supplies the label information used by the
 // whole-program MC passes.
 void do_peephole(std::vector<codew> &code, bool mc = false, parse *s = nullptr);
+
+// Host-only generator for the Atari MC compiler: serialize the MC peephole
+// phases, token map and validation result.  `mapfile` is the ld65 map used to
+// obtain the parser token numbers.  Returns 0 on success.
+int dump_mc_peephole(const std::string &outfile, const std::string &mapfile);

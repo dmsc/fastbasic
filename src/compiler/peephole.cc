@@ -20,10 +20,16 @@
 
 #include "peephole.h"
 #include "mc-for.h"
+#include "mc-tokens.h"
 #include "parser.h"
 #include "peephole-patterns.h"
+#include <algorithm>
+#include <cstring>
+#include <fstream>
+#include <iomanip>
 #include <map>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -1017,4 +1023,402 @@ void do_peephole(std::vector<codew> &code, bool mc, parse *s)
         mc_rewrite_for_loops(code);
     if(mc && s)
         remove_proc_call_args(*s);
+}
+
+namespace
+{
+bool parse_hex_word(const std::string &s, int &value)
+{
+    if(s.empty())
+        return false;
+    size_t pos = 0;
+    try
+    {
+        unsigned long v = std::stoul(s, &pos, 16);
+        if(pos != s.size() || v > 0xFFFF)
+            return false;
+        value = (int)v;
+        return true;
+    }
+    catch(...)
+    {
+        return false;
+    }
+}
+
+std::map<std::string, int> read_token_map(const std::string &file)
+{
+    std::map<std::string, int> ids;
+    std::ifstream in(file);
+    std::string line;
+    while(std::getline(in, line))
+    {
+        std::istringstream words(line);
+        std::string word, next;
+        while(words >> word)
+        {
+            if(word.compare(0, 4, "TOK_") != 0)
+                continue;
+            if(!(words >> next))
+                break;
+            int value;
+            if(parse_hex_word(next, value))
+                ids.emplace(word, value);
+        }
+    }
+    return ids;
+}
+
+std::string hex_bytes(const std::vector<int> &bytes)
+{
+    std::ostringstream out;
+    out << std::hex << std::uppercase << std::setfill('0');
+    for(size_t i = 0; i < bytes.size(); i++)
+    {
+        if(i)
+            out << ' ';
+        out << std::setw(2) << (bytes[i] & 0xFF);
+    }
+    return out.str();
+}
+
+bool capture_is_operand(char kind, char cap)
+{
+    if(cap == 'a')
+        return true;
+    switch(kind)
+    {
+    case 'w': return cap == 'w' || cap == 'W' || cap == 'c';
+    case 'l': return cap == 'l';
+    case 'b': return cap == 'b' || cap == 'B';
+    case 'v': return cap == 'v';
+    case 's': return cap == 's';
+    case 'f': return false;
+    default: return false;
+    }
+}
+} // namespace
+
+int dump_mc_peephole(const std::string &outfile, const std::string &mapfile)
+{
+    std::map<std::string, int> ids = read_token_map(mapfile);
+    if(ids.empty())
+    {
+        std::cerr << "mc-dump-peephole: cannot read token map '" << mapfile
+                  << "'\n";
+        return 1;
+    }
+
+    std::vector<peep_rules> phases;
+    phases.emplace_back("expand-push", make_expand_push_rules());
+    phases.emplace_back("expand-number", make_expand_number_rules());
+    phases.emplace_back("mc-pre", make_mc_pre_rules(true));
+    phases.emplace_back("label-target", make_label_target_rules());
+    phases.emplace_back("iochn", make_iochn_rules());
+    phases.emplace_back("main", make_peephole_rules(true));
+    phases.emplace_back("print-char", make_print_char_rules());
+    phases.emplace_back("shorten-number", make_shorten_number_rules(true));
+    phases.emplace_back("fold-push", make_fold_push_rules());
+    phases.emplace_back("fold-saddr", make_fold_saddr_rules());
+
+    // Tokens used in patterns/replacements but not present in the linker map
+    // are MC-only tokens.  Assign them 128..191 in a stable order.
+    std::set<std::string> used;
+    for(auto &p : phases)
+        for(auto &r : p.rule_list())
+        {
+            for(auto &i : r.pattern.describe())
+                if(i.type == 't')
+                    used.insert(i.value);
+            for(auto &i : r.replacement)
+                if(!i.capture)
+                    used.insert(i.value);
+        }
+
+    std::set<std::string> parser_names;
+    for(auto &n : ids)
+        parser_names.insert(n.first);
+
+    for(auto &n : mc_token_names())
+        used.insert(n);
+
+    std::set<std::string> extra;
+    for(auto &n : used)
+        if(ids.find(n) == ids.end())
+            extra.insert(n);
+
+    // The parser token values are byte offsets of 2-byte JUMPTAB entries and
+    // can go above 191 (TOK_INT_STR is 192, TOK_XIO is 196).  The peephole
+    // pattern table therefore uses a dense pattern-ID space, independent of
+    // the bytecode token values.  Dense IDs stay below 192; matcher opcodes
+    // use 192..255.
+    std::vector<std::pair<int, std::string>> parser_order;
+    for(auto &t : ids)
+        parser_order.emplace_back(t.second, t.first);
+    std::sort(parser_order.begin(), parser_order.end());
+
+    std::map<std::string, int> dense;
+    std::map<std::string, int> ir_ids;
+    std::set<int> used_ir;
+    int next_dense = 0;
+    for(auto &t : parser_order)
+    {
+        dense[t.second] = next_dense++;
+        ir_ids[t.second] = t.first;
+        used_ir.insert(t.first);
+    }
+
+    // MC-only tokens use unused bytecode values for the IR and their own
+    // dense pattern IDs.  The parser values are even, but skip any used value.
+    int next_ir = 1;
+    for(auto &n : extra)
+    {
+        dense[n] = next_dense++;
+        while(next_ir < 256 && used_ir.count(next_ir))
+            next_ir += 2;
+        if(next_ir >= 256)
+        {
+            std::cerr << "mc-dump-peephole: no free bytecode value for " << n
+                      << "\n";
+            return 1;
+        }
+        ir_ids[n] = next_ir;
+        used_ir.insert(next_ir);
+        next_ir += 2;
+    }
+    if(next_dense >= 192)
+    {
+        std::cerr << "mc-dump-peephole: too many tokens for pattern space\n";
+        return 1;
+    }
+
+    std::ofstream out(outfile);
+    if(!out)
+    {
+        std::cerr << "mc-dump-peephole: cannot write '" << outfile << "'\n";
+        return 1;
+    }
+
+    std::vector<std::string> errors;
+    std::vector<std::pair<int, std::string>> token_order;
+    for(auto &t : dense)
+        token_order.emplace_back(t.second, t.first);
+    std::sort(token_order.begin(), token_order.end());
+
+    out << "# MC peephole dump v1\n"
+        << "# token-map: " << mapfile << "\n"
+        << "# phases: " << phases.size() << "\n"
+        << "# token-layout: pid ir name layout origin\n";
+
+    out << "\n[tokens]\n";
+    for(auto &t : token_order)
+    {
+        auto layout = mc_operand_pattern(t.second);
+        out << t.first << ' ' << ir_ids[t.second] << ' ' << t.second << ' '
+            << (layout ? layout : "?") << ' '
+            << (parser_names.count(t.second) ? "parser" : "mc") << '\n';
+    }
+
+    size_t rule_count = 0;
+    for(auto &phase : phases)
+    {
+        out << "\n[phase " << phase.phase_name() << "]\n";
+        size_t rule_index = 0;
+        for(auto &rule : phase.rule_list())
+        {
+            auto items = rule.pattern.describe();
+            std::map<std::string, int> slots;
+            std::map<std::string, char> slot_kind;
+            int slot_count = 0;
+            for(auto &i : items)
+                if(i.type != 't' && !i.name.empty() &&
+                   slots.find(i.name) == slots.end())
+                {
+                    slots[i.name] = slot_count++;
+                    slot_kind[i.name] = i.type;
+                }
+
+            // Validate token/capture compatibility.
+            for(size_t k = 0; k < items.size(); k++)
+            {
+                if(items[k].type != 't')
+                    continue;
+                if(dense.find(items[k].value) == dense.end())
+                {
+                    errors.push_back("unknown token " + items[k].value +
+                                     " in " + phase.phase_name() + ":" +
+                                     std::to_string(rule_index));
+                    continue;
+                }
+                auto layout = mc_operand_pattern(items[k].value);
+                if(!layout)
+                {
+                    errors.push_back("missing layout for " +
+                                     items[k].value + " in " +
+                                     phase.phase_name() + ":" +
+                                     std::to_string(rule_index));
+                    continue;
+                }
+                size_t n = std::strlen(layout);
+                if(n == 0)
+                    continue;
+                if(k + 1 == items.size())
+                    continue; // intentional token-only rule
+                if(k + 1 + n > items.size())
+                {
+                    errors.push_back("truncated operands for " +
+                                     items[k].value + " in " +
+                                     phase.phase_name() + ":" +
+                                     std::to_string(rule_index));
+                    continue;
+                }
+                bool all_captures = true;
+                for(size_t j = 0; j < n; j++)
+                    if(items[k + 1 + j].type == 't')
+                        all_captures = false;
+                if(!all_captures)
+                {
+                    errors.push_back("non-capture operand for " +
+                                     items[k].value + " in " +
+                                     phase.phase_name() + ":" +
+                                     std::to_string(rule_index));
+                    continue;
+                }
+                for(size_t j = 0; j < n; j++)
+                    if(!capture_is_operand(layout[j], items[k + 1 + j].type))
+                        errors.push_back(
+                            "capture kind " +
+                            std::string(1, items[k + 1 + j].type) + " for " +
+                            items[k].value + " operand " + std::to_string(j) +
+                            " (layout " + layout + ") in " +
+                            phase.phase_name() + ":" +
+                            std::to_string(rule_index));
+                k += n;
+            }
+
+            for(auto &i : items)
+                if(i.type == 'e' && dense.find(i.value) == dense.end())
+                    errors.push_back("unknown span terminator " + i.value +
+                                     " in " + phase.phase_name() + ":" +
+                                     std::to_string(rule_index));
+
+            std::vector<int> pattern_bytes;
+            for(auto &i : items)
+            {
+                switch(i.type)
+                {
+                case 't':
+                    pattern_bytes.push_back(dense[i.value]);
+                    break;
+                case 'w': pattern_bytes.push_back(193); break;
+                case 'W': pattern_bytes.push_back(194); break;
+                case 'c': pattern_bytes.push_back(195); break;
+                case 'b': pattern_bytes.push_back(196); break;
+                case 'B': pattern_bytes.push_back(197); break;
+                case 'v': pattern_bytes.push_back(198); break;
+                case 'l': pattern_bytes.push_back(199); break;
+                case 'L': pattern_bytes.push_back(200); break;
+                case 's': pattern_bytes.push_back(201); break;
+                case 'a': pattern_bytes.push_back(202); break;
+                case 'e':
+                    pattern_bytes.push_back(203);
+                    pattern_bytes.push_back(dense[i.value]);
+                    break;
+                default:
+                    errors.push_back("unknown pattern item in " +
+                                     phase.phase_name() + ":" +
+                                     std::to_string(rule_index));
+                    continue;
+                }
+                if(i.type != 't' && i.type != 'e')
+                    pattern_bytes.push_back(slots[i.name]);
+                else if(i.type == 'e')
+                    pattern_bytes.push_back(slots[i.name]);
+            }
+            pattern_bytes.push_back(192); // MATCH_END
+
+            std::vector<int> replacement_bytes;
+            std::ostringstream replacement_text;
+            bool has_action = (bool)rule.action;
+            if(!has_action)
+            {
+                for(auto &r : rule.replacement)
+                {
+                    if(r.capture)
+                    {
+                        if(slots.find(r.value) == slots.end())
+                        {
+                            errors.push_back(
+                                "replacement capture " + r.value +
+                                " not in pattern in " + phase.phase_name() +
+                                ":" + std::to_string(rule_index));
+                            continue;
+                        }
+                        replacement_text << '$' << r.value;
+                        if(r.mode)
+                            replacement_text << ':' << r.mode;
+                        replacement_text << ' ';
+                        if(r.mode == 'w')
+                        {
+                            replacement_bytes.push_back(206);
+                            replacement_bytes.push_back(slots[r.value]);
+                        }
+                        else if(r.mode == 'b')
+                        {
+                            replacement_bytes.push_back(207);
+                            replacement_bytes.push_back(slots[r.value]);
+                        }
+                        else
+                        {
+                            replacement_bytes.push_back(208);
+                            replacement_bytes.push_back(slots[r.value]);
+                        }
+                    }
+                    else
+                    {
+                        replacement_text << r.value << ' ';
+                        auto it = dense.find(r.value);
+                        if(it == dense.end())
+                        {
+                            errors.push_back(
+                                "unknown replacement token " + r.value +
+                                " in " + phase.phase_name() + ":" +
+                                std::to_string(rule_index));
+                            continue;
+                        }
+                        replacement_bytes.push_back(it->second);
+                    }
+                }
+            }
+
+            out << "\n[rule " << phase.phase_name() << ":" << rule_index
+                << "]\n";
+            out << "pattern: " << rule.pattern.source_text() << '\n';
+            out << "first: " << rule.pattern.first() << '\n';
+            out << "slots:";
+            for(auto &s : slots)
+                out << ' ' << s.first << '=' << s.second << ':'
+                    << slot_kind[s.first];
+            out << '\n';
+            out << "action: " << (has_action ? 1 : 0) << '\n';
+            out << "guard: " << (rule.condition ? 1 : 0) << '\n';
+            out << "pattern-bytes: " << hex_bytes(pattern_bytes) << '\n';
+            out << "replacement: " << replacement_text.str() << '\n';
+            out << "replacement-bytes: " << hex_bytes(replacement_bytes)
+                << '\n';
+            rule_count++;
+            rule_index++;
+        }
+    }
+
+    out << "\n# rules: " << rule_count << "\n";
+    out << "# validator-errors: " << errors.size() << "\n";
+    for(auto &e : errors)
+        out << "# ERROR: " << e << '\n';
+
+    if(!errors.empty())
+        std::cerr << "mc-dump-peephole: " << errors.size()
+                  << " pattern validation error(s), see " << outfile
+                  << "\n";
+    return errors.empty() ? 0 : 1;
 }

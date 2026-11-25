@@ -920,3 +920,22 @@ usage) because the MC runtime removes the interpreter and jump table.
 - No code changes yet.  The first step is a cross-compiler
   `-mc-dump-peephole` option plus the shared token-ID/layout map and a
   capture/layout validator.
+
+## 2026-11-24 — Atari MC Phase 0: peephole dump
+
+- Added `-mc-dump-peephole:<file>` and `-mc-token-map:<file>` to the cross
+  compiler.  The dump serializes every MC peephole phase: token map, dense
+  pattern IDs, IR byte values, layouts, source patterns, compiled pattern
+  bytes, replacements, capture slots, action/guard flags and a validation
+  summary.
+- Added the capture/layout validator.  It reports `157` MC rules and zero
+  errors on the current corpus.
+- Found that parser token values are `JUMPTAB` byte offsets, not a dense
+  0..127 range: the current int map reaches `TOK_INT_STR = 192` and
+  `TOK_XIO = 196`.  The dump therefore uses a separate dense pattern-ID space
+  below 192; matcher opcodes start at 192.  MC-only tokens get unused byte
+  values for the IR and their own pattern IDs.
+- Added `tools/check-mc-peephole.sh` to verify the dump and validator; updated
+  the design record with the token-ID finding.
+- No codegen changes.  `make test` 179/179, `make test-mc` 179/179, baseline
+  0 differences (568 files), token/operand/coverage checks pass.

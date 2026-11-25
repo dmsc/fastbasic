@@ -127,6 +127,12 @@ class peep_pattern
     std::vector<item> items;
 
   public:
+    struct item_view
+    {
+        char type;
+        std::string value;
+        std::string name;
+    };
     explicit peep_pattern(std::string p) : source(std::move(p))
     {
         std::istringstream in(source);
@@ -190,6 +196,33 @@ class peep_pattern
     }
 
     const std::string &source_text() const { return source; }
+
+    std::vector<item_view> describe() const
+    {
+        std::vector<item_view> ret;
+        ret.reserve(items.size());
+        for(auto &i : items)
+        {
+            char type = '?';
+            switch(i.type)
+            {
+            case item::token: type = 't'; break;
+            case item::word: type = 'w'; break;
+            case item::word_any: type = 'W'; break;
+            case item::byte_range: type = 'c'; break;
+            case item::byte: type = 'b'; break;
+            case item::byte_any: type = 'B'; break;
+            case item::varn: type = 'v'; break;
+            case item::label: type = 'l'; break;
+            case item::label_marker: type = 'L'; break;
+            case item::string: type = 's'; break;
+            case item::any: type = 'a'; break;
+            case item::span: type = 'e'; break;
+            }
+            ret.push_back({type, i.value, i.name});
+        }
+        return ret;
+    }
 
     bool match(std::vector<codew> &code, size_t current, peep_match &out) const
     {
@@ -496,6 +529,9 @@ class peep_rules
                 std::cerr << "peephole pattern [" << name << "] #" << i
                           << ": " << rules[i].pattern.source_text() << "\n";
     }
+
+    const std::string &phase_name() const { return name; }
+    const std::vector<peep_rule> &rule_list() const { return rules; }
     bool apply(std::vector<codew> &code, size_t current, peep_state &state,
                std::vector<codew> &repl, size_t &begin, size_t &end,
                bool &modified) const

@@ -196,6 +196,15 @@ const token_info token_table[] = {
 };
 } // namespace
 
+std::vector<std::string> mc_token_names()
+{
+    std::vector<std::string> ret;
+    ret.reserve(sizeof(token_table) / sizeof(token_table[0]));
+    for(const auto &t : token_table)
+        ret.push_back(std::string("TOK_") + t.name);
+    return ret;
+}
+
 const char *mc_operand_pattern(const std::string &tok)
 {
     static const std::map<std::string, const char *> map = [] {

@@ -39,6 +39,9 @@ class parse;
 // An empty pattern means "no operands".
 const char *mc_operand_pattern(const std::string &tok);
 
+// Returns every token name in the MC operand table, prefixed with "TOK_".
+std::vector<std::string> mc_token_names();
+
 // Checks that every token in the IR is followed by exactly the operands
 // declared in the MC operand table.  Data blocks (labels placed in the DATA
 // segment) are skipped.  Returns an empty string on success, or a diagnostic

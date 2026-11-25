@@ -34,8 +34,14 @@ Non-goals for the first version:
   `FLOAT` and `EQ_BYTE` special cases.
 - `mc-tokens.cc` has 92 operand-table entries with these layouts:
   `""`, `b`, `v`, `w`, `l`, `f`, `s`, `vv`, `vl`, `wl`.
-- Parser tokens are 0..127.  MC-only/internal tokens fit in 128..191.
-  Special matcher opcodes can use 192..255.
+- The parser token values are the byte offsets of the 2-byte `JUMPTAB`
+  entries.  They are not dense: the current int build reaches `TOK_INT_STR`
+  = 192 and `TOK_XIO` = 196.  The 128-token budget is a count, not a range.
+- The peephole pattern table therefore uses a **dense pattern ID** (`pid`)
+  space, independent of the IR token values.  `pid` stays below 192; matcher
+  opcodes use 192..255.
+- MC-only tokens get unused bytecode values for the IR and their own dense
+  pattern IDs.  The dump assigns both.
 - The cross compiler's runtime symbols (`EXE_*`, `stack_l`, `clear_data`, ...)
   are resolved by the linker.  On the Atari the full runtime is shipped at a
   fixed address, so those operands are already final numbers; there are no
@@ -102,10 +108,15 @@ reference's target address when code moves.
 
 ### 3.1 Token IDs
 
-- 0..127: parser tokens, in the existing `TOK_*` order.
-- 128..191: MC-only/internal tokens (`FOR_VAR`, `CMP_GT_W`, `BRANCH_NV*`,
-  `ADD_VAR_STORE`, `CMP_*_V`, etc.).
+- 0..196 (even): parser token values, as byte offsets of the `JUMPTAB`
+  entries.  They are not dense and can exceed 191.
+- unused byte values (normally odd): MC-only/internal tokens (`FOR_VAR`,
+  `CMP_GT_W`, `BRANCH_NV*`, `ADD_VAR_STORE`, `CMP_*_V`, etc.) in the IR.
+- 0..191 (dense): peephole **pattern IDs**.  Parser tokens and MC-only
+  tokens each get one; this is independent of the IR byte value.
 - 192..255: matcher opcodes, not tokens.
+- The generated token map must therefore carry `(pid, ir_value, name, layout,
+  origin)`.
 
 Generate a single mapping usable by both the host and the Atari:
 `token_id -> {name, operand_layout}`.  The host side can use the existing
@@ -161,7 +172,8 @@ A rule-table entry stores:
 - guard ID (0 = none);
 - number of capture slots and their names/kinds.
 
-Simple replacements are a byte stream of token IDs and `$slot` references.  A
+Simple replacements are a byte stream of **dense pattern IDs** (`pid`) and
+`$slot` references.  A
 `$label slot` replacement creates a label reference at the new output position;
 a `$var slot` replacement records a variable fixup.  Complex rules use an
 action ID.
@@ -396,14 +408,14 @@ Document the minimum RAM and produce a clear "program too large for MC" error.
 
 ### Phase 0: design data and dump
 
-- token ID/layout generator;
+- token `pid`/IR-value/layout generator;
 - `-mc-dump-peephole` (or `mc-peepgen`);
 - capture/layout validator;
 - measure MC runtime blob, template table, rule table, compiler free memory;
 - write this design record.
 
 Acceptance: dump is stable; normal build/test unchanged; validator passes on
-all 156 rules; memory measurements recorded.
+all generated rules; memory measurements recorded.
 
 ### Phase 1: 6502 matcher and simple rules
 
@@ -465,7 +477,7 @@ byte-identical; `fbi.xex` unchanged.
 Yes: start with the cross-compiler peephole dump, but include the token
 layout map and the rule manifest in the same tool.  The first commit should:
 
-1. add the token-ID/layout map (generated/shared);
+1. add the token `pid`/IR-value/layout map (generated/shared);
 2. add `-mc-dump-peephole` (or `mc-peepgen`) that serializes the MC rule
    tables: patterns, replacements, captures, guard/action IDs, first-token
    index, source text;
