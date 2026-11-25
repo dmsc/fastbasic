@@ -20,6 +20,7 @@
 // mc-for.cc: MC constant-limit FOR optimization
 
 #include "mc-for.h"
+#include "for-rule.h"
 #include "ir-editor.h"
 #include "mc-tokens.h"
 #include "token-builder.h"
@@ -697,6 +698,222 @@ for_analysis analyze_for_loops(ir_editor &ed)
 
     return result;
 }
+namespace
+{
+struct for_state
+{
+    ir_editor &ed;
+    const for_analysis &analysis;
+    const for_desc &desc;
+    const for_host &host;
+    int line;
+    int uline;
+    codew varn;
+    std::string exit_label;
+    std::string body_label;
+    std::vector<codew> next_repl;
+
+    for_state(ir_editor &e, const for_analysis &a, const for_desc &d,
+              const for_host &h)
+        : ed(e), analysis(a), desc(d), host(h),
+          line(e.linenum(h.for_idx)), uline(e.linenum(h.next_idx)),
+          varn(e.item(h.marker + 1)),
+          exit_label(e.get_str(h.for_idx + 2)),
+          body_label(e.get_str(h.body_idx))
+    {
+    }
+};
+
+// Init: remove the marker/limit/step/FOR prefix and turn the fused address
+// push into the equivalent value load.
+static void for_act_init(for_state &s)
+{
+    ir_editor &ed = s.ed;
+    const for_host &h = s.host;
+    ed.replace(h.marker, h.marker + 4);
+    size_t p = h.marker + 4;
+    if(ed.is_token(p, TokenId::TokPush))
+        ed.replace(p, p + 1);
+    else
+    {
+        token_builder init(s.line);
+        TokenId push = ed.token(p);
+        TokenId value = init_push_value(push);
+        if(value == push)
+            init.raw(ed.item(p));
+        else
+            init.tok(value);
+        ed.replace(p, p + 1, std::move(init.out));
+    }
+    ed.replace(h.init_end, h.body_idx);
+}
+
+// Test: emit the pre-test after the body label.
+static void for_act_test(for_state &s)
+{
+    ir_editor &ed = s.ed;
+    const for_desc &d = s.desc;
+    const for_host &h = s.host;
+    bool var_limit = (d.flags & FOR_FLAG_LIMIT_VAR) != 0;
+    bool var_step = (d.flags & FOR_FLAG_STEP_VAR) != 0;
+
+    token_builder test(s.line);
+    auto add_limit_cmp = [&](bool gt) {
+        test.tok(gt ? (var_limit ? TokenId::TokCmpGtV : TokenId::TokCmpGtW)
+                    : (var_limit ? TokenId::TokCmpLtV : TokenId::TokCmpLtW));
+        if(var_limit)
+            test.raw(ed.item(h.limit_op));
+        else
+            test.word((int16_t)d.limit);
+    };
+
+    if(var_step)
+    {
+        // The step sign is only known at run time.  The token emits both
+        // comparisons; the positive path jumps over the negative one, and
+        // the body is the end of the fragment.
+        test.tok(var_limit ? TokenId::TokVarForCmpV
+                           : TokenId::TokVarForCmpW);
+        test.raw(ed.item(h.step_op));
+        test.raw(s.varn);
+        if(var_limit)
+            test.raw(ed.item(h.limit_op));
+        else
+            test.word((int16_t)d.limit);
+        test.label(s.exit_label);
+    }
+    else
+    {
+        test.tok(TokenId::TokVarLoad);
+        test.raw(s.varn);
+        add_limit_cmp((int16_t)d.step > 0);
+        if((int16_t)d.step > 0)
+        {
+            test.tok(TokenId::TokBranchNv1);
+            test.label(s.exit_label);
+        }
+        else
+        {
+            test.tok(TokenId::TokBranchNv0);
+            test.label(s.exit_label);
+        }
+    }
+    ed.replace(h.body_idx + 1, h.body_idx + 1, std::move(test.out));
+}
+
+// Update: build the variable update into next_repl; the next action appends
+// the back jump and replaces the TOK_FOR_NEXT/CJUMP/word sequence.
+static void for_act_update(for_state &s)
+{
+    ir_editor &ed = s.ed;
+    const for_desc &d = s.desc;
+    const for_host &h = s.host;
+    bool var_step = (d.flags & FOR_FLAG_STEP_VAR) != 0;
+
+    token_builder update(s.uline);
+    if(var_step)
+    {
+        update.tok(TokenId::TokVarLoad);
+        update.raw(ed.item(h.step_op));
+        update.tok(TokenId::TokAddVarStore);
+        update.raw(s.varn);
+        update.raw(s.varn);
+    }
+    else if((int16_t)d.step == 1)
+    {
+        update.tok(TokenId::TokIncVar);
+        update.raw(s.varn);
+    }
+    else if((int16_t)d.step == -1)
+    {
+        update.tok(TokenId::TokDecVar);
+        update.raw(s.varn);
+    }
+    else
+    {
+        update.tok(TokenId::TokNum);
+        update.word((int16_t)d.step);
+        update.tok(TokenId::TokAddVarStore);
+        update.raw(s.varn);
+        update.raw(s.varn);
+    }
+    s.next_repl = std::move(update.out);
+}
+
+// Next: finish the NEXT rewrite and remove the trailing FOR_EXIT token.
+static void for_act_next(for_state &s)
+{
+    token_builder next(s.uline);
+    next.raw(s.next_repl);
+    next.tok(TokenId::TokJump);
+    next.label(s.body_label);
+    s.ed.replace(s.host.next_idx, s.host.next_idx + 3, std::move(next.out));
+    s.ed.replace(s.host.exit_idx, s.host.exit_idx + 1);
+}
+
+// Cleanup: remove the FOR_EXIT tokens of the rewritten loop's RETURN sites.
+static void for_act_cleanup(for_state &s)
+{
+    for(size_t k = 0; k < s.desc.cleanup_count; k++)
+    {
+        size_t c = s.analysis.cleanup[s.desc.cleanup_start + k];
+        s.ed.replace(c, c + 1);
+    }
+}
+
+static bool for_guard_ok(uint8_t guard, const for_desc &d)
+{
+    switch(guard)
+    {
+    case FOR_GUARD_NONE:
+        return true;
+    case FOR_GUARD_TEST_CONST:
+        return !(d.flags & (FOR_FLAG_LIMIT_VAR | FOR_FLAG_STEP_VAR));
+    case FOR_GUARD_TEST_VAR:
+        return (d.flags & (FOR_FLAG_LIMIT_VAR | FOR_FLAG_STEP_VAR)) != 0;
+    case FOR_GUARD_UPDATE_CONST:
+        return !(d.flags & FOR_FLAG_STEP_VAR);
+    case FOR_GUARD_UPDATE_VAR:
+        return (d.flags & FOR_FLAG_STEP_VAR) != 0;
+    case FOR_GUARD_CLEANUP:
+        return d.cleanup_count > 0;
+    case FOR_GUARD_KEEP:
+        return !(d.flags & FOR_FLAG_OK);
+    }
+    return false;
+}
+
+static void apply_for_rules(for_state &s)
+{
+    for(const auto &r : for_rules)
+    {
+        if(!for_guard_ok(r.guard_id, s.desc))
+            continue;
+        switch(r.action_id)
+        {
+        case FOR_ACT_INIT:
+            for_act_init(s);
+            break;
+        case FOR_ACT_TEST_CONST:
+        case FOR_ACT_TEST_VAR:
+            for_act_test(s);
+            break;
+        case FOR_ACT_UPDATE_CONST:
+        case FOR_ACT_UPDATE_VAR:
+            for_act_update(s);
+            break;
+        case FOR_ACT_NEXT:
+            for_act_next(s);
+            break;
+        case FOR_ACT_CLEANUP:
+            for_act_cleanup(s);
+            break;
+        case FOR_ACT_KEEP_GENERIC:
+            break;
+        }
+    }
+}
+} // namespace
 
 void mc_rewrite_for_loops(std::vector<codew> &code)
 {
@@ -708,117 +925,10 @@ void mc_rewrite_for_loops(std::vector<codew> &code)
     for(size_t li = 0; li < analysis.loops.size(); li++)
     {
         const for_desc &d = analysis.loops[li];
-        const for_host &h = analysis.host[li];
         if(!(d.flags & FOR_FLAG_OK))
             continue;
-        int line = ed.linenum(h.for_idx);
-        codew varn = ed.item(h.marker + 1);
-
-        for(size_t k = 0; k < d.cleanup_count; k++)
-        {
-            size_t c = analysis.cleanup[d.cleanup_start + k];
-            ed.replace(c, c + 1);
-        }
-        ed.replace(h.marker, h.marker + 4);
-        size_t p = h.marker + 4;
-        if(ed.is_token(p, TokenId::TokPush))
-            ed.replace(p, p + 1);
-        else
-        {
-            token_builder init(line);
-            TokenId push = ed.token(p);
-            TokenId value = init_push_value(push);
-            if(value == push)
-                init.raw(ed.item(p));
-            else
-                init.tok(value);
-            ed.replace(p, p + 1, std::move(init.out));
-        }
-        ed.replace(h.init_end, h.body_idx);
-
-        bool var_limit = (d.flags & FOR_FLAG_LIMIT_VAR) != 0;
-        bool var_step = (d.flags & FOR_FLAG_STEP_VAR) != 0;
-
-        std::string exit_label = ed.get_str(h.for_idx + 2);
-        std::string body_label = ed.get_str(h.body_idx);
-
-        token_builder test(line);
-        auto add_limit_cmp = [&](bool gt) {
-            test.tok(gt ? (var_limit ? TokenId::TokCmpGtV
-                                    : TokenId::TokCmpGtW)
-                        : (var_limit ? TokenId::TokCmpLtV
-                                    : TokenId::TokCmpLtW));
-            if(var_limit)
-                test.raw(ed.item(h.limit_op));
-            else
-                test.word((int16_t)d.limit);
-        };
-
-        if(var_step)
-        {
-            // The step sign is only known at run time.  The token emits
-            // both comparisons; the positive path jumps over the negative
-            // one, and the body is the end of the fragment.
-            test.tok(var_limit ? TokenId::TokVarForCmpV
-                               : TokenId::TokVarForCmpW);
-            test.raw(ed.item(h.step_op));
-            test.raw(varn);
-            if(var_limit)
-                test.raw(ed.item(h.limit_op));
-            else
-                test.word((int16_t)d.limit);
-            test.label(exit_label);
-        }
-        else
-        {
-            test.tok(TokenId::TokVarLoad);
-            test.raw(varn);
-            add_limit_cmp((int16_t)d.step > 0);
-            if((int16_t)d.step > 0)
-            {
-                test.tok(TokenId::TokBranchNv1);
-                test.label(exit_label);
-            }
-            else
-            {
-                test.tok(TokenId::TokBranchNv0);
-                test.label(exit_label);
-            }
-        }
-        ed.replace(h.body_idx + 1, h.body_idx + 1, std::move(test.out));
-
-        int uline = ed.linenum(h.next_idx);
-        token_builder update(uline);
-        if(var_step)
-        {
-            update.tok(TokenId::TokVarLoad);
-            update.raw(ed.item(h.step_op));
-            update.tok(TokenId::TokAddVarStore);
-            update.raw(varn);
-            update.raw(varn);
-        }
-        else if((int16_t)d.step == 1)
-        {
-            update.tok(TokenId::TokIncVar);
-            update.raw(varn);
-        }
-        else if((int16_t)d.step == -1)
-        {
-            update.tok(TokenId::TokDecVar);
-            update.raw(varn);
-        }
-        else
-        {
-            update.tok(TokenId::TokNum);
-            update.word((int16_t)d.step);
-            update.tok(TokenId::TokAddVarStore);
-            update.raw(varn);
-            update.raw(varn);
-        }
-        update.tok(TokenId::TokJump);
-        update.label(body_label);
-        ed.replace(h.next_idx, h.next_idx + 3, std::move(update.out));
-        ed.replace(h.exit_idx, h.exit_idx + 1);
+        for_state state(ed, analysis, d, analysis.host[li]);
+        apply_for_rules(state);
     }
 
     // Drop unused markers, leaving the generic FOR initialization intact.
