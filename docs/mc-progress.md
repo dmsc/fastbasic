@@ -939,3 +939,29 @@ usage) because the MC runtime removes the interpreter and jump table.
   the design record with the token-ID finding.
 - No codegen changes.  `make test` 179/179, `make test-mc` 179/179, baseline
   0 differences (568 files), token/operand/coverage checks pass.
+
+## 2026-11-25 — Atari MC design revision
+
+- Replaced the temporary `pid`/IR split and runtime-token translation with a
+  generated MC token enum: parser tokens use the syntax wordlist IDs,
+  internal tokens use 128..191, and matcher/action opcodes use 192..255.
+- The IR walker exposes zero-length label-target items from a sorted side
+  table; it keeps a monotonic next-label pointer instead of searching on every
+  call.  This is required by the `%L` rules and the `%a:dead` guards that fire
+  in MC mode.
+- Removed the need for source-line metadata: removing the `valid_span` line
+  check leaves `make test` and `make test-mc` at 179/179 and the bytecode
+  baseline at 0 differences (568 files).  The experimental host change was
+  reverted; the Atari port omits the check.
+- DATA uses an internal `TOK_DATA` token with a 2-byte length, backpatched at
+  `E_POP_PROC_DATA`; the walker skips the opaque bytes.
+- IR-to-MC expansion is in place with a 256-byte staging buffer and a gap:
+  the remaining IR and label tables move up by 256-byte multiples, label
+  target/patch offsets shift with each move, and final values are patched
+  after expansion.
+- Runtime output prefers reusing the compiler's full MC runtime image at the
+  fixed output base, with patches for `compiled_num_vars`,
+  `compiled_var_page` and `bytecode_start`; a separate flat blob is the
+  fallback.
+- Rewrote `docs/mc-atari-design.md` with the detailed walker, peephole,
+  label/variable, gap-buffer, runtime and validation design.

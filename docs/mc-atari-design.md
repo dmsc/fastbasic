@@ -1,159 +1,483 @@
-# Atari-hosted MC compiler: design and plan
+# Atari-hosted MC compiler: design and implementation
 
-Status: proposed design record.  Supersedes the "No peephole on the Atari"
-assumption in `MC-CODEGEN-PLAN.md` Stage 7.
+Status: current design record.  Supersedes the earlier `pid`/translation and
+line-buffer design.  Implementation tracking: `MC-ATARI-PLAN.md`.
 
-Goal: let the Atari-hosted command-line compilers (`fbc.xex`, `fbci.xex`)
-compile BASIC to native 6502 code and write a standalone XEX, using the same
-MC backend and optimization behaviour as the cross compiler `fastbasic -mc`.
+Goal: the Atari-hosted command-line compilers (`fbc.xex`, `fbci.xex`) compile
+BASIC to native 6502 code and write standalone MC XEX files using the same IR,
+peephole rules and MC templates as the cross compiler.  The IDE
+(`fb.xex`/`fbi.xex`) remains bytecode permanently.  At the end of the project
+the command-line compilers are MC-only; bytecode compilation remains available
+from the IDE.
 
 Non-goals for the first version:
 
-- no MC in the IDE (`fb.xex`/`fbi.xex` stays bytecode permanently);
-- no ROM, cartridge or Atari 5200 MC output (Stage 8);
-- no custom-assembly linking on the Atari;
-- floating point can be a later phase; integer MC comes first.
+- MC in the IDE;
+- ROM/cartridge/5200 output;
+- an assembler or linker on the Atari;
+- a typed IR;
+- selective runtime linking in the native compiler.
+
+---------------------------------------------------------------------------
 
 ## 1. Verified constraints
 
-- `fbc.xex` is about 8.1 KB and `fbci.xex` about 6.5 KB; the command-line
-  compiler has roughly 40 KB of main memory available after its own runtime.
-- The Atari compiler currently produces bytecode in a single buffer
-  (`MemStart`/`MemEnd`/`NewPtr`) and writes a pre-linked bytecode runtime
-  header plus the compiled bytes.  There is no assembler or linker on the
-  Atari.
-- The cross compiler's MC path is:
-  parser -> bytecode IR -> peephole/whole-program passes -> MC templates ->
-  assembly -> `ca65`/`ld65` -> XEX.
-- The peephole currently has about 156 rules: 95 common, 34 MC-specific, plus
-  expansion/shortening/fold/state phases.  Roughly 93 rules have custom
-  action lambdas and 48 have explicit guards; 4 patterns use `%e` spans.
-- `mc-for.cc` is 615 lines: constant propagation, FOR rewrite (constant and
-  variable limit/step) and RETURN cleanup.
-- `mcode.cc` has about 87 templates plus the `CSTRING`, `USR_ADDR`, `USR_CALL`,
-  `FLOAT` and `EQ_BYTE` special cases.
-- `mc-tokens.cc` has 92 operand-table entries with these layouts:
-  `""`, `b`, `v`, `w`, `l`, `f`, `s`, `vv`, `vl`, `wl`.
-- The parser token values are the byte offsets of the 2-byte `JUMPTAB`
-  entries.  They are not dense: the current int build reaches `TOK_INT_STR`
-  = 192 and `TOK_XIO` = 196.  The 128-token budget is a count, not a range.
-- The peephole pattern table therefore uses a **dense pattern ID** (`pid`)
-  space, independent of the IR token values.  `pid` stays below 192; matcher
-  opcodes use 192..255.
-- MC-only tokens get unused bytecode values for the IR and their own dense
-  pattern IDs.  The dump assigns both.
-- The cross compiler's runtime symbols (`EXE_*`, `stack_l`, `clear_data`, ...)
-  are resolved by the linker.  On the Atari the full runtime is shipped at a
-  fixed address, so those operands are already final numbers; there are no
-  unresolved symbols in the IR.
+### 1.1 Token values and `FB_MC`
 
-### 1.1 Invariant: untyped bytecode is enough
+- `src/deftok.inc`: under `FB_MC`, `deftoken` emits nothing; `deftoken_mc`
+  exports only `EXE_*`.
+- `src/interpreter.asm`: under `FB_MC`, it does not define `TOK_END` and does
+  not import `__JUMPTAB_RUN__`.
+- `src/parse.asm` includes `basic.inc`, which does `.importzp TOK_*` for every
+  syntax token and asserts `TOK_END = 0`.
 
-A read-only audit of all 156 patterns shows:
+Therefore an MC compiler link has no `TOK_*` definitions unless we supply them.
+The MC compiler supplies its own token enum.  There is no translation table
+from runtime token values.
 
-- no `%l` capture and `%w`/`%W`/`%c` capture ever occur at the same
-  token/operand position;
-- the only shared operand positions are `NUM` (`%w`, `%W`, `%c`) and `BYTE`
-  (`%b`, `%B`), which are numeric/constant/symbol cases, not labels;
-- with no unresolved symbols on the Atari, `%W` is `%w` and `%B` is `%b`;
-- a few patterns intentionally match only a token and leave its operand in
-  place (fused-token expansion and state rules).  They do not create a
-  label/number ambiguity.
+### 1.2 The parser and the IR
 
-Therefore the Atari IR does **not** need per-operand type bits.  The token ID
-and its operand layout are the type information.  The peephole builder must
-still know which operands are labels for relocation, but that comes from the
-token layout / `%l` capture.
+- The parser emits a raw byte stream into `prog_ptr`; token bytes and operand
+  bytes are indistinguishable without the token-layout table.
+- `parser_alloc_init(AY)` sets the IR base (`prog_ptr`) and the side tables
+  (`var_buf`, `label_buf`, `laddr_buf`, `mem_end`) from `AY`, adding one page
+  for the initial IR area.
+- `alloc_prog` / `alloc_area_8` move the side tables up as the IR grows.
+- `laddr_buf` entries are 4 bytes:
+  `{label number, type, address high, address low}`;
+  type 0 = unresolved reference, 1 = resolved reference, 128 = definition.
+  A reference entry stores the address of the operand to patch; a definition
+  entry stores the target address in the byte stream.
+- `var_count` is the heap size in 2-byte units.  Every word/string/array
+  variable is 2 bytes; an FP variable is 6 bytes.  A variable's `ID` is its
+  word offset from the heap base, so `address = heap_base + 2*ID` for all
+  variable types.
 
-A build-time validator must enforce this invariant: every operand capture must
-be compatible with the declared token layout (`%l` only for `l`, `%w`/`%W`/
-`%c` only for `w`, `%b`/`%B` only for `b`, `%v` only for `v`, `%s` only for
-`s`).  This prevents a future rule from forcing a typed IR.
+### 1.3 Streaming input
+
+The mini65 CIO implementation was checked:
+
+- `GETCHR` (7) with a buffer and 16-bit length fills up to the requested
+  length and does not stop at EOL.  `ICBLL/H` is updated to the number of bytes
+  read.
+- `GETREC` (5) stops at EOL; it is not suitable for a block reader.
+- EOF returns status 136 with a partial byte count.
+- IOCB #0 is the E: device and is already open.  `start` closes IOCBs 7..1 and
+  sets `IOCHN = 0`, so reading and `putc` use the same channel.
+
+### 1.4 `valid_span`
+
+Experiment: removing the `c.linenum() != line` check from the host
+`valid_span()` and running the full suite:
+
+```text
+make test      179/179
+make test-mc   179/179
+baseline       0 differences (568 files)
+```
+
+The temporary host change was reverted; the implementation will omit the
+check in the Atari port.  The line check is not needed for the current rule
+set.  The Atari port keeps only:
+- non-empty span;
+- no label target inside the span;
+- no `TOK_POKE`, `TOK_DPOKE`, `TOK_BYTE_POKE`, `TOK_NUM_POKE`, `TOK_PUT` or
+  `TOK_END` inside the span.
+
+### 1.5 MC rules that fire in MC mode
+
+A scan of the int tests and samples with `-mc` found these `%L`, `%a` and `%e`
+rules firing:
+
+```text
+main #26/27/28   POKE constant-address %e rules
+main #54/55/57/58 CJUMP/CNJUMP + RET + label target
+main #87         JUMP to the immediately following label
+main #88/89/90   dead item after JUMP/RET/END (%a)
+main #93         CSTRING + PRINT_STR + BYTE_PUT (%a)
+main #95         FOR initialisation %e rule
+```
+
+Therefore the Atari walker must expose label targets as items, and `%e` must
+work.  Neither requires a marker byte in the bytecode.
+
+---------------------------------------------------------------------------
 
 ## 2. Architecture
 
-Use a **post-pass expander** (design A in `MC-CODEGEN-PLAN.md`) rather than
-emit-time expansion:
-
 ```text
-BASIC source
-  -> existing on-Atari parser
-  -> bytecode buffer (tokens + operands + label tables)
-  -> MC optimizer:
-       peephole phases
-       constant propagation
-       FOR rewrite
-       label/relocation updates
-  -> MC template expander
-  -> label/variable/runtime relocation
-  -> XEX writer (runtime blob + code + heap)
+Cross compiler (reference):
+  BASIC -> parser -> IR -> peephole/whole-program -> MC templates
+        -> ca65/ld65 with fastbasic-mc-*.lib -> XEX
+        (selective runtime: only referenced modules)
+
+Atari MC compiler (fbcimc/fbcmc, later fbci/fbc):
+  IOCB#0 -> streaming reader -> parser (MC token enum) -> IR
+        -> peephole/whole-program (in place)
+        -> in-place IR-to-MC template expansion (gap buffer)
+        -> label/variable/startup fixups
+        -> XEX writer with the fixed full runtime
+        (no assembler, no linker, no interpreter)
 ```
 
-Reasons:
+The cross compiler is the reference for behaviour and optimization.  The Atari
+compiler reuses the parser, the rule definitions (generated), and the runtime
+sources.
 
-- the peephole needs to see and rewrite a whole token stream; an emit-time
-  expander would have to duplicate that state;
-- the existing compiler already produces a token stream, and the existing
-  label tables (`label_buf`, `laddr_buf`) can be reused;
-- no typed IR is needed: a token-layout table and side relocation tables are
-  enough;
-- the MC runtime can be a fixed pre-linked blob, so no on-Atari linker is
-  required.
+---------------------------------------------------------------------------
 
-The optimizer runs before final label resolution, so label operands can stay
-as label IDs rather than final addresses.  This avoids rewriting every
-reference's target address when code moves.
+## 3. Token model
 
-## 3. IR and data formats
-
-### 3.1 Token IDs
-
-- 0..196 (even): parser token values, as byte offsets of the `JUMPTAB`
-  entries.  They are not dense and can exceed 191.
-- unused byte values (normally odd): MC-only/internal tokens (`FOR_VAR`,
-  `CMP_GT_W`, `BRANCH_NV*`, `ADD_VAR_STORE`, `CMP_*_V`, etc.) in the IR.
-- 0..191 (dense): peephole **pattern IDs**.  Parser tokens and MC-only
-  tokens each get one; this is independent of the IR byte value.
-- 192..255: matcher opcodes, not tokens.
-- The generated token map must therefore carry `(pid, ir_value, name, layout,
-  origin)`.
-
-Generate a single mapping usable by both the host and the Atari:
-`token_id -> {name, operand_layout}`.  The host side can use the existing
-`mc-tokens.cc` names; the Atari side needs a compact generated include.
-
-### 3.2 Token layout table
-
-The layout table is generated from `mc-tokens.cc`; it is not maintained by
-hand.  For each token:
+### 3.1 Token spaces
 
 ```text
-layout ""   -> 0 operand bytes
-layout "b"  -> 1 byte
-layout "v"  -> 1 byte
-layout "w"  -> 2 bytes
-layout "l"  -> 2 bytes
-layout "f"  -> 6 bytes
-layout "s"  -> 1 length byte + data
-layout "vv" -> 2 bytes
-layout "vl" -> 3 bytes
-layout "wl" -> 4 bytes
+0..N-1      parser tokens, exactly the syntax wordlist IDs
+128..191    internal MC tokens (stable across int/FP)
+192..255    matcher/action/replacement opcodes
 ```
 
-The matcher uses this table to find token boundaries and to validate captures.
-For a partial pattern that matches only a token, the operand bytes are left
-outside the match; the rewriter must not erase them.
+- Parser token IDs come from the syntax `TOKENS` blocks; `TOK_END = 0`.
+  int: 0..98 (99 tokens); FP: 0..125 (126 tokens).
+- Internal tokens are the names present in `mc-tokens.cc` that appear in no
+  `.syn` file, for example `FOR_VAR`, `CMP_GT_W`, `CMP_LT_V`, `CJUMP_Z`,
+  `CJUMP_EQ_BYTE`, `ADD_VAR_STORE`, `SUB_VAR`, `VAR_USED`, `TOK_DATA`.
+  They are assigned at 128 in a stable order.
+- Assertions: syntax count < 128, internal end < 192, no internal name in the
+  target syntax.
+- The parser emits MC token values directly; actions, the matcher, templates
+  and relocation all use the same numbering.
 
-### 3.3 Peephole pattern bytecode
+### 3.2 Generated enum
+
+`build/gen/<target>/mc-tokens.asm` is generated by the host compiler:
+
+```asm
+.enum
+    TOK_END = 0
+    TOK_ABS = 1
+    ...
+    TOK_MC_BASE = 128
+    TOK_ADD_CONST = 128
+    ...
+.endenum
+
+.exportzp TOK_END
+.exportzp TOK_ABS
+...
+```
+
+It is linked only into the MC compiler.  It is not linked into the bytecode
+compiler or the output runtime.  The host generator reads the target's parsed
+`sm_list::tok` and `mc_internal_token_names()`; no `fbi.map` is used.
+
+### 3.3 Token layout table
+
+A 256-byte table indexed by MC token ID encodes the operand width:
+
+```text
+0  no operands
+1  b      1 byte
+2  v      1 byte (variable ID)
+3  w      2 bytes
+4  l      2 bytes (label operand)
+5  f      6 bytes (FP constant)
+6  s      1 length byte + data
+7  vv     2 bytes
+8  vl     3 bytes
+9  wl     4 bytes
+```
+
+`TOK_DATA` is handled specially: it is followed by a 2-byte data length and
+then that many opaque bytes.  The walker uses the length, not the layout
+table, to skip it.
+
+### 3.4 Internal data token
+
+`TOK_DATA` is emitted by the DATA path:
+
+- at `E_LABEL_DEF` for a DATA label, emit `TOK_DATA` plus a 2-byte placeholder;
+- remember the start of the data bytes;
+- at `E_POP_PROC_DATA`, backpatch `length = opos - data_start`.
+
+The DATA label action must make the DATA context available to `E_LABEL_DEF`
+(for example a `data_label` flag set by `DATA_VAR`/`DATA_TYPE`, or the label
+type already stored by `E_LABEL_SET_TYPE`).  Do not infer it by scanning the
+IR.  This avoids mislabeling PROC/PROC-DATA labels.
+
+The token and its length are part of the IR.  No side range table is needed.
+The matcher treats `TOK_DATA` as opaque and never interprets the data bytes as
+tokens.  The expander copies the data bytes to the output and applies label
+fixups inside them.
+
+Alternative for later: move DATA out of the program flow at
+`E_POP_PROC_DATA` (like the cross compiler's segment handling).  The marker
+then becomes a reference to the side data.  The first version keeps DATA in
+the IR with the marker/length.
+
+---------------------------------------------------------------------------
+
+## 4. Source input
+
+### 4.1 Streaming reader
+
+The MC compiler never holds the full source.  It uses a 512-byte buffer and
+reads from IOCB #0 in 256-byte blocks.
+
+State:
+
+```text
+mc_buf[512]
+mc_len         0..511
+mc_have_line   set after a line is handed to the parser
+mc_eof         set after a zero read or status 136
+```
+
+`mc_next_line` algorithm:
+
+1. If a previous line was returned, compact:
+   - `consumed = buf_ptr - mc_buf`;
+   - `remaining = mc_len - consumed`;
+   - `move_dwn(mc_buf + consumed -> mc_buf, remaining)`;
+   - `mc_len = remaining`; clear `mc_have_line`.
+2. Scan `mc_buf[0..mc_len)` for `$9B`.
+3. Found at `k`: set `buf_ptr = mc_buf`, `end_ptr = mc_buf + k + 1`,
+   set `mc_have_line`, return carry clear.
+4. Not found and `mc_len >= 256`: hand the first 256 bytes to the parser;
+   `ucase_line` reports the normal “line too long” error.
+5. Not found and `mc_eof`: if `mc_len == 0`, return carry set; otherwise append
+   `$9B` at `mc_buf[mc_len]`, increment `mc_len`, return the final line.
+6. Otherwise read up to 256 bytes at `mc_buf + mc_len`, add the count, set
+   `mc_eof` on a zero count or status 136, and repeat from step 2.
+
+Because reads only happen when `mc_len < 256`, `mc_len + 256 <= 511`; the
+512-byte buffer cannot overflow.
+
+CIO read:
+
+```asm
+        ldx #0
+        lda #GETCHR        ; 7
+        sta ICCOM,x
+        lda #<addr
+        sta ICBAL,x
+        lda #>addr
+        sta ICBAH,x
+        lda #0
+        sta ICBLL,x
+        lda #1
+        sta ICBLH,x        ; 256 bytes
+        jsr CIOV
+        sty IOERROR
+        lda ICBLL,x
+        ldx ICBLH,x        ; bytes read
+```
+
+### 4.2 Parser hook
+
+Only the MC build changes the parser loop:
+
+```asm
+; src/parse.asm
+.ifdef FB_MC
+        .import mc_next_line
+.endif
+...
+parse_line:
+        ldx #0
+        stx bpos
+        stx bmax
+.ifdef FB_MC
+        jsr mc_next_line
+        bcs parse_eof
+.else
+        ... existing buf_ptr/end_ptr check ...
+.endif
+        inc linenum
+        ...
+```
+
+The parser still uppercases/copies the line to `LBUFF` with `ucase_line`.  The
+next `mc_next_line` call compacts the source buffer after the line is copied.
+
+### 4.3 Compiler memory layout
+
+```text
+$2000 + compiler code/rodata
+         (including the output runtime image, see §8)
+         BSS: 512-byte input buffer + reader state
+__HEAP_RUN__ (page aligned): parser IR and side tables
+MEMTOP ($2E5)
+```
+
+The parser is initialised with `parser_alloc_init(__HEAP_RUN__)`, not with the
+end of a full source buffer.  The old `MemStart..MemEnd` source region does not
+exist in the MC compiler.
+
+### 4.4 Reusing parsing state
+
+When `parser_start` returns:
+
+- the IR is at `prog_ptr .. prog_ptr+opos`;
+- `laddr_buf` contains resolved references and definitions;
+- `var_buf` contains variable names/types; `var_count` is the heap size in
+  2-byte units;
+- `label_buf` contains label names/types; no longer needed for code generation.
+
+The next step converts the label information and frees the parsing tables:
+
+1. For each type-128 entry, add `target_offset = address - prog_ptr` to the
+   label-target list.
+2. For each type-0/1 reference entry, map its label number to the target list
+   and create `{patch_offset = address - prog_ptr, target_index}`.
+   A remaining type-0 entry after parsing is an internal error: the parser
+   must have resolved every reference.
+3. Sort the target list by `target_offset` and the reference list by
+   `patch_offset`.
+4. Preserve only the IR, the converted label tables, `var_count`, and the
+   output-related state.  The variable and label name tables can be reused.
+
+`address = heap_base + 2*ID` for every variable, so no variable type table is
+needed for code generation.
+
+---------------------------------------------------------------------------
+
+## 5. IR representation and the walker
+
+### 5.1 Item stream
+
+The walker presents the raw IR as a stream of items:
+
+```text
+IR_TOKEN       a token byte + its layout-defined operands
+IR_LABEL       a label target at the current IR offset (zero IR bytes)
+IR_END         end of the IR
+```
+
+`TOK_DATA` is an `IR_TOKEN` whose length includes the opaque data; the walker
+advances over it without exposing the data bytes.
+
+### 5.2 `bytecode_next`
+
+The walker is a single routine used by the peephole, the whole-program passes
+and the expander.  It keeps the current item pointers, the sorted label-target
+list and the next-label index.  The exact state is shown in the protocol
+below.
+
+Protocol:
+
+```text
+state:
+    ir_ptr          current token offset
+    next_label      index of the next label target
+    have_token      set after returning an IR_TOKEN; cleared when advanced
+    cur_token       the token returned by the last IR_TOKEN item
+
+bytecode_first:
+    ir_ptr = 0
+    next_label = 0
+    have_token = 0
+    return next_item()
+
+next_item:
+    // Advance past the token returned by the previous call, if any.
+    if have_token:
+        have_token = 0
+        if cur_token == TOK_DATA:
+            length = read_word(ir + ir_ptr + 1)
+            ir_ptr += 3 + length
+        else:
+            ir_ptr += 1 + operand_size(layout_table[cur_token])
+
+    // Return every label target at the current offset before the token.
+    if next_label < label_target_count and
+       label_targets[next_label].ir_offset == ir_ptr:
+        slot = next_label
+        next_label += 1
+        return IR_LABEL with target slot
+
+    if ir_ptr >= ir_end:
+        return IR_END
+
+    cur_token = ir[ir_ptr]
+    have_token = 1
+    return IR_TOKEN with token/operand pointers
+
+bytecode_next:
+    return next_item()
+```
+
+The items at an offset with labels are: `IR_LABEL` (one per label),
+then `IR_TOKEN` for the token at that offset.  A caller that processes the
+current item and then calls `bytecode_next` sees exactly this sequence.
+
+The loop used by clients:
+
+```asm
+        jsr     bytecode_first
+loop:
+        ; process the current item
+        ...
+        jsr     bytecode_next
+        bne     loop            ; Z=0 while not IR_END
+```
+
+The `next_label` index avoids searching the whole target table on every
+invocation.  The label-target list is sorted, and the walker advances the
+index monotonically.
+
+The walker must be copyable: the matcher and passes can save/restore the
+walker state for lookahead.  A small `walker_state` block (offset, next-label
+index, `have_token`, current token) is enough; do not keep hidden global
+cursors.
+
+### 5.3 Label target items
+
+A label target is not a byte in the IR.  It is a zero-length item synthesized
+from the sorted target list.  This is not a “virtual marker” in the bytecode:
+the IR stays unchanged; only the walker exposes the side-table entry.
+
+Why it is required:
+
+- `%L` rules 54/55/57/58 and 87 need to match a label target after a token.
+- `%a:dead` rules 88/89/90 must see that the next item is a label target so
+  the guard can refuse to drop it.
+
+No marker byte is added to the IR.  The target list is built from the parser's
+type-128 entries.
+
+### 5.4 DATA items
+
+`TOK_DATA` is a normal token item with a 2-byte length.  The walker skips the
+data bytes in one step.  A label target at the DATA start is still returned
+before the `TOK_DATA` token, because the DATA label is a valid target for
+`ADR()`/`DATA` references.
+
+---------------------------------------------------------------------------
+
+## 6. Peephole optimizer
+
+### 6.1 Rule data
+
+Generated from the cross-compiler sources:
+
+- token enum, layout table, internal tokens;
+- per phase/rule: phase, rule ID, first token, pattern bytes, replacement
+  bytes or action ID, capture slots/kinds, guard ID, source text;
+- stable guard/action IDs and a manifest mapping each ID to its 6502 routine
+  and source rule.
+
+The host checks that every nonzero guard/action ID has an implementation.
+
+### 6.2 Pattern bytecode
 
 ```text
 0..191      literal token ID
 192         MATCH_END
 193         MATCH_W       + slot
-194         MATCH_W_ANY   + slot   (same as W on Atari)
+194         MATCH_W_ANY   + slot
 195         MATCH_C       + slot
 196         MATCH_B       + slot
-197         MATCH_B_ANY   + slot   (same as B on Atari)
+197         MATCH_B_ANY   + slot
 198         MATCH_V       + slot
 199         MATCH_L       + slot
 200         MATCH_L_MARK  + slot
@@ -164,345 +488,614 @@ outside the match; the rewriter must not erase them.
 205         ACTION        + action id
 ```
 
-A rule-table entry stores:
+The matcher walks items with the callable walker.  Token-only patterns leave
+the token's operands outside the match; the rewrite primitive must not erase
+them.
 
-- phase, rule ID, first token;
-- pattern offset/length;
-- replacement offset/length, or action ID;
-- guard ID (0 = none);
-- number of capture slots and their names/kinds.
+Capture slots store kind, start/end item positions, numeric value and the
+label flag.  `%W` is `%w` and `%B` is `%b` on the Atari: all symbols are
+resolved numbers.
 
-Simple replacements are a byte stream of **dense pattern IDs** (`pid`) and
-`$slot` references.  A
-`$label slot` replacement creates a label reference at the new output position;
-a `$var slot` replacement records a variable fixup.  Complex rules use an
-action ID.
-
-The host dump must include the pattern source text next to the binary bytes so
-the port can be reviewed and audited.
-
-### 3.4 Labels and relocation
-
-Recommended model: keep label **IDs** until final emission.
+### 6.3 Replacement encoding
 
 ```text
-label_defs[id] = code_offset
-label_refs[i] = { patch_offset, label_id }
+0..191      literal token ID
+206         REPL_W    + slot     emit 16-bit word value
+207         REPL_B    + slot     emit 8-bit byte value
+208         REPL_RAW  + slot     emit the captured item/bytes
 ```
 
-On a code rewrite that replaces `[begin,end)` with `new_len` bytes:
+Simple replacements contain tokens and captures only; there are no literal
+operand values in the current rule set.  `REPL_RAW` must consult the capture
+kind:
 
-- `delta = new_len - (end - begin)`;
-- shift `patch_offset` and `code_offset` for entries at/after `end`;
-- label operands captured and re-emitted move to their new output positions;
-  the builder updates their refs;
-- dropped label operands remove their refs;
-- duplicated label operands add refs;
-- retargeting changes only `label_id`;
-- a moved label definition changes one `label_defs` entry.
+- word/byte: emit the captured bytes;
+- label: emit a label patch and update the label table;
+- variable: emit the variable ID and record a variable fixup;
+- string/span: emit the captured bytes/items.
 
-Final emission writes `code_base + label_defs[label_id]` at each
-`patch_offset`.
+`REPL_W`/`REPL_B` emit a new numeric operand; the relocator must not treat it
+as a label.
 
-This is close to the existing `label_buf`/`laddr_buf` model and avoids the
-per-reference target-address updates that a flat 4-byte table would need.
-A flat `{patch_offset, target_address}` table is workable if rules never
-duplicate/retarget labels, but the jump-threading and FOR passes do.
+### 6.4 `%e` and `valid_span`
 
-Rules that match a token without its operand (`TOK_CALL`, `TOK_CJUMP`,
-fused-push expansions) leave the label operand outside the match; the global
-shift handles it.
+The `%e` matcher scans until the terminator token, records the span, and calls
+`valid_span`.  The Atari `valid_span` omits the source-line check (verified in
+§1.4) and rejects:
 
-### 3.5 Variables
+- an empty span;
+- any label target inside the span;
+- any `TOK_POKE`, `TOK_DPOKE`, `TOK_BYTE_POKE`, `TOK_NUM_POKE`, `TOK_PUT` or
+  `TOK_END` inside the span.
 
-The heap base follows the generated code, so code-size changes move every
-variable address.  Keep a variable fixup table:
+No line-start metadata is needed.
+
+### 6.5 Rewriting the IR
+
+The optimizer works in place.  A shared primitive:
 
 ```text
-var_refs[i] = { patch_offset, var_id }
+ir_replace(begin, end, new_bytes)
+    delta = new_len - (end - begin)
+    if delta > 0: ensure space by moving [end, mem_end) up by delta
+    copy new_bytes
+    if delta < 0: move [end, mem_end) down by -delta
+    mem_end += delta
+    update every label target offset >= end by delta
+    update every label reference patch_offset >= end by delta
+    update walker cursors and cached pointers
 ```
 
-At final layout, `address = heap_base + var_offset[var_id]`.  The peephole only
-shifts `patch_offset`; variables are never retargeted.
+Rules that capture and re-emit label operands update the label reference table:
 
-### 3.6 Lines and DATA
+- dropped label operand: remove its reference entry;
+- duplicated label operand: add another reference;
+- retargeted label operand: change the reference's `target_index`;
+- moved label target: shift its `target_offset` and all references' indices are
+  stable.
 
-- A line-start bitmap (or a sorted line-start list) is needed for the
-  `valid_span` checks used by four rules.
-- DATA is not a token in the host IR.  On the Atari use either:
-  - a compiler-only DATA marker carrying the target, or
-  - a DATA range table.
-  Label references inside DATA must use the same relocation table.
-  Prefer a side range table for the first version; it does not change the
-  bytecode stream and keeps the bytecode output byte-identical.
+The target list is sorted; insert/remove entries as needed (labels are few).
 
-## 4. Build-time generators
+### 6.6 Whole-program passes
 
-### 4.1 Peephole dump/generator
+Port in order:
 
-Add a host-only option, e.g.:
+1. `remove_unused_labels` (using the target/ref tables);
+2. constant propagation;
+3. FOR rewrite: constant limit, variable limit, variable step, RETURN
+   cleanup;
+4. `remove_proc_call_args`;
+5. `remove_saddr_saves`.
 
-```sh
-build/bin/fastbasic -mc-dump-peephole FILE
+The passes use the same walker and label/variable tables.  They do not use a
+separate IR representation.
+
+---------------------------------------------------------------------------
+
+## 7. Labels and variables
+
+### 7.1 Label table
+
+```text
+label_targets[]  { ir_offset, mc_offset, resolved }
+label_refs[]     { patch_ir, target_index, patch_mc, processed }
 ```
 
-or a separate `build/bin/mc-peepgen FILE`.
+- `ir_offset`/`patch_ir` are relative to `prog_ptr`.
+- `target_index` is an internal index into `label_targets`; it is not a label
+  number or a bytecode value.
+- `mc_offset`/`patch_mc` are filled during expansion.
+- Final address: `code_base + mc_offset`.
+- Final patch: write `code_base + mc_offset` at `code_base + patch_mc`.
 
-It should build the MC rule tables (`make_peephole_rules(true)`), walk the
-rules and emit:
+The parser's label numbers are discarded after conversion.  The target list is
+the label identity.
 
-- token ID/layout map;
-- per phase/rule: rule ID, source pattern text, compiled pattern bytes,
-  replacement source/bytes, capture names/kinds/slots, guard/action IDs,
-  first token;
-- a manifest of custom guards/actions with their source rule text.
+Target slots must stay stable during expansion.  If the peephole removes or
+inserts targets, rebuild the sorted target/reference tables and reassign the
+reference indices once, after optimization and before expansion.  Do not
+compact slots while expansion is running.
 
-The dump is not just documentation: it is the **generator** for the Atari
-rule table.  Generate it at build time; do not maintain a second hand-written
-rule set.
+When a target is removed by the peephole, its references must be removed or
+retargeted by the pass.  Simply dropping the target entry leaves dangling
+references; `remove_unused_labels` is the pass that guarantees this.
 
-The generator needs access to the private `peep_rules::rules`/`by_first`;
-add a public dump/iteration method or a host-only tool in the same translation
-unit.  It must not change normal compilation output.
+### 7.2 Variables
 
-Add the capture/layout validator from section 1.1 and a host round-trip test:
-decode the dumped pattern bytes, match a synthetic IR, and compare with the
-C++ engine.
+Variable IDs are word offsets from the heap base.  The expander emits a
+placeholder for each variable operand and records:
 
-### 4.2 MC template generator
+```text
+var_refs[] { patch_mc, var_id }
+```
 
-Pre-assemble the `mcode.cc` templates and special cases into binary fragments:
+At finalization:
+
+```text
+heap_base = code_base + align_up(code_len, 256)
+address   = heap_base + 2*var_id
+```
+
+`compiled_num_vars` is the parser's final `var_count`.  `compiled_var_page` is
+`heap_base >> 8`.
+
+### 7.3 DATA
+
+`TOK_DATA` + length is copied by the expander.  Label references inside the
+data have patch offsets in the same label-ref table; the expander records
+their `patch_mc` while copying and patches them at the end.  The data length
+is in IR bytes and is copied unchanged.
+
+---------------------------------------------------------------------------
+
+## 8. IR-to-MC expansion
+
+### 8.1 Principle
+
+Expansion is in place: the MC code replaces the IR from the front while the
+remaining IR and side tables move upward.  A small staging buffer smooths the
+variable-size fragments.
+
+Memory during expansion:
+
+```text
+prog_start
+  [MC output prefix][gap][remaining IR][label tables][free]
+   ^mc_ptr                ^ir_ptr
+```
+
+- `mc_ptr` = end of flushed MC output (relative to `prog_start`).
+- `ir_ptr` = next IR item to expand.
+- `gap = ir_ptr - mc_ptr`.
+- `mem_end` = end of the label tables.
+
+The initial gap is created by expanding once by 256 bytes.
+
+### 8.2 Staging buffer and flush
+
+Use a 256-byte `mc_stage` buffer.  Flush it when it reaches a low-water
+threshold (about 192 bytes) so there is always room for the next small
+fragment.
+
+```text
+const STAGE_SIZE = 256
+const STAGE_FLUSH = 192
+
+emit_byte(b):
+    if stage_len >= STAGE_FLUSH: flush_stage()
+    stage[stage_len++] = b
+
+flush_stage():
+    if stage_len > gap:
+        extra = round_up(stage_len - gap + 64, 256)
+        expand_gap(extra)
+    copy stage[0..stage_len) to mc_ptr
+    mc_ptr += stage_len
+    gap -= stage_len
+    stage_len = 0
+```
+
+`mc_address()` is `mc_ptr + stage_len`: the address a byte will have once the
+stage is flushed.  This lets label targets and patches be recorded before the
+flush.
+
+### 8.3 Expanding the gap
+
+```text
+expand_gap(extra):
+    old_ir_ptr = ir_ptr
+    if mem_end + extra > MEMTOP: error "program too large for MC"
+    move_dwn(source = ir_ptr, dest = ir_ptr + extra,
+             length = mem_end - ir_ptr)
+    ir_ptr += extra
+    ir_end += extra
+    mem_end += extra
+    label_table_base += extra
+    gap += extra
+    for each unprocessed label target with ir_offset >= old_ir_ptr:
+        ir_offset += extra
+    for each unprocessed label ref with patch_ir >= old_ir_ptr:
+        patch_ir += extra
+    update walker cursors (or use indices so no pointer adjustment is needed)
+```
+
+The target list and the reference list remain sorted.  Entries already
+processed are behind `ir_ptr` and keep their MC offsets; they are not shifted.
+
+`move_dwn` is the existing runtime routine: it copies downward from the end,
+which is safe for an overlapping move to a higher address.
+
+### 8.4 Expanding one token
+
+For an `IR_TOKEN`:
+
+1. Look up the template/fragment for the token and its operands.
+2. Emit the fragment bytes into the staging buffer.
+3. For each operand:
+   - constant: emit the value;
+   - runtime symbol: emit the fixed output-runtime address;
+   - label: emit a 2-byte placeholder; record
+     `label_refs[next].patch_mc = mc_address()`; mark processed;
+   - variable: emit a 2-byte placeholder and record
+     `var_refs[] = {mc_address(), var_id}`.
+4. Advance the walker.
+
+For an `IR_LABEL`:
+
+```text
+label_targets[next].mc_offset = mc_address()
+label_targets[next].resolved = 1
+advance next
+```
+
+If several targets have the same IR offset, assign the same MC address to all.
+
+### 8.5 Templates and fixups
+
+Templates are pre-assembled fragments with fixup descriptors:
 
 ```text
 fragment:
   code bytes
   fixups:
-    kind: word/byte/variable/label/line/local-label/runtime-symbol
+    kind: constant / word / byte / variable / label / runtime-symbol /
+          local-label / data
     code offset
     operand index or symbol ID
 ```
 
-Implementation options:
+Local template labels/branches are resolved inside the fragment before it is
+emitted.  Runtime symbols are constants from the output runtime symbol table.
 
-1. host tool generates temporary `ca65` assembly per template, assembles and
-   parses the listing/object to extract bytes/fixups;
-2. a small host-side assembler for the template subset (simpler to control,
-   about the same work).
+Generator options:
 
-The expander concatenates fragments, patches operands, resolves local
-branches, and emits variables/labels/runtime symbols.
+1. generate a temporary ca65 assembly file per template, assemble it, and
+   parse the listing/object to extract bytes and fixups (recommended first);
+2. a small host assembler for the template subset.
 
-### 4.3 Runtime blob and symbol table
+Either way, the generator is a host build tool; the Atari compiler consumes
+only the generated binary tables.
 
-Link the MC runtime at a fixed address on the host, emit:
+The template generator must ensure that the compiler's own linker cannot
+relocate an embedded flat blob: runtime bytes intended for the output are
+stored as data, not as live code in the compiler image (§9).
 
-- a binary blob to embed in `fbc`/`fbci`;
-- a symbol table mapping `EXE_*`, `stack_l`, `sptr`, etc. to final addresses.
+### 8.6 Finalization
 
-Start with a full runtime blob (simpler); measure size in Phase 0.  If it is
-too large, add a selective runtime table later.
+After the walker returns `IR_END` and the stage is flushed:
 
-## 5. Optimizer port
+```text
+code_len  = mc_ptr - prog_start
+code_base = fixed output code address
+heap_base = code_base + align_up(code_len, 256)
+```
 
-### 5.1 Matcher VM
+Patch:
 
-Port the linear `peep_pattern` matcher to 6502:
+- every label reference:
+  `write16(code_base + patch_mc, code_base + label_targets[target].mc_offset)`;
+- every variable reference:
+  `write16(code_base + patch_mc, heap_base + 2*var_id)`;
+- the runtime startup:
+  - `compiled_num_vars = var_count`;
+  - `compiled_var_page = heap_base >> 8`;
+  - the `bytecode_start` jump target = `code_base`.
 
-- pattern byte interpreter;
-- capture array (word/byte/var/label/string/span), fixed slots;
-- token-layout-driven operand traversal;
-- `%e` span scan and `valid_span` check;
-- rule `by_first` index for speed;
-- phase tables, applied in the same order as the host.
+The `code_base` is an output load address, not the compiler's `prog_start`.
+The IR offsets and MC offsets are relative to the compiler's IR base; the
+final values use `code_base`.
 
-No backtracking is required beyond the host's linear match.
+Then write the XEX (§9).
 
-### 5.2 Rules, guards and actions
+### 8.7 Why this fits the memory budget
 
-Port in this order:
+- The IR, label tables and MC output share one region; the gap contains only
+  the not-yet-consumed IR plus slack.
+- The 256-byte staging buffer is in BSS, not in the heap.
+- The compiler does not need a second full copy of the IR or of the output.
+- The label tables are small and move with the IR.
+- The source is only the fixed 512-byte streaming buffer.
 
-1. data-only rules (simple replacement, no guard);
-2. simple guards (constant comparisons, capture equality, range checks,
-   label/any checks);
-3. actions needed by the MC corpus (arithmetic folds, token emission,
-   string/color/state);
-4. the rest.
+---------------------------------------------------------------------------
 
-Use the host's `FASTBASIC_PEEPHOLE_DEBUG=1` output or `peephole-coverage` to
-record which rules actually match in MC mode; port that set first.  Defer
-`print-char` and `iochn` if they do not affect MC output meaningfully.
+## 9. Runtime and XEX output
 
-The replacement stream must distinguish literal operands, captured
-words/bytes, captured labels and captured variables, so the relocation tables
-are updated correctly.
+### 9.1 Runtime image
 
-### 5.3 Whole-program passes
+The native output always includes the full MC runtime.  The cross output uses
+the linker's selective runtime.  Two implementation options:
 
-In order:
+**A. Reuse the compiler's full runtime image (recommended if layout allows).**
+Link the MC compiler with the complete MC runtime object list at the same
+fixed base used by output programs (`$2000`).  The compiler's `RUNTIME`,
+`DATA` and `INTERP` segments are then exactly the output runtime image at the
+output addresses.  The compiler emits a patched copy of those segments:
+patch `compiled_num_vars`, `compiled_var_page` and `bytecode_start` in the
+copy; leave the compiler's own image untouched.
 
-1. `remove_unused_labels` (label definitions/references).
-2. constant propagation (single-assignment constants).
-3. FOR rewrite, staged: constant limit, variable limit, variable step,
-   RETURN cleanup.
-4. `remove_proc_call_args`.
-5. `remove_saddr_saves`.
+**B. Separate flat runtime blob.**
+Link a dedicated runtime image at the fixed output base, extract the bytes and
+symbol map, and embed the bytes in the compiler as a `.byte` data blob.  The
+compiler linker must not relocate the blob's absolute operands.  This costs a
+second runtime copy in the compiler image; measure it before choosing.
 
-The FOR rewrite is the main performance optimization; without it the MC
-output loses most of the 4x gain.  Port it with host/Atari IR conformance
-tests.
+In both cases the output image includes:
 
-## 6. MC code generation and output
+- `RUNTIME` code and `DATA`;
+- the `INTERP` zero-page chunk (`$0080..$009B`), written as a separate XEX
+  chunk with its load address;
+- the runtime symbol table (`EXE_*`, `stack_l`, `sptr`, etc.).
 
-- Expand tokens with the binary template table.
-- Resolve local template labels/branches.
-- Emit variable fixups; resolve after the final heap base is known.
-- Resolve user labels; write the 2-byte targets.
-- Append the MC runtime blob at its fixed address.
-- Write the XEX header, runtime, generated code and heap.
+The runtime blob must contain every `EXE_*` symbol referenced by any MC
+template.  Generate a link check for that.
 
-Special cases:
+### 9.2 Output memory map
 
-- `CSTRING`: inline length/data and skip target;
-- `USR_ADDR`/`USR_CALL`: keep the existing restrictions (no nested USR);
-- `FLOAT`: 6-byte constant; FP support can be deferred;
-- `EQ_BYTE`: inline compare/branch sequence;
-- DATA blocks: copy as opaque bytes with relocation handling.
+```text
+runtime_base  = fixed, normally $2000
+runtime image = RUNTIME + DATA (and INTERP in ZP)
+code_base     = runtime_base + runtime_image_size, fixed/aligned
+heap_base     = code_base + align_up(code_len, 256)
+MEMTOP        = top of usable RAM
+```
 
-## 7. Memory model
+`code_base` must be fixed before expansion; the generated code uses it for
+label targets and the runtime uses it for `bytecode_start`.
 
-The command-line compiler has roughly 40 KB available.  The MC compiler adds:
+### 9.3 Startup fixups
 
-- peephole rule table and matcher;
-- MC template table;
-- MC runtime blob;
-- label/variable tables;
-- MC output buffer.
+In the emitted runtime copy:
 
-Phase 0 must measure each.  Design the expander to avoid a second full copy if
-possible:
+```text
+compiled_num_vars  = var_count
+compiled_var_page  = heap_base >> 8
+bytecode_start     = code_base
+```
 
-- the source is consumed during parsing; its buffer can be reused;
-- expand bytecode to MC in place or in the free area after the bytecode;
-- if a two-buffer design is too large, stream the output or expand from the
-  end of the buffer backwards.
+The first two are patched immediates in `clearmem.asm`; the last is the
+absolute jump in `interpreter_run` (`jmp bytecode_start`).  They are not
+ordinary `EXE_*` symbols.
 
-Document the minimum RAM and produce a clear "program too large for MC" error.
+### 9.4 XEX writer
 
-## 8. Verification
+Write:
 
-1. **Rule dump tests**: stable output; pattern bytes decode; capture/layout
-   validator passes.
-2. **Host/6502 matcher conformance**: run both engines on synthetic IR
-   streams and on the MC corpus; compare matches and rewrites.
-3. **IR conformance**: dump the optimized IR from the host and the Atari
-   compiler for a corpus; compare token streams (allowing label addresses to
-   differ if the test normalizes them).
-4. **End-to-end**: compile tests with `fbc`/`fbci -mc` under mini65, run the
-   generated XEX, compare output with the cross MC build.
-5. **Bytecode baseline**: `make test`, the bytecode baseline and `fbi.xex`
-   size must stay unchanged until the MC mode is explicitly enabled.
-6. **Benchmarks**: `sieve`, `pi`, `mc-loops`, `mc-recursion` compile and run;
-   record cycles/size.
+1. the runtime chunks at `runtime_base`;
+2. the `INTERP` chunk at `$0080`;
+3. the MC code chunk at `code_base`;
+4. the run address (`start`).
 
-## 9. Phases and acceptance
+Handle IOCB #1 open/write/close and file errors.  The final CLI reads the
+output filename from the DOS command line or prompts for it.
 
-### Phase 0: design data and dump
+### 9.5 Program-too-large error
 
-- token `pid`/IR-value/layout generator;
-- `-mc-dump-peephole` (or `mc-peepgen`);
-- capture/layout validator;
-- measure MC runtime blob, template table, rule table, compiler free memory;
-- write this design record.
+The expander checks `mem_end + extra <= MEMTOP` and the final heap check
+`heap_base + 2*var_count <= MEMTOP`.  Report a clear error and exit through
+the normal error path.
 
-Acceptance: dump is stable; normal build/test unchanged; validator passes on
-all generated rules; memory measurements recorded.
+---------------------------------------------------------------------------
 
-### Phase 1: 6502 matcher and simple rules
+## 10. Validation and gates
 
-- matcher VM, capture slots, token layouts, `%e`/`valid_span`;
-- simple replacement rules;
-- host/6502 conformance test.
+### 10.1 Host and Atari conformance
 
-Acceptance: the matcher reproduces the host result on a synthetic corpus and
-on the simple-rule subset of the test corpus.
+- Token enum/dump: stable output, validator clean, `TOK_END = 0`, total
+  tokens < 192.
+- Walker: token/label/data item streams match between synthetic IR and the
+  host IR dump.
+- Peephole: host and Atari produce the same matches/rewrites for the MC
+  corpus, modulo label/address values.
+- Whole-program passes: IR conformance for FOR/constant/label tests.
+- Templates: generated fragments match the reference assembly; runtime
+  symbol map is complete.
+- End-to-end: compile on Atari, run under mini65, compare output and cycles
+  with the cross MC build.
 
-### Phase 2: full rule subset, guards/actions
+### 10.2 Native vs cross gate
 
-- MC corpus-relevant rules, guards and actions;
-- label/variable relocation-aware replacer;
-- phase ordering.
+For every program in the MC corpus:
 
-Acceptance: optimized IR from the Atari matches the host for the test corpus
-(modulo label addresses); MC output unchanged in the host path.
+- **cross**: host `fastbasic -mc` + ca65/ld65 with `fastbasic-mc-*.lib`
+  (selective runtime);
+- **native**: Atari MC compiler with the full runtime image.
 
-### Phase 3: whole-program passes
+Required:
+
+1. Both run and produce identical program output.
+2. `size(native.xex) >= size(cross.xex)` for every program.  Record the
+   native/cross ratio and the median.  Any inversion is investigated: the
+   native compiler carries the full runtime, so it must not be smaller.
+3. Speed is almost identical.  Measure `sim65_get_cycles()` for the same
+   input.  Proposed acceptance:
+   - per program `native_cycles / cross_cycles <= 1.02`;
+   - median `<= 1.01`;
+   - worst `<= 1.05`;
+   - no systematic regression.
+   The thresholds are provisional; confirm after the first measurement.  If a
+   program is outside the tolerance, compare the executed path and the
+   runtime/address layout.
+4. The native MC speedup over bytecode still meets the existing gate
+   (median >= 2.0x).
+5. The native XEX fits in RAM; a clean “program too large” error otherwise.
+
+Rationale: unused runtime modules are never executed; carrying them only
+increases the XEX size, not the cycle count.
+
+### 10.3 Standard gates
+
+- `make test`: 179/179; bytecode baseline 0 differences.
+- `make test-mc`: 179/179.
+- `make check-mc-tokens`, `make check-mc-operands`, `make peephole-coverage`.
+- `tools/check-mc-peephole.sh`.
+- IDE `fbi.xex` size unchanged until the final switch.
+
+---------------------------------------------------------------------------
+
+## 11. Phases
+
+### Phase 0: token enum and generated data
+
+- internal token list and `mc_internal_token_names()`;
+- target-aware dump; remove `pid` and `fbi.map`;
+- `-mc-dump-tokens` and generated `mc-tokens.asm`;
+- pattern/replacement/guard/action formats;
+- validator and stable-output test;
+- measure runtime/template/rule sizes.
+
+Acceptance: dump stable; validator clean; normal tests/baseline unchanged;
+enum links into a test MC compiler object.
+
+### Phase 1: streaming parser front end
+
+- `FB_MC` parser hook;
+- `fbcimc.asm` reader, state, 512-byte buffer;
+- `GETCHR` on IOCB #0;
+- `parser_alloc_init(__HEAP_RUN__)`;
+- build target and stdin-based tests;
+- label-table conversion after parsing;
+- edge cases: empty, no final EOL, 256/512-byte boundaries, long lines,
+  syntax errors, EOF with partial line.
+
+Acceptance: corpus parses from stdin with the same errors/line numbers;
+no full-source buffer; bytecode builds unchanged.
+
+### Phase 2: walker and simple rules
+
+- `bytecode_next` item protocol, label targets, DATA skip;
+- layout table, capture slots, by-first index;
+- simple replacement builder and label/var table updates;
+- host/Atari conformance on synthetic IR and the simple-rule subset.
+
+### Phase 3: full rules, guards, actions
+
+- generated rule table with stable guard/action IDs;
+- data-only rules, simple guards, actions needed by the MC corpus;
+- `%e`/`valid_span` without line checks;
+- relocation-aware replacement for labels, variables, spans, DATA;
+- phase ordering and fixed-point iteration;
+- coverage-driven porting.
+
+### Phase 4: whole-program passes
 
 - `remove_unused_labels`;
 - constant propagation;
-- FOR rewrite (staged);
-- proc-argument and SADDR passes.
+- FOR constant/variable limit/step/RETURN;
+- proc-argument and SADDR passes;
+- IR conformance.
 
-Acceptance: FOR and constant-propagation tests match host IR; the Atari
-compiler handles variable limit/step/RETURN cases.
+### Phase 5: templates, runtime, in-place expansion, XEX
 
-### Phase 4: templates, runtime, XEX
+- template generator and fixup descriptors;
+- runtime image/symbol map and startup patches;
+- gap-buffer expansion;
+- label/variable/data relocation;
+- XEX writer;
+- minimal program, `mc-loops`, `sieve`, `pi`.
 
-- template generator and expander;
-- variable/label/runtime relocation;
-- MC runtime blob;
-- XEX writer.
+### Phase 6: int end-to-end and native/cross gate
 
-Acceptance: Atari MC compiler produces a runnable XEX for a minimal program,
-then for `mc-loops`, `sieve` and `pi`; outputs match the cross MC builds.
+- integrate the optimizer/expander/writer in `fbcimc`;
+- run the int corpus on Atari;
+- measure native/cross size and cycles;
+- finalize memory/compile-time numbers.
 
-### Phase 5: integrate with `fbc`/`fbci`
+### Phase 7: floating point
 
-- `-mc` option/mode in the command-line compiler;
-- editor stays bytecode; bytecode baseline unchanged;
-- native MC tests.
+- FP enum/internal tokens, FP templates/runtime, FP corpus, FP gate.
 
-Acceptance: `Test: native` MC tests pass under mini65; bytecode paths
-byte-identical; `fbi.xex` unchanged.
+### Phase 8: replace the command-line compilers
 
-### Phase 6: later work
+- switch `fbci` then `fbc` to MC;
+- final CLI `fbc.xex [output.xex]`, source stdin, output prompt;
+- retire `cmdline.bas`, `cmdmenu.asm`, `CMD_*` bytecode rules;
+- keep `editor.bas`, `compile.asm`, `comp_header.asm`, the IDE and the
+  bytecode runtime;
+- update the test matrix, docs, ATR and release notes.
 
-- FP MC;
-- ROM/cart/5200;
-- optional rules (`print-char`, `iochn`, label-target);
-- selective runtime linking;
-- performance tuning.
+### Phase 9: cleanup and optional work
 
-## 10. Immediate next step
+- remove dead bytecode command-line code;
+- optional rules and runtime-size work;
+- ROM/cart/5200.
 
-Yes: start with the cross-compiler peephole dump, but include the token
-layout map and the rule manifest in the same tool.  The first commit should:
+---------------------------------------------------------------------------
 
-1. add the token `pid`/IR-value/layout map (generated/shared);
-2. add `-mc-dump-peephole` (or `mc-peepgen`) that serializes the MC rule
-   tables: patterns, replacements, captures, guard/action IDs, first-token
-   index, source text;
-3. add the capture/layout validator and a stable-output test;
-4. keep normal compilation, tests and the bytecode baseline unchanged.
-
-This is low risk, establishes the binary format and the shared token map, and
-gives the Atari matcher a generated table instead of a hand-maintained one.
-
-## 11. Risks and open decisions
+## 12. Risks and open items
 
 | Risk | Mitigation |
 |:--|:--|
-| 93 actions / 48 guards are the real port size | port only MC-corpus rules first; data-driven simple rules |
-| `mc-for.cc` is as large as the peephole | stage it; host/Atari IR conformance tests |
-| Label relocation across rewrites | label IDs + definitions; explicit move/drop/duplicate/retarget in the builder |
-| Memory | measure in Phase 0; in-place/streaming expander; minimum-RAM error |
-| Template/linker complexity | pre-assembled fragments + fixup descriptors; full runtime blob first |
-| Rule divergence between host and Atari | dump/generate from one source; conformance tests |
-| FP and custom ASM | defer; define unsupported-feature errors |
+| 90+ actions / 48 guards | port only rules that fire in MC mode; manifest; conformance |
+| `mc-for.cc` size | staged port; IR conformance |
+| label table moves/retargets | target index + patch/def tables; explicit move/drop/duplicate/retarget |
+| gap-buffer expansion bugs | small state machine; boundary tests; compare with a simple two-buffer reference |
+| template generator complexity | pre-assemble with ca65; fixup descriptors; verify bytes |
+| runtime image layout | choose reuse vs flat blob early; measure two-copy cost |
+| native/cross divergence | size/speed gate; disassembly on regressions |
+| compiler memory | 512-byte source buffer; shared IR/MC region; gap buffer; “too large” error |
+| compile time | measure cycles; by-first index; next-label pointer; stage flush threshold tuning |
+| loss of bytecode CLI tests | keep IDE bytecode tests; add IDE compile-error tests |
+| `%e` without line checks | verified on current corpus; re-run when rules change |
 
 Open decisions:
 
-- integer-only first (recommended) vs FP in v1;
-- full runtime blob vs selective linker;
-- data range table vs compiler-only DATA marker;
-- label IDs (recommended) vs flat `{patch,target}` table;
-- whether the IDE ever gets MC (currently no).
+- runtime image reuse (A) vs flat blob (B);
+- exact stage/flush threshold and gap growth policy;
+- move DATA out of the program flow in a later version;
+- final compiler binary names and CLI details.
+
+---------------------------------------------------------------------------
+
+## 13. Appendix: quick reference
+
+Token spaces:
+
+```text
+0..N-1    parser tokens (TOK_END = 0)
+128..191  internal MC tokens
+192..255  matcher/action/replacement opcodes
+```
+
+Label table:
+
+```text
+label_targets[] { ir_offset, mc_offset, resolved }
+label_refs[]    { patch_ir, target_index, patch_mc, processed }
+```
+
+Expansion state:
+
+```text
+prog_start, mc_ptr, ir_ptr, gap, mem_end
+mc_stage[256], stage_len
+next_label, next_ref
+```
+
+Finalization:
+
+```text
+code_base = fixed output code address
+heap_base = code_base + align_up(mc_ptr - prog_start, 256)
+label value = code_base + label_targets[i].mc_offset
+variable value = heap_base + 2*var_id
+```
+
+Runtime patches:
+
+```text
+compiled_num_vars = var_count
+compiled_var_page = heap_base >> 8
+bytecode_start    = code_base
+```
+
+Test commands:
+
+```sh
+make -j8 test
+make test-mc
+tools/check-baseline.sh /tmp/opencode/mc-baseline.sha256
+make check-mc-tokens
+make check-mc-operands
+make peephole-coverage
+tools/check-mc-peephole.sh
+```
