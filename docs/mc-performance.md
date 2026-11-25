@@ -17,7 +17,7 @@ Manual gives the effective rates:
 
 That is about 92.1% of the nominal clock, i.e. roughly 8.6% more wall time
 than a naive cycles / nominal-clock conversion.  For example, the current MC
-sieve is 18.3 s at the nominal NTSC clock, but **19.9 s** at the effective
+sieve is 14.1 s at the nominal NTSC clock, but **15.3 s** at the effective
 DMA-off rate.  The cycle counts below are CPU cycles and do **not** include
 the additional cost of ANTIC DMA when the screen is enabled.
 
@@ -61,7 +61,7 @@ published 18 s figure.
 | Mad Pascal (standard) | 0.74x | ~13.3 s |
 | Action! | 1.00x | 18.0 s |
 | Advan BASIC (opt) | 1.05x | ~18.8 s |
-| **FastBasic MC** | **1.10x** | **19.9 s** |
+| **FastBasic MC** | **0.85x** | **15.3 s** |
 | FastBasic bytecode | 4.45x | 80.1 s |
 | FastBasic 4.0 FBI (2020) | 6.29x | ~113 s |
 | Turbo-BASIC XL compiled | 16.8x | ~303 s |
@@ -73,21 +73,21 @@ The classic absolute results agree with the table:
 - 6502 assembly: **10 s**
 - Action!: **12.2 s** with ANTIC off, **17.9 s** with ANTIC on, **18 s**
   in the Hi-Res/Byte result
-- **FastBasic MC: 19.9 s** (DMA off)
+- **FastBasic MC: 15.3 s** (DMA off)
 - Atari BASIC: **38-55 minutes** for 10 passes, depending on the version and
   whether the screen is on
 
 So FastBasic MC is:
 
-- about **10% slower than Action!** and about 6% slower than the optimized
-  Advan BASIC compiler;
-- about **1.7-1.8x slower than optimized CC65/Mad Pascal**;
-- about **2-2.5x slower than MADS/assembly**;
-- about **4x faster than FastBasic's bytecode mode**;
-- about **15x faster than compiled Turbo-BASIC XL**;
-- about **42x faster than interpreted Turbo-BASIC XL**;
-- roughly **115-165x faster than Atari BASIC** on the 10-pass benchmark
-  (classic 38-55 min versus 19.9 s; the 2020 table's ratio is about 120x).
+- about **15% faster than Action!** and about **23% faster than the optimized
+  Advan BASIC compiler**;
+- about **1.2-1.4x slower than optimized CC65/Mad Pascal**;
+- about **1.5-1.9x slower than MADS/assembly**;
+- about **5.2x faster than FastBasic's bytecode mode**;
+- about **20x faster than compiled Turbo-BASIC XL**;
+- about **54x faster than interpreted Turbo-BASIC XL**;
+- roughly **150x faster than Atari BASIC** on the 10-pass benchmark
+  (classic 38-55 min versus 15.3 s; the 2020 table's ratio is about 120x).
 
 ## Cross-machine 6502 context
 
@@ -99,7 +99,7 @@ context rather than a controlled experiment.
 |:--|--:|:--|--:|
 | Atari 800 | 1.79 MHz | assembly | 10 s |
 | Atari 800 | 1.79 MHz | Action! | 12.2-18 s |
-| **Atari 800** | **1.79 MHz** | **FastBasic MC** | **19.9 s** |
+| **Atari 800** | **1.79 MHz** | **FastBasic MC** | **15.3 s** |
 | C64 | ~1 MHz | Oscar64 C | 8.7 s |
 | C64 | ~1 MHz | VBCC C | 13.5 s |
 | C64 | ~1 MHz | LLVM-mos C | 18.8 s |
@@ -118,7 +118,7 @@ the nominal clock for the other machines:
 |:--|--:|
 | Atari assembly | ~16.5 M |
 | Atari Action! | ~29.7 M |
-| **Atari FastBasic MC** | **32.7 M** |
+| **Atari FastBasic MC** | **25.3 M** |
 | Atari CC65 (estimated from the 2020 table) | ~17.8 M |
 | C64 Oscar64 | ~8.6 M |
 | C64 VBCC | ~13.3 M |
@@ -130,8 +130,8 @@ the nominal clock for the other machines:
 | BBC Micro BBC BASIC | ~44-60 M |
 
 The cycle view is the fairer language/compiler comparison: FastBasic MC uses
-about **1.8x** the cycles of Atari CC65, **2-2.5x** the cycles of the Atari
-assembly/MADS results, and about **3.8x** the cycles of Oscar64.  In
+about **1.4x** the cycles of Atari CC65, **1.5-1.9x** the cycles of the Atari
+assembly/MADS results, and about **2.9x** the cycles of Oscar64.  In
 wall-clock terms the Atari's 1.79 MHz clock makes FastBasic MC competitive
 with a 1 MHz C64 C compiler and standard Apple II assembly, and faster than
 BBC BASIC on a 2 MHz BBC Micro.
@@ -139,21 +139,78 @@ BBC BASIC on a 2 MHz BBC Micro.
 ## Interpretation
 
 FastBasic MC is no longer an interpreter-class performer.  On the same Atari
-and the same 10-iteration Byte Sieve it sits at Action!/optimized-Advan BASIC
-level:
+and the same 10-iteration Byte Sieve it now sits between Action! and optimized
+hand-written assembly:
 
-- roughly **20 s** with DMA off, versus **18 s** for Action! and **10 s** for
+- roughly **15.3 s** with DMA off, versus **18 s** for Action! and **10 s** for
   hand-written 6502 assembly;
-- roughly **2x** the cycles of optimized 6502 C/assembly (1.8-2.5x), which is
-  the normal gap between a generated-code BASIC compiler and hand-tuned code;
+- roughly **1.5-2x** the cycles of optimized 6502 C/assembly, which is the
+  normal gap between a generated-code BASIC compiler and hand-tuned code;
 - far ahead of the classic BASIC interpreters: compiled Turbo-BASIC XL is
-  about 15x slower, interpreted Turbo-BASIC XL about 42x slower, and Atari
-  BASIC about 115-165x slower on the 10-pass benchmark (the 2020 table's
-  ~40 min result implies about 120x).
+  about 20x slower, interpreted Turbo-BASIC XL about 54x slower, and Atari
+  BASIC roughly 150-215x slower on the 10-pass benchmark (the 2020 table's
+  ~40 min result implies about 150x).
 
-The current MC profile shows why the remaining gap is small and bounded:
-sieve is 96.9% user bytecode and has no executed `EXE_FOR_NEXT`; the hot code
-is the actual array/loop body, not interpreter dispatch.
+The current MC profile shows why the remaining gap is small and bounded: the
+executed cycles are almost entirely user code and runtime; OS/editor overhead
+is negligible, and the hot code is the actual array/loop body, not interpreter
+dispatch.
+
+## Current MC profile
+
+The profile is generated with the mini65 profiler:
+
+```sh
+atarisim -o cycletime -p sieve.perf build/tests-mc/sieve.xex
+atarisim -o cycletime -p pi.perf    build/tests-mc/pi.xex
+```
+
+The profiler prints `(no useful work)` for executions where the instruction
+changed no register, flag, stack, memory or normal PC-advance state.  This is
+a dynamic no-op heuristic: it includes never-taken branches and `CLC` when
+carry was already clear, so it overstates removable code.
+
+| Program | Total cycles | No-op cycles | Share | No-op lines |
+|:--|--:|--:|--:|--:|
+| `sieve` | 25,297,501 | 1,014,403 | 4.01% | 34 |
+| `pi` | 69,173,123 | 1,049,284 | 1.52% | 170 |
+
+Almost all of this is in the program/runtime (the OS contributes 132 cycles
+in `sieve` and 22,740 in `pi`).
+
+Sieve's largest items:
+
+| Cycles | Address | Instruction | Share | Note |
+|--:|:--|:--|--:|:--|
+| 337,960 | `$22B0` | `BMI` (never taken) | 1.34% | step-sign test of `VAR_FOR_CMP` |
+| 299,980 | `$22F7` | `LDX #$00` | 1.19% | redundant `POKE` zeroing |
+| 299,980 | `$2301` | `CLC` | 1.19% | 16-bit loop-update carry setup |
+| 37,980 | `$228A` | `CLC` | 0.15% | loop setup |
+| 37,980 | `$229F` | `CLC` | 0.15% | loop setup |
+
+The `A(K)=1` store currently emits:
+
+```asm
+22F3  LDA #$01
+22F5  LDX #$00      ; TOK_1 already set X = 0
+22F7  LDX #$00      ; POKE sets X = 0 again
+22F9  STA ($B0,X)
+```
+
+The second `LDX` is the one clear generated-code redundancy: fusing a constant
+value with `POKE` would remove it, saving about 2 cycles and 2 bytes per store
+(the full 1.19% item).  The step-sign `BMI` is inherent to a variable step;
+hoisting it would require duplicating the loop variants for a ~1.3% gain.  The
+`CLC` is statically required before the 16-bit update even though the profiler
+observes carry already clear.
+
+Pi's largest items are stores of unchanged array values
+(`STA $0480,Y` and `STA $04A8,Y`, 168,865 cycles each) and floating-point
+math flag/register operations (`CLC`, `TAX`, `ROL`).  These are data/algorithm
+patterns and necessary math sequences, not an obvious code-generation bug.
+
+Overall: the generated code has little dynamic no-op work — about 4% in the
+sieve and 1.5% in the pi benchmark, with one actionable `POKE` fusion.
 
 ## Caveats
 
