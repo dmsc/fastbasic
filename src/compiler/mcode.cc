@@ -183,7 +183,7 @@ const mc_template templates[] = {
     // Constants and pokes.
     {"BYTE_PEEK", "ldy\t#%1\n\tlda\t0,y\n\tldx\t#0\n\tldy\tsptr", "", "sptr"},
     {"BYTE_PUT", "lda\t#%1\n\tjsr\tputc\n\tldy\tsptr", "putc", "sptr"},
-    {"BYTE_POKE", "ldy\t#%1\n\tsta\t0,y\n\tldy\tsptr", "", "sptr"},
+    {"BYTE_POKE", "sta\t%1", "", ""},
     {"NUM_POKE", "sta\t%1", "", ""},
     // Hot operand-less statements: inline the short routines.
     {"SADDR", "sta\tsaddr\n\tstx\tsaddr+1", "", "saddr"},
