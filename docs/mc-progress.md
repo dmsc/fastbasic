@@ -908,3 +908,15 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Results: `pi` 1.96x -> 2.00x (XEX 3948 -> 3921, code 3056 -> 3029);
   `sieve`, `ahlbench`, `mc-loops`, and `mc-recursion` unchanged.  Gate:
   median speedup 3.18x, median XEX 0.91x, worst 1.80x.
+
+## 2026-11-24 — Atari-hosted MC design record
+
+- Added `docs/mc-atari-design.md`: post-pass optimizer over an untyped token
+  stream, token-layout table, label-ID/variable relocation tables, generated
+  peephole and MC-template tables, fixed pre-linked MC runtime blob, and a
+  phased implementation plan.
+- The design supersedes the Stage 7 "no peephole on the Atari" assumption
+  recorded in `MC-CODEGEN-PLAN.md`.
+- No code changes yet.  The first step is a cross-compiler
+  `-mc-dump-peephole` option plus the shared token-ID/layout map and a
+  capture/layout validator.
