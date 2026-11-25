@@ -190,7 +190,7 @@ const mc_template templates[] = {
     {"POP", "lda\tstack_l,y\n\tldx\tstack_h,y\n\tiny\n\tsty\tsptr",
      "stack_l stack_h", "sptr"},
     {"PEEK", "sta\ttmp1\n\tstx\ttmp1+1\n\tldx\t#0\n\tlda\t(tmp1,x)", "", "tmp1"},
-    {"POKE", "ldy\t#0\n\tsta\t(saddr),y\n\tldy\tsptr", "", "saddr, sptr"},
+    {"POKE", "ldx\t#0\n\tsta\t(saddr,x)", "", "saddr"},
     {"DPEEK",
      "sta\ttmp1\n\tstx\ttmp1+1\n\tldy\t#1\n\tlda\t(tmp1),y\n\ttax\n\tdey\n\tlda\t(tmp1),y\n\tldy\tsptr",
      "", "tmp1, sptr"},
