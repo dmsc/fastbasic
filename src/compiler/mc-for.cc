@@ -28,7 +28,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
-#include <map>
 #include <set>
 #include <string>
 
@@ -36,16 +35,76 @@ namespace
 {
 const size_t no_index = size_t(-1);
 
-// A variable is a candidate constant only if it has a single direct constant
-// store in the straight-line entry prefix and no other non-read use.
-struct var_info
+// Explicit constant-propagation state, mirroring MC-ATARI-PLAN.md §4.9.3.
+// Indexed by variable ID; the host table grows on demand, while the 6502
+// uses a fixed column-major table with a conservative overflow fallback.
+struct const_entry
 {
-    int stores = 0;
-    bool bad = false;
-    bool constant = false;
-    int value = 0;
-    size_t store = no_index;
+    unsigned stores = 0;
+    uint8_t flags = 0;
+    int16_t value = 0;
+    size_t store_off = no_index;
     size_t first_read = no_index;
+};
+
+enum : uint8_t
+{
+    CONST_BAD = 0x01,
+    CONST_CONSTANT = 0x02
+};
+
+class const_state
+{
+  private:
+    std::vector<const_entry> vars;
+    size_t prefix_end;
+
+  public:
+    explicit const_state(size_t code_size) : prefix_end(code_size) {}
+
+    const_entry &entry(int var)
+    {
+        size_t i = (size_t)var;
+        if(i >= vars.size())
+            vars.resize(i + 1);
+        return vars[i];
+    }
+    void note_barrier(size_t pos)
+    {
+        if(pos < prefix_end)
+            prefix_end = pos;
+    }
+    void note_read(int var, size_t pos)
+    {
+        auto &e = entry(var);
+        if(pos < prefix_end && (e.first_read == no_index || pos < e.first_read))
+            e.first_read = pos;
+    }
+    void note_store(int var, size_t pos, bool constant, int value)
+    {
+        auto &e = entry(var);
+        e.stores++;
+        e.store_off = pos;
+        if(constant)
+            e.flags |= CONST_CONSTANT;
+        else
+            e.flags &= ~CONST_CONSTANT;
+        e.value = constant ? (int16_t)value : 0;
+    }
+    void note_bad(int var) { entry(var).flags |= CONST_BAD; }
+
+    // Exact eligibility from §4.9.3.
+    bool eligible(int var) const
+    {
+        size_t i = (size_t)var;
+        if(i >= vars.size())
+            return false;
+        const auto &e = vars[i];
+        return !(e.flags & CONST_BAD) && e.stores == 1 &&
+               (e.flags & CONST_CONSTANT) && e.store_off < prefix_end &&
+               (e.first_read == no_index || e.first_read >= e.store_off);
+    }
+    int value(int var) const { return vars[(size_t)var].value; }
 };
 
 bool is_plain_read(TokenId tok)
@@ -361,8 +420,7 @@ static void dump_for_analysis(const for_analysis &a)
 void mc_propagate_constants(std::vector<codew> &code)
 {
     ir_editor ed(code);
-    std::map<int, var_info> vars;
-    size_t prefix_end = ed.size();
+    const_state state(ed.size());
 
     for(size_t i = 0; i < ed.size(); i++)
     {
@@ -380,8 +438,8 @@ void mc_propagate_constants(std::vector<codew> &code)
             tok == TokenId::TokCretZ || tok == TokenId::TokCnretZ ||
             tok == TokenId::TokFor || tok == TokenId::TokForNext ||
             tok == TokenId::TokForExit || std::strchr(pattern, 'l');
-        if(barrier && i < prefix_end)
-            prefix_end = i;
+        if(barrier)
+            state.note_barrier(i);
 
         size_t op = i + 1;
         for(const char *p = pattern; *p; p++, op++)
@@ -390,35 +448,23 @@ void mc_propagate_constants(std::vector<codew> &code)
                 return;
             if(*p != 'v')
                 continue;
-            auto &inf = vars[ed.get_varn(op)];
+            int var = ed.get_varn(op);
             if(is_plain_read(tok))
             {
-                if(i < prefix_end &&
-                   (inf.first_read == no_index || i < inf.first_read))
-                    inf.first_read = i;
+                state.note_read(var, i);
                 continue;
             }
             if(tok != TokenId::TokVarStore && tok != TokenId::TokVarStore0)
             {
                 if(tok != TokenId::TokVarUsed && tok != TokenId::TokForVar)
-                    inf.bad = true;
+                    state.note_bad(var);
                 continue;
             }
-            inf.stores++;
-            inf.store = i;
-            inf.constant = is_constant_store(ed, i, inf.value);
+            int value = 0;
+            bool constant = is_constant_store(ed, i, value);
+            state.note_store(var, i, constant, value);
         }
         i = op - 1;
-    }
-
-    std::map<int, int> constants;
-    for(auto &v : vars)
-    {
-        auto &inf = v.second;
-        if(!inf.bad && inf.stores == 1 && inf.constant &&
-           inf.store < prefix_end &&
-           (inf.first_read == no_index || inf.first_read >= inf.store))
-            constants[v.first] = inf.value;
     }
 
     for(size_t i = 0; i + 1 < ed.size(); i++)
@@ -428,15 +474,15 @@ void mc_propagate_constants(std::vector<codew> &code)
         auto tok = ed.token(i);
         if(!is_plain_read(tok))
             continue;
-        auto it = constants.find(ed.get_varn(i + 1));
-        if(it == constants.end())
+        int var = ed.get_varn(i + 1);
+        if(!state.eligible(var))
             continue;
         int line = ed.linenum(i);
         code[i] = codew::ctok(tok == TokenId::TokVarLoad
                                   ? token_name(TokenId::TokNum)
                                   : token_name(TokenId::TokPushNum),
                               line);
-        code[i + 1] = codew::cword(it->second, line);
+        code[i + 1] = codew::cword(state.value(var), line);
     }
 }
 
