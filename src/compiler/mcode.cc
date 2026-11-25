@@ -252,10 +252,10 @@ const mc_template templates[] = {
      "\tclc\n\tsbc\ttmp1\n\ttxa\n\tsbc\ttmp1+1",
      "", "tmp1"},
     {"LT",
-     "clc\n\tsbc\tstack_l,y\n\ttxa\n\tsbc\tstack_h,y\n\tbvc\t@mc_noov_%c\n\tbmi\t@mc_set1_%c\n\tbpl\t@mc_set0_%c\n@mc_noov_%c:\n\tbmi\t@mc_set0_%c\n@mc_set1_%c:\n\tlda\t#1\n\tldx\t#0\n\tjmp\t@mc_done_%c\n@mc_set0_%c:\n\tlda\t#0\n\ttax\n@mc_done_%c:\n\tiny\n\tsty\tsptr",
+     "clc\n\tsbc\tstack_l,y\n\ttxa\n\tsbc\tstack_h,y\n\tbvc\t@mc_noov_%c\n\tbmi\t@mc_set1_%c\n\tbpl\t@mc_set0_%c\n@mc_noov_%c:\n\tbmi\t@mc_set0_%c\n@mc_set1_%c:\n\tlda\t#1\n\tldx\t#0\n\tbeq\t@mc_done_%c\n@mc_set0_%c:\n\tlda\t#0\n\ttax\n@mc_done_%c:\n\tiny\n\tsty\tsptr",
      "stack_l stack_h", "sptr"},
     {"GT",
-     "cmp\tstack_l,y\n\ttxa\n\tsbc\tstack_h,y\n\tbvc\t@mc_noov_%c\n\tbmi\t@mc_set0_%c\n\tbpl\t@mc_set1_%c\n@mc_noov_%c:\n\tbmi\t@mc_set1_%c\n@mc_set0_%c:\n\tlda\t#0\n\ttax\n\tjmp\t@mc_done_%c\n@mc_set1_%c:\n\tlda\t#1\n\tldx\t#0\n@mc_done_%c:\n\tiny\n\tsty\tsptr",
+     "cmp\tstack_l,y\n\ttxa\n\tsbc\tstack_h,y\n\tbvc\t@mc_noov_%c\n\tbmi\t@mc_set0_%c\n\tbpl\t@mc_set1_%c\n@mc_noov_%c:\n\tbmi\t@mc_set1_%c\n@mc_set0_%c:\n\tlda\t#0\n\ttax\n\tbeq\t@mc_done_%c\n@mc_set1_%c:\n\tlda\t#1\n\tldx\t#0\n@mc_done_%c:\n\tiny\n\tsty\tsptr",
      "stack_l stack_h", "sptr"},
 };
 
@@ -535,7 +535,7 @@ void emit_mc(parse &s, std::ostream &ofile, const compiler &comp)
                  << "\tbeq\t@mc_eq_true_" << n << "\n"
                  << "@mc_eq_false_" << n << ":\n"
                  << "\tlda\t#0\n\ttax\n"
-                 << "\tjmp\t@mc_eq_done_" << n << "\n"
+                 << "\tbeq\t@mc_eq_done_" << n << "\n"
                  << "@mc_eq_true_" << n << ":\n"
                  << "\tlda\t#1\n\tldx\t#0\n"
                  << "@mc_eq_done_" << n << ":\n";
@@ -572,7 +572,7 @@ void emit_mc(parse &s, std::ostream &ofile, const compiler &comp)
                  << "@mc_vfc_pnoov_" << n << ":\n"
                  << "\tbmi\t@mc_vfc_pjump_" << n << "\n"
                  << "@mc_vfc_pdone_" << n << ":\n"
-                 << "\tjmp\t@mc_vfc_body_" << n << "\n"
+                 << "\tclc\n\tbcc\t@mc_vfc_body_" << n << "\n"
                  // Negative step: exit when var < limit.
                  << "@mc_vfc_neg_" << n << ":\n"
                  << "\tlda\t" << lim_lo << "\n"

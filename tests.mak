@@ -108,6 +108,11 @@ check-mc-operands: $(FASTBASIC_HOST)
 check-mc-tokens:
 	$(Q)$(SHELL) tools/check-mc-tokens.sh
 
+# Checks that fixed MC fragments contain no local JMP.
+.PHONY: check-template-labels
+check-template-labels:
+	$(Q)$(SHELL) tools/check-template-labels.sh
+
 .SECONDEXPANSION:
 build/tests/%.stamp: testsuite/tests/%.chk $$(wildcard testsuite/tests/$$*.bas) \
                      $$(wildcard testsuite/tests/$$*.asm) \
