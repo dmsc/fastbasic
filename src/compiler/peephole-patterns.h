@@ -332,6 +332,22 @@ class peep_pattern
                     pos++;
                 if(pos == begin || pos >= code.size())
                     return false;
+                // A span is valid only if it contains no label and no
+                // statement/token that would make the rewrite unsafe.
+                for(size_t j = begin; j < pos; j++)
+                {
+                    auto &c = code[j];
+                    if(c.is_label())
+                        return false;
+                    if(c.is_tok())
+                    {
+                        auto t = c.get_tok();
+                        if(t == "TOK_POKE" || t == "TOK_DPOKE" ||
+                           t == "TOK_BYTE_POKE" || t == "TOK_NUM_POKE" ||
+                           t == "TOK_PUT" || t == "TOK_END")
+                            return false;
+                    }
+                }
                 out.caps[i.name] = {peep_match::cap_span, begin, pos, 0, false, {}};
                 break;
             }
@@ -416,29 +432,6 @@ class peep_builder
                 out.push_back((*code)[i]);
         else
             out.push_back((*code)[c.index]);
-    }
-    bool valid_span(const peep_match &m, const std::string &name) const
-    {
-        auto it = m.caps.find(name);
-        if(it == m.caps.end() || it->second.type != peep_match::cap_span ||
-           it->second.index >= it->second.end)
-            return false;
-        int line = (*code)[it->second.index].linenum();
-        for(size_t i = it->second.index; i < it->second.end; ++i)
-        {
-            auto &c = (*code)[i];
-            if(c.linenum() != line || c.is_label())
-                return false;
-            if(c.is_tok())
-            {
-                auto t = c.get_tok();
-                if(t == "TOK_POKE" || t == "TOK_DPOKE" ||
-                   t == "TOK_BYTE_POKE" || t == "TOK_NUM_POKE" ||
-                   t == "TOK_PUT" || t == "TOK_END")
-                    return false;
-            }
-        }
-        return true;
     }
 };
 

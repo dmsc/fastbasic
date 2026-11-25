@@ -76,9 +76,10 @@ make test-mc   179/179
 baseline       0 differences (568 files)
 ```
 
-The temporary host change was reverted; the implementation will omit the
-check in the Atari port.  The line check is not needed for the current rule
-set.  The Atari port keeps only:
+The temporary host change was reverted; the implementation now folds these
+checks directly into `%e` matching (the separate `valid_span` helper is
+removed).  The line check is not needed for the current rule set.  The `%e`
+matcher keeps only:
 - non-empty span;
 - no label target inside the span;
 - no `TOK_POKE`, `TOK_DPOKE`, `TOK_BYTE_POKE`, `TOK_NUM_POKE`, `TOK_PUT` or
@@ -517,18 +518,19 @@ kind:
 `REPL_W`/`REPL_B` emit a new numeric operand; the relocator must not treat it
 as a label.
 
-### 6.4 `%e` and `valid_span`
+### 6.4 `%e` span checks
 
-The `%e` matcher scans until the terminator token, records the span, and calls
-`valid_span`.  The Atari `valid_span` omits the source-line check (verified in
-§1.4) and rejects:
+The `%e` matcher scans until the terminator token and performs the checks
+inline while scanning; there is no separate `valid_span` helper.  It omits the
+source-line check (verified in §1.4) and rejects:
 
 - an empty span;
 - any label target inside the span;
 - any `TOK_POKE`, `TOK_DPOKE`, `TOK_BYTE_POKE`, `TOK_NUM_POKE`, `TOK_PUT` or
   `TOK_END` inside the span.
 
-No line-start metadata is needed.
+No line-start metadata is needed.  A failed `%e` check is a normal match
+failure, so the rule does not apply and the engine can try later rules.
 
 ### 6.5 Rewriting the IR
 

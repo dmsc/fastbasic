@@ -139,33 +139,18 @@ static std::vector<peep_rule> make_common_peephole_rules()
         // Constant byte address with an arbitrary value expression.
         {"TOK_NUM %c:a TOK_SADDR %e:value:TOK_POKE TOK_POKE",
             [](const peep_match &m, peep_builder &b) {
-                if(!b.valid_span(m, "value"))
-                {
-                    b.keep();
-                    return;
-                }
                 b.raw(m, "value");
                 b.write("TOK_BYTE_POKE %b", m.word("a"));
             }},
         // Symbolic byte address with an arbitrary value expression.
         {"TOK_BYTE %B:a TOK_SADDR %e:value:TOK_POKE TOK_POKE",
             [](const peep_match &m, peep_builder &b) {
-                if(!b.valid_span(m, "value"))
-                {
-                    b.keep();
-                    return;
-                }
                 b.raw(m, "value");
                 b.write("TOK_BYTE_POKE $a", m);
             }},
         // Constant word address with an arbitrary value expression.
         {"TOK_NUM %W:a TOK_SADDR %e:value:TOK_POKE TOK_POKE",
             [](const peep_match &m, peep_builder &b) {
-                if(!b.valid_span(m, "value"))
-                {
-                    b.keep();
-                    return;
-                }
                 b.raw(m, "value");
                 b.write("TOK_NUM_POKE $a", m);
             }},
@@ -435,11 +420,6 @@ static std::vector<peep_rule> make_mc_peephole_rules()
         //     VAR_ADDR v ; PUSH ; <expr> ; VAR_STORE v
         {"TOK_VAR_ADDR %v:v TOK_SADDR TOK_PUSH %e:init:TOK_DPOKE TOK_DPOKE",
             [](const peep_match &m, peep_builder &b) {
-                if(!b.valid_span(m, "init"))
-                {
-                    b.keep();
-                    return;
-                }
                 b.write("TOK_FOR_VAR $v", m);
                 b.write("TOK_VAR_ADDR $v", m);
                 b.tok("TOK_PUSH");
