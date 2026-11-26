@@ -1246,3 +1246,13 @@ usage) because the MC runtime removes the interpreter and jump table.
 - `pi.bas`: IR 0x3E1, 61 labels, 73 refs, ~64.2M cycles (~35.9 s).  Still
   under the 107M gate; the extra scans and label rules account for most of
   the increase from ~50.5M.
+
+## 2026-11-26 — `%L` label-marker rules
+
+- Added `MATCH_L` for zero-length label markers.  Replacement label
+  markers emit no bytes: the target offset is shifted by the normal tail
+  move, so the existing target table entry stays correct.
+- Enabled the `%L` rules that merge conditional jumps/returns and drop
+  jumps to the following label.  `%L` action rules 119/120 use `action_keep`
+  with label-equality guards.
+- 44 label-free programs still match; `pi.bas` ~64.5M cycles, IR 0x3E1.

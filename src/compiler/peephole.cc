@@ -1139,7 +1139,7 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
             // that the Phase 2 6502 engine does not have yet.
             bool phase2_unsupported = false;
             for(auto &i : items)
-                if(i.type == 'L' || i.type == 's' || i.type == 'a')
+                if(i.type == 's' || i.type == 'a')
                     phase2_unsupported = true;
 
             std::vector<int> pattern_bytes;

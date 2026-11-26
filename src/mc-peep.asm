@@ -1247,6 +1247,8 @@ mc_action_rules:
         .byte 41, 8
         .byte 42, 9
         .byte 109, 10
+        .byte 133, 40
+        .byte 134, 40
         .byte 143, 30
         .byte 144, 31
         .byte 0
@@ -1265,6 +1267,7 @@ mc_action_handlers:
         .word action_num_poke_dedup, action_peek, action_str_idx
         .word action_retarget_jump, action_retarget_cjump
         .word action_retarget_cnjump, action_num_cnjump, action_num_cjump
+        .word action_keep
 
 ;----------------------------------------------------------------------
 ; Guard dispatch.  The table maps global rule index -> handler ID; handlers
@@ -1439,6 +1442,28 @@ guard_can_retarget:
         rts
 :       jmp     guard_fail
 
+; label ref capture 0 == label marker capture 1
+guard_l0_eq_l1:
+        lda     mc_cap_lo
+        cmp     mc_cap_lo+1
+        beq     :+
+        jmp     guard_fail
+:       sec
+        rts
+
+; word capture 1 == 0 and label ref capture 0 == label marker capture 2
+guard_v1_zero_l0_eq_l2:
+        lda     mc_cap_lo+1
+        ora     mc_cap_hi+1
+        beq     :+
+        jmp     guard_fail
+:       lda     mc_cap_lo
+        cmp     mc_cap_lo+2
+        beq     :+
+        jmp     guard_fail
+:       sec
+        rts
+
 mc_guard_rules:
         .byte 7, 1
         .byte 17, 2
@@ -1472,6 +1497,8 @@ mc_guard_rules:
         .byte 8, 16
         .byte 9, 16
         .byte 10, 16
+        .byte 133, 17
+        .byte 134, 18
         .byte 35, 14
         .byte 99, 15
         .byte 0
@@ -1483,7 +1510,8 @@ mc_guard_handlers:
         .word guard_w2_1_v0_v1, guard_w0_byte, guard_w0_ne_0
         .word guard_b1_print_color, guard_b0_print_color
         .word guard_w0_w2_low_eq, guard_w0_gt_255
-        .word guard_can_retarget
+        .word guard_can_retarget, guard_l0_eq_l1
+        .word guard_v1_zero_l0_eq_l2
 
 ;----------------------------------------------------------------------
 ; Walker state save/restore.
@@ -1696,6 +1724,22 @@ match_c:
         sta     mc_cap_hi,x
         jmp     match_loop
 
+match_L:
+        lda     #1
+        sta     mc_m_caps
+        jsr     mc_pat_slot
+        jsr     mc_walk_next
+        cmp     #IR_LABEL
+        beq     :+
+        jmp     match_fail
+:       ldx     mc_m_tmp
+        lda     #5
+        sta     mc_cap_kind,x
+        lda     mc_w_label
+        sta     mc_cap_lo,x
+        lda     #0
+        sta     mc_cap_hi,x
+        jmp     match_loop
 match_span:
         jsr     mc_pat_fetch
         sta     mc_m_span_term
@@ -1918,12 +1962,16 @@ build_raw:
         jsr     mc_rep_slot
         ldx     mc_m_tmp
         lda     mc_cap_kind,x
+        cmp     #5
+        beq     build_raw_label
         cmp     #1
         beq     build_raw_word
         cmp     #4
         beq     build_raw_word
         lda     mc_cap_lo,x
         jsr     mc_emit_byte
+        jmp     build_loop
+build_raw_label:
         jmp     build_loop
 build_raw_word:
         lda     mc_cap_lo,x
