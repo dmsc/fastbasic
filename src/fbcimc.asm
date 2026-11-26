@@ -35,6 +35,11 @@
         .importzp       var_buf, var_ptr, label_buf, laddr_buf, mem_end, reloc_addr
         .import         mc_sort_label_order
         .import         mc_peep_run
+.ifdef MC_DUMP_IR
+        .import         mc_walk_first, mc_walk_next
+        .import         mc_w_tok, mc_w_label
+        .include        "mc-walker.inc"
+.endif
         .importzp       tmp1, tmp2, tmp3, move_source, move_dest
 .ifdef MC_LABEL_DEBUG
         .import         mc_walk_first, mc_walk_next
@@ -111,6 +116,11 @@ bytecode_start:
         bcs     mc_nomem
         jsr     mc_sort_label_order
         jsr     mc_peep_run
+
+.ifdef MC_DUMP_IR
+        jsr     mc_dump_items
+        jmp     mc_exit
+.endif
 
 .ifdef MC_LABEL_DEBUG
         jsr     mc_dump_layout
@@ -685,6 +695,38 @@ conv_copied:
 conv_fail:
         sec
         rts
+
+.ifdef MC_DUMP_IR
+; Compact post-optimization item stream for the conformance harness.
+mc_dump_items:
+        jsr     mc_walk_first
+dump_item_loop:
+        cmp     #IR_END
+        beq     dump_item_done
+        cmp     #IR_TOKEN
+        beq     dump_item_token
+        lda     #'L'
+        jsr     putc
+        lda     mc_w_label
+        jsr     print_hex8
+        lda     #' '
+        jsr     putc
+        jmp     dump_item_next
+dump_item_token:
+        lda     #'T'
+        jsr     putc
+        lda     mc_w_tok
+        jsr     print_hex8
+        lda     #' '
+        jsr     putc
+dump_item_next:
+        jsr     mc_walk_next
+        jmp     dump_item_loop
+dump_item_done:
+        lda     #$9B
+        jsr     putc
+        rts
+.endif
 
 .ifdef MC_LABEL_DEBUG
 ; Print the walker item stream: "Txx " or "Lxx ".

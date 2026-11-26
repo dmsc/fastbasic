@@ -280,7 +280,14 @@ int compiler::compile_file(std::string iname, std::string output_filename,
     s.emit_tok("TOK_END");
     // Optimize; the mc flag selects the machine-code specific rules.
     if(optimize)
-        do_peephole(s.full_code(), mc, &s);
+    {
+        if(!mc_dump_ir_file.empty())
+            do_peephole_rules(s.full_code(), true);
+        else
+            do_peephole(s.full_code(), mc, &s);
+    }
+    if(!mc_dump_ir_file.empty())
+        return dump_code_tokens(s.full_code(), sl, mc_dump_ir_file);
     // Statistics
     if(show_stats)
         do_opstat(s.full_code());

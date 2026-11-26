@@ -1006,6 +1006,51 @@ void do_peephole(std::vector<codew> &code, bool mc, parse *s)
         remove_proc_call_args(*s);
 }
 
+void do_peephole_rules(std::vector<codew> &code, bool mc)
+{
+    peephole pp(code, mc);
+}
+
+int dump_code_tokens(const std::vector<codew> &code,
+                     const syntax::sm_list &sl, const std::string &outfile)
+{
+    std::vector<mc_token_entry> tokens;
+    std::string error;
+    if(!mc_token_table(sl, tokens, error))
+    {
+        std::cerr << "dump-code-tokens: " << error << "\n";
+        return 1;
+    }
+    std::map<std::string, int> ids;
+    for(const auto &t : tokens)
+        ids[t.name] = t.id;
+
+    std::ofstream out(outfile);
+    if(!out)
+    {
+        std::cerr << "dump-code-tokens: cannot write '" << outfile << "'\n";
+        return 1;
+    }
+    out << std::uppercase << std::hex << std::setfill('0');
+    for(const auto &c : code)
+    {
+        if(c.is_tok())
+        {
+            auto it = ids.find(c.get_tok());
+            if(it == ids.end())
+            {
+                std::cerr << "dump-code-tokens: unknown token " << c.get_tok()
+                          << "\n";
+                return 1;
+            }
+            out << 'T' << std::setw(2) << it->second << ' ';
+        }
+        // Labels are side-table items in the native IR; omit them here.
+    }
+    out << '\n';
+    return 0;
+}
+
 namespace
 {
 std::string hex_bytes(const std::vector<int> &bytes)

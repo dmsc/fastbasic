@@ -123,6 +123,11 @@ check-mc-parse: build/bin/fbcimc.xex
 bench-mc-parse: build/bin/fbcimc.xex
 	$(Q)$(SHELL) tools/bench-mc-parse.sh
 
+# Compares the Atari simple-peephole token stream with the host subset.
+.PHONY: check-mc-peep-simple
+check-mc-peep-simple: build/bin/fbcimc.xex build/bin/fbcimc-dump.xex
+	$(Q)$(SHELL) tools/check-mc-peep-simple.sh
+
 .SECONDEXPANSION:
 build/tests/%.stamp: testsuite/tests/%.chk $$(wildcard testsuite/tests/$$*.bas) \
                      $$(wildcard testsuite/tests/$$*.asm) \

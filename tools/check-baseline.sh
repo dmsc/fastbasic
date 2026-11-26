@@ -25,7 +25,8 @@
 #
 # The reference is a sha256sum file with paths relative to the repository
 # root.  Only outputs that must stay byte-identical are included:
-#   - build/bin/*.xex, *.com, *.rom (except the Atari MC compiler fbcimc.xex)
+#   - build/bin/*.xex, *.com, *.rom (except the Atari MC compiler
+#     fbcimc.xex and its fbcimc-dump.xex test binary)
 #   - build/gen/{int,fp}/*.asm
 #   - build/tests/*.{xex,com,rom,asm,atb}
 #
@@ -56,7 +57,7 @@ trap 'rm -f "$tmp"' EXIT HUP INT TERM
 (
     find build/bin -maxdepth 1 -type f \
         \( -name '*.xex' -o -name '*.com' -o -name '*.rom' \) \
-        ! -name 'fbcimc.xex' -print
+        ! -name 'fbcimc.xex' ! -name 'fbcimc-dump.xex' -print
     find build/gen/int build/gen/fp -maxdepth 1 -type f \
         \( -name '*.asm' -o -name '*.inc' \) -print
     find build/tests -maxdepth 1 -type f \

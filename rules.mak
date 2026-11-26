@@ -37,7 +37,7 @@ clean:
 	$(Q)rm -f $(SYNTAX_PARSER_OBJ) $(SYNTAX_PARSER_DEPS)
 	$(Q)rm -f $(FASTBASIC_HOST_DEPS) $(FASTBASIC_TARGET_DEPS)
 	$(Q)rm -f $(MC_TOKEN_ENUMS) $(MC_RULE_ASMS) $(MC_RULE_ASMS:.asm=.o)
-	$(Q)rm -f $(MC_COMP_OBJS) $(MC_COMP_OBJS:.o=.lst) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS)
+	$(Q)rm -f $(MC_COMP_OBJS) $(MC_COMP_OBJS:.o=.lst) $(MC_COMP_DUMP_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) build/bin/fbcimc-dump.xex
 	$(Q)rm -f $(SAMPLE_BAS:%.bas=build/gen/%.asm)
 	$(Q)rm -f $(TESTS_XEX)
 	$(Q)rm -f $(TESTS_ROM)
@@ -265,6 +265,14 @@ build/bin/fbi.xex: $(IDE_OBJS_INT) $(A800_OBJS) $(IDE_BAS_OBJS_INT) | build/bin 
 	@printf "\e[1;33mINTEGER IDE HEAP START: "
 	@$(SED) -n -e 's/^[^ ]* 00\([0-9A-F]*\) .*HEAP_RUN.*/\1/p' $(@:.xex=.lbl)
 	@printf "\e[0m"
+
+build/bin/fbcimc-dump.xex: $(MC_COMP_DUMP_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) $(LIB_MC_INT) | build/bin $(LD65_HOST)
+	$(ECHO) "Linking Atari MC compiler (dump)"
+	$(Q)$(LD65_HOST) $(LD65_FLAGS) -o $@ $^
+
+build/obj/mc-comp/fbcimc-dump.o: src/fbcimc.asm | build/obj/mc-comp $(CA65_HOST)
+	$(ECHO) "Assembly MC compiler dump mode"
+	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_DUMP_IR -o $@ $<
 
 build/bin/fbcimc.xex: $(MC_COMP_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) $(LIB_MC_INT) | build/bin $(LD65_HOST)
 	$(ECHO) "Linking Atari MC compiler"

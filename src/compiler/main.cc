@@ -51,6 +51,7 @@ static int show_help()
                  " -mc-check\tverify MC operand table against the token stream\n"
                  " -mc-dump-peephole:<file>\tdump MC peephole tables for the Atari compiler\n"
                  " -mc-dump-rules:<file>\tdump MC peephole rules as assembly tables\n"
+                 " -mc-dump-ir:<file>\tdump post-peephole MC token stream\n"
                  " -mc-dump-tokens:<file>\tdump MC token enum for the Atari compiler\n"
                  " -c\t\tonly compile to assembler, don't produce binary\n"
                  " -keep\t\tkeep intermediate files on compilation\n"
@@ -216,6 +217,12 @@ int main(int argc, char **argv)
                 arg.rfind("-mc-dump-rules=", 0) == 0)
         {
             dump_rules_file = arg.substr(15);
+        }
+        else if(arg.rfind("-mc-dump-ir:", 0) == 0 ||
+                arg.rfind("-mc-dump-ir=", 0) == 0)
+        {
+            comp.mc = true;
+            comp.mc_dump_ir_file = arg.substr(12);
         }
         else if(arg == "-g")
             do_listing = true;

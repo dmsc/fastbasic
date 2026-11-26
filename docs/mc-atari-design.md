@@ -1010,7 +1010,9 @@ the normal error path.
 - Walker: token/label/data item streams match between synthetic IR and the
   host IR dump.
 - Peephole: host and Atari produce the same matches/rewrites for the MC
-  corpus, modulo label/address values.
+  corpus, modulo label/address values.  `make check-mc-peep-simple` compares
+  label-free post-peephole token streams using `-mc-dump-ir` and
+  `fbcimc-dump.xex`; 45 programs currently match.
 - Whole-program passes: IR conformance for FOR/constant/label tests.
 - Templates: generated fragments match the reference assembly; runtime
   symbol map is complete.

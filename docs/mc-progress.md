@@ -1095,3 +1095,18 @@ usage) because the MC runtime removes the interpreter and jump table.
   room under the ~107M-cycle / 60 s MC compile target for the later passes.
 - The earlier naive matcher took 466M cycles on PI.BAS; the by-first/local
   seek changes cut that to 24.2M (~19x).
+
+## 2026-11-26 — Simple-rule conformance harness
+
+- Added host `-mc-dump-ir:<file>`: runs the MC peephole rule stages (without
+  constant propagation/FOR rewrites), then writes the post-optimization
+  numeric token stream.  `FASTBASIC_PEEPHOLE_PHASE2=1` selects the same
+  subset as the Atari matcher.
+- Added `build/bin/fbcimc-dump.xex` (`MC_DUMP_IR`), which prints the Atari
+  post-optimization `Txx`/`Lxx` item stream without the normal debug output.
+- Added `tools/check-mc-peep-simple.sh` / `make check-mc-peep-simple`: for
+  label-free int tests that the host and Atari both accept, compare the
+  token streams.  45 programs match exactly.
+- This also identified and verified the previous host comparison mistake
+  (bytecode rules instead of MC rules); with the correct MC rule set the
+  simple matcher matches the host on the label-free corpus subset.

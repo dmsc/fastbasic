@@ -37,6 +37,7 @@ class compiler
     bool show_text;
     bool mc;
     bool mc_check;
+    std::string mc_dump_ir_file;
     unsigned short_text;
 
     compiler();
