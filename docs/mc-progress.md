@@ -1144,3 +1144,13 @@ usage) because the MC runtime removes the interpreter and jump table.
   PI.BAS is still under the 107M target, but the quadratic tail copies must
   be addressed with the Phase 5 gap buffer or a batched rewrite before large
   synthetic sources are practical.
+
+### Action size threshold
+
+- Until the gap-buffer rewrite lands, actions are enabled only when the
+  initial IR is below 2048 bytes (`mc_actions_ok`).  Larger programs skip the
+  action handlers but still run the guard/simple-rule phases; this avoids
+  the quadratic tail-copy blow-up.
+- Updated measurements: `? 1` 133,518; 100 lines 17.6M (actions on);
+  500 lines 27.1M; 1000 lines 54.1M; 2000 lines 108.3M (actions off);
+  `pi.bas` 38.9M (actions on).

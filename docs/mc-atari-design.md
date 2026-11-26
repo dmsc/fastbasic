@@ -576,8 +576,10 @@ range, so their patch offsets shift only if they follow the replaced bytes.
 
 `mc_action_build` handles the first action subset
 (`expand-number`/`shorten-number`) by building bytes into `mc_new_ir`.  The
-current byte-wise tail move makes many small length changes quadratic; the
-Phase 5 gap buffer/batched rewrite must replace it for large sources.
+current byte-wise tail move makes many small length changes quadratic, so
+actions are temporarily limited to initial IRs below 2048 bytes
+(`mc_actions_ok`); larger programs use the simpler guard/rule subset.  The
+Phase 5 gap buffer/batched rewrite must replace this threshold.
 
 ### 6.4 `%e` span checks
 
