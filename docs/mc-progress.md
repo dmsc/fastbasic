@@ -1298,3 +1298,13 @@ usage) because the MC runtime removes the interpreter and jump table.
 - The pass groups call sites by label number and skips a PROC if any call
   lacks the final PUSH.  Deletions are applied from high offsets downward.
 - `pi.bas` shrinks from IR 0x3DD to 0x3D1 and ~67.1M cycles.
+
+## 2026-11-26 — Short-string print-color action
+
+- Added string capture matching (`%s`) and the `print-char:2` rule:
+  `CSTRING s PRINT_STR` with `len(s) < 3` and a known print color becomes
+  one `BYTE_PUT` per character.
+- Fixed the matcher dispatch for `%L`/`%s`; the earlier `%L` rules were
+  present but unreachable because opcodes 200/201 had no dispatch entries.
+- `pi.bas` IR shrinks to 0x39A with 44 refs and ~71.2M cycles.  The lower
+  ref count is from the now-active `%L` merge rules.

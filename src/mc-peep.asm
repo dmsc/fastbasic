@@ -58,7 +58,7 @@
         .importzp       TOK_PUSH_SADDR, TOK_POP_SADDR, TOK_SADDR
         .importzp       TOK_VAR_SADDR, TOK_ADD_VAR_SADDR
         .importzp       TOK_INC, TOK_DEC, TOK_COPY_STR
-        .importzp       TOK_CALL, TOK_POP
+        .importzp       TOK_CALL, TOK_POP, TOK_CSTRING
         .import         EXE_MUL, EXE_DIV, EXE_MOD
         .import         stack_l, stack_h
         .importzp       sptr
@@ -114,6 +114,7 @@ mc_sv_ir_len:   .res    2
 mc_cap_kind:    .res    8
 mc_cap_lo:      .res    8
 mc_cap_hi:      .res    8
+mc_cap_len:     .res    8
 mc_new_ir:      .res    128
 mc_phase:       .res    1
 mc_rule_start:  .res    1
@@ -2214,6 +2215,42 @@ action_num_cjump:
         sec
         rts
 
+; TOK_CSTRING s TOK_PRINT_STR -> BYTE_PUT chars, when s is short and
+; the print color is known.
+action_print_char_string:
+        clc
+        lda     mc_cap_lo
+        adc     #<__HEAP_RUN__
+        sta     tmp1
+        lda     mc_cap_hi
+        adc     #>__HEAP_RUN__
+        sta     tmp1+1
+        lda     #0
+        sta     mc_m_new_len
+        ldy     #0
+        lda     (tmp1),y
+        sta     tmp2
+        beq     apcs_done
+        iny
+apcs_loop:
+        lda     (tmp1),y
+        eor     mc_state_color
+        ldx     mc_m_new_len
+        pha
+        lda     #TOK_BYTE_PUT
+        sta     mc_new_ir,x
+        inx
+        pla
+        sta     mc_new_ir,x
+        inx
+        stx     mc_m_new_len
+        iny
+        dec     tmp2
+        bne     apcs_loop
+apcs_done:
+        sec
+        rts
+
 ; NUM x SADDR <span> POKE -> <span> BYTE_POKE x
 action_poke_byte_const:
         jsr     action_append_span
@@ -2331,6 +2368,7 @@ mc_action_rules:
         .byte 134, 40
         .byte 143, 30
         .byte 144, 31
+        .byte 145, 41
         .byte 0
 
 mc_action_handlers:
@@ -2347,7 +2385,7 @@ mc_action_handlers:
         .word action_num_poke_dedup, action_peek, action_str_idx
         .word action_retarget_jump, action_retarget_cjump
         .word action_retarget_cnjump, action_num_cnjump, action_num_cjump
-        .word action_keep
+        .word action_keep, action_print_char_string
 
 ;----------------------------------------------------------------------
 ; Guard dispatch.  The table maps global rule index -> handler ID; handlers
@@ -2544,6 +2582,18 @@ guard_v1_zero_l0_eq_l2:
 :       sec
         rts
 
+; string capture 0 is shorter than 3 and print color is known
+guard_str0_short_color:
+        lda     mc_cap_len
+        cmp     #3
+        bcs     :+
+        lda     mc_state_color
+        cmp     #$FF
+        beq     :+
+        sec
+        rts
+:       jmp     guard_fail
+
 mc_guard_rules:
         .byte 7, 1
         .byte 17, 2
@@ -2574,6 +2624,7 @@ mc_guard_rules:
         .byte 37, 13
         .byte 143, 12
         .byte 144, 13
+        .byte 145, 19
         .byte 8, 16
         .byte 9, 16
         .byte 10, 16
@@ -2592,6 +2643,7 @@ mc_guard_handlers:
         .word guard_w0_w2_low_eq, guard_w0_gt_255
         .word guard_can_retarget, guard_l0_eq_l1
         .word guard_v1_zero_l0_eq_l2
+        .word guard_str0_short_color
 
 ;----------------------------------------------------------------------
 ; Walker state save/restore.
@@ -2718,6 +2770,12 @@ match_loop:
 :       cmp     #199
         bne     :+
         jmp     match_l
+:       cmp     #200
+        bne     :+
+        jmp     match_L
+:       cmp     #201
+        bne     :+
+        jmp     match_s
 :       cmp     #203
         bne     :+
         jmp     match_span
@@ -2820,6 +2878,42 @@ match_L:
         lda     #0
         sta     mc_cap_hi,x
         jmp     match_loop
+match_s:
+        lda     #1
+        sta     mc_m_caps
+        jsr     mc_pat_slot
+        ; The preceding literal must have been TOK_CSTRING.
+        clc
+        lda     mc_m_last
+        adc     #<__HEAP_RUN__
+        sta     tmp1
+        lda     mc_m_last+1
+        adc     #>__HEAP_RUN__
+        sta     tmp1+1
+        ldy     #0
+        lda     (tmp1),y
+        cmp     #TOK_CSTRING
+        beq     :+
+        jmp     match_fail
+:       inc     tmp1
+        bne     :+
+        inc     tmp1+1
+:
+        ldy     #0
+        lda     (tmp1),y
+        ldx     mc_m_tmp
+        sta     mc_cap_len,x
+        lda     #6
+        sta     mc_cap_kind,x
+        clc
+        lda     mc_m_last
+        adc     #1
+        sta     mc_cap_lo,x
+        lda     mc_m_last+1
+        adc     #0
+        sta     mc_cap_hi,x
+        jmp     match_loop
+
 match_span:
         jsr     mc_pat_fetch
         sta     mc_m_span_term

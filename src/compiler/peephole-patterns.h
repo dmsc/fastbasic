@@ -524,7 +524,7 @@ static inline bool mc_phase3_rule(const std::string &phase, size_t index,
     bool allowed_action =
         phase == "expand-number" || phase == "shorten-number" ||
         (phase == "iochn") ||
-        (phase == "print-char" && (index == 0 || index == 1)) ||
+        (phase == "print-char" && (index == 0 || index == 1 || index == 2)) ||
         (phase == "main" &&
          (index == 0 || index == 1 || index == 2 || index == 13 ||
           index == 14 || index == 19 || index == 21 || index == 22 ||
@@ -536,7 +536,7 @@ static inline bool mc_phase3_rule(const std::string &phase, size_t index,
           index == 119 || index == 120 || index == 128));
     for(auto &i : r.pattern.describe())
     {
-        if(i.type == 's' || i.type == 'a')
+        if(i.type == 'a' || (i.type == 's' && !allowed_action))
             return false;
         if((i.type == 'c' || i.type == 'e') && !allowed_action)
             return false;

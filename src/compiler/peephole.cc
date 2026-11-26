@@ -1125,6 +1125,7 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
     for(auto &phase : phases)
     {
         phase_start.push_back((int)rules.size());
+        size_t rule_index = 0;
         for(auto &rule : phase.rule_list())
         {
             auto items = rule.pattern.describe();
@@ -1139,7 +1140,10 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
             // that the Phase 2 6502 engine does not have yet.
             bool phase2_unsupported = false;
             for(auto &i : items)
-                if(i.type == 's' || i.type == 'a')
+                if(i.type == 'a' ||
+                   (i.type == 's' &&
+                    !(phase.phase_name() == "print-char" &&
+                      rule_index == 2)))
                     phase2_unsupported = true;
 
             std::vector<int> pattern_bytes;
@@ -1214,6 +1218,7 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
             rules.push_back({first == token_ids.end() ? 0 : first->second,
                              flags, slot_count, pattern_bytes,
                              replacement_bytes});
+            rule_index++;
         }
         phase_end.push_back((int)rules.size());
     }
