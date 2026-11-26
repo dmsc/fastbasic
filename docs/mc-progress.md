@@ -1370,3 +1370,14 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Added `make check-mc-for`: 12 generated and corpus cases compare the Atari
   full-pass token stream with the host `FASTBASIC_MC_FULL_FOR` output.
 - Excluded the new dump compiler from the bytecode baseline.
+
+## 2026-11-26 — RETURN cleanup FOR loops
+
+- Collect `FOR_EXIT` tokens inside a loop body (RETURN cleanup sites),
+  remove them before the main rewrite, and adjust the FOR_NEXT/FOR_EXIT
+  offsets.  Up to 32 cleanup sites per loop; overflow leaves the loop
+  generic.
+- Verified the optimized loop fragment and absence of cleanup `FOR_EXIT`
+  tokens on a PROC with `IF ... THEN RETURN`; host/Atari PROC ordering still
+  differs, but the loop fragment matches.
+- `pi.bas` IR 0x36D, ~74.4M cycles.

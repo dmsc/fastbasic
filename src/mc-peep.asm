@@ -182,6 +182,10 @@ mc_for_step_val: .res   2
 mc_for_step_var: .res   1
 mc_for_step_is_var: .res 1
 mc_for_check_var: .res  1
+mc_for_cleanup: .res    64
+mc_for_cleanup_count: .res 1
+mc_for_cleanup_overflow: .res 1
+mc_for_cleanup_idx: .res 1
 mc_for_body_label: .res 1
 mc_for_exit_label: .res 1
 
@@ -686,6 +690,9 @@ for_skip_nested:
         jmp     for_loop
 
 for_candidate:
+        lda     #0
+        sta     mc_for_cleanup_count
+        sta     mc_for_cleanup_overflow
         lda     mc_w_off
         sta     mc_for_marker
         lda     mc_w_off+1
@@ -963,7 +970,35 @@ for_find_next:
 for_not_for:
         cmp     #TOK_FOR_EXIT
         bne     for_not_exit
-        jmp     for_skip_nested
+        lda     mc_for_cleanup_overflow
+        bne     for_find_next
+        lda     mc_for_cleanup_count
+        cmp     #32
+        bcs     for_cleanup_full
+        asl
+        sta     tmp1
+        lda     #0
+        sta     tmp1+1
+        rol     tmp1+1
+        clc
+        lda     #<mc_for_cleanup
+        adc     tmp1
+        sta     tmp1
+        lda     #>mc_for_cleanup
+        adc     tmp1+1
+        sta     tmp1+1
+        ldy     #0
+        lda     mc_w_off
+        sta     (tmp1),y
+        iny
+        lda     mc_w_off+1
+        sta     (tmp1),y
+        inc     mc_for_cleanup_count
+        jmp     for_find_next
+for_cleanup_full:
+        lda     #1
+        sta     mc_for_cleanup_overflow
+        jmp     for_find_next
 for_not_exit:
         cmp     #TOK_FOR_NEXT
         bne     for_find_next
@@ -1059,7 +1094,63 @@ for_skip_exit_labels:
         jmp     for_next
 :
 
+        lda     mc_for_cleanup_overflow
+        beq     :+
+        jmp     for_next
+:
         ; --- rewrites ---
+        ; 0) remove RETURN cleanup FOR_EXIT tokens
+        lda     mc_for_cleanup_count
+        beq     for_no_cleanup
+        sta     mc_for_cleanup_idx
+for_cleanup_del_loop:
+        dec     mc_for_cleanup_idx
+        lda     mc_for_cleanup_idx
+        asl
+        sta     tmp1
+        lda     #0
+        sta     tmp1+1
+        rol     tmp1+1
+        clc
+        lda     #<mc_for_cleanup
+        adc     tmp1
+        sta     tmp1
+        lda     #>mc_for_cleanup
+        adc     tmp1+1
+        sta     tmp1+1
+        ldy     #0
+        lda     (tmp1),y
+        sta     mc_m_start
+        sta     mc_m_end
+        iny
+        lda     (tmp1),y
+        sta     mc_m_start+1
+        sta     mc_m_end+1
+        inc     mc_m_end
+        bne     :+
+        inc     mc_m_end+1
+:       lda     #0
+        sta     mc_m_new_len
+        jsr     mc_for_apply
+        lda     mc_for_cleanup_idx
+        bne     for_cleanup_del_loop
+        ; adjust offsets of the final FOR_EXIT and FOR_NEXT by the
+        ; number of bytes removed before them
+        sec
+        lda     mc_for_next_off
+        sbc     mc_for_cleanup_count
+        sta     mc_for_next_off
+        lda     mc_for_next_off+1
+        sbc     #0
+        sta     mc_for_next_off+1
+        sec
+        lda     mc_for_exit_off
+        sbc     mc_for_cleanup_count
+        sta     mc_for_exit_off
+        lda     mc_for_exit_off+1
+        sbc     #0
+        sta     mc_for_exit_off+1
+for_no_cleanup:
         ; 1) remove FOR_EXIT
         lda     mc_for_exit_off
         sta     mc_m_start
