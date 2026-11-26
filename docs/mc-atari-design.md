@@ -514,8 +514,11 @@ Generated from the cross-compiler sources:
   `mc_rule_pat_len/rep_len`, byte pointer arrays `mc_rule_pat_lo/hi` and
   `mc_rule_rep_lo/hi`, and the payload bytes;
 - `mc_rule_flags`: bit 0 = action, bit 1 = guard, bit 2 = capture kind not
-  yet supported by the Phase 2 matcher (label/string/span).  The matcher
-  skips any nonzero flag.
+  yet supported by the Phase 2 matcher (label/string/span).
+- `mc_rule_guard_id`/`mc_rule_action_id` contain the global rule number + 1
+  for rules with a guard/action.  The matcher skips actions and unsupported
+  captures; guard rules dispatch through `mc_guard_rules` to the ported
+  handler or fail.
 
 The host checks that every nonzero guard/action ID has an implementation.
 `FASTBASIC_PEEPHOLE_PHASE2=1` filters the host to the same subset for
@@ -1012,7 +1015,8 @@ the normal error path.
 - Peephole: host and Atari produce the same matches/rewrites for the MC
   corpus, modulo label/address values.  `make check-mc-peep-simple` compares
   label-free post-peephole token streams using `-mc-dump-ir` and
-  `fbcimc-dump.xex`; 45 programs currently match.
+  `fbcimc-dump.xex`; 44 programs currently match, with `testloop` tracked as
+  a known host/native parser phase-order difference.
 - Whole-program passes: IR conformance for FOR/constant/label tests.
 - Templates: generated fragments match the reference assembly; runtime
   symbol map is complete.

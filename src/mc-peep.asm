@@ -39,6 +39,7 @@
         .import         mc_rule_count, mc_rule_first, mc_rule_flags
         .import         mc_phase_count, mc_phase_start, mc_phase_end
         .import         mc_rule_slots, mc_rule_pat_len, mc_rule_rep_len
+        .import         mc_rule_guard_id
         .import         mc_rule_pat_lo, mc_rule_pat_hi
         .import         mc_rule_rep_lo, mc_rule_rep_hi
         .import         mc_first_start, mc_first_rules
@@ -82,6 +83,7 @@ mc_rule_end:    .res    1
 mc_cand_idx:    .res    1
 mc_cand_end:    .res    1
 mc_phase_changed: .res  1
+mc_group_changed: .res  1
 
         .code
 ;----------------------------------------------------------------------
@@ -99,11 +101,24 @@ phase_loop:
         bcs     peep_done
 .endif
         jsr     mc_run_phase
+        ; Host do-while group: mc-pre, label-target, iochn, main.
         lda     mc_phase
-        cmp     #5              ; main phase repeats until no change
+        cmp     #2
         bne     :+
-        lda     mc_phase_changed
-        bne     phase_loop
+        lda     #0
+        sta     mc_group_changed
+:       lda     mc_phase_changed
+        beq     :+
+        lda     #1
+        sta     mc_group_changed
+:       lda     mc_phase
+        cmp     #5
+        bne     :+
+        lda     mc_group_changed
+        beq     :+
+        lda     #2
+        sta     mc_phase
+        jmp     phase_loop
 :       inc     mc_phase
         jmp     phase_loop
 peep_done:
@@ -146,13 +161,17 @@ try_rule:
         tax
         jsr     mc_restore_walk
         lda     mc_rule_flags,x
+        and     #$05            ; action or unsupported capture
         bne     next_rule
         stx     mc_m_rule
         jsr     mc_match_rule
-        bcs     matched
-next_rule:
-        inc     mc_cand_idx
-        jmp     try_rule
+        bcc     next_rule
+        ldx     mc_m_rule
+        lda     mc_rule_guard_id,x
+        beq     :+
+        jsr     mc_guard_check
+        bcc     next_rule
+:       jmp     matched
 no_match:
         jsr     mc_restore_walk
 next_item:
@@ -166,6 +185,7 @@ matched:
         sta     mc_phase_changed
         jmp     seek
 :
+next_rule:
         jsr     mc_restore_walk
         inc     mc_cand_idx
         jmp     try_rule
@@ -176,6 +196,164 @@ seek:
         jmp     item_loop
 phase_done:
         rts
+
+;----------------------------------------------------------------------
+; Guard dispatch.  The table maps global rule index -> handler ID; handlers
+; for guards not yet ported simply return fail.
+;----------------------------------------------------------------------
+mc_guard_check:
+        ldy     #0
+guard_lookup:
+        lda     mc_guard_rules,y
+        beq     guard_fail
+        cmp     mc_m_rule
+        beq     guard_found
+        iny
+        iny
+        jmp     guard_lookup
+guard_found:
+        iny
+        lda     mc_guard_rules,y
+        asl
+        tay
+        lda     mc_guard_handlers,y
+        sta     tmp1
+        lda     mc_guard_handlers+1,y
+        sta     tmp1+1
+        jmp     (tmp1)
+
+guard_fail:
+        clc
+        rts
+guard_pass:
+        sec
+        rts
+
+; %v:x == %v:y
+guard_v0_v1:
+        lda     mc_cap_lo
+        cmp     mc_cap_lo+1
+        bne     guard_fail
+        sec
+        rts
+
+; %w:slot == constant
+guard_w0_eq_0:
+        lda     mc_cap_lo
+        ora     mc_cap_hi
+        beq     guard_pass
+        bne     guard_fail
+guard_w0_eq_1:
+        lda     mc_cap_lo
+        cmp     #1
+        bne     guard_fail
+        lda     mc_cap_hi
+        bne     guard_fail
+        sec
+        rts
+guard_w0_eq_2:
+        lda     mc_cap_lo
+        cmp     #2
+        bne     guard_fail
+        lda     mc_cap_hi
+        bne     guard_fail
+        sec
+        rts
+guard_w0_eq_4:
+        lda     mc_cap_lo
+        cmp     #4
+        bne     guard_fail
+        lda     mc_cap_hi
+        bne     guard_fail
+        sec
+        rts
+guard_w0_eq_256:
+        lda     mc_cap_lo
+        bne     guard_fail
+        lda     mc_cap_hi
+        cmp     #1
+        bne     guard_fail
+        sec
+        rts
+
+; word0 == 1 and varn1 == varn2
+guard_w0_1_v1_v2:
+        jsr     guard_w0_eq_1
+        bcc     guard_fail
+        lda     mc_cap_lo+1
+        cmp     mc_cap_lo+2
+        bne     guard_fail
+        sec
+        rts
+
+; word1 == 1 and varn0 == varn2
+guard_w1_1_v0_v2:
+        lda     mc_cap_lo+1
+        cmp     #1
+        bne     guard_fail
+        lda     mc_cap_hi+1
+        bne     guard_fail
+        lda     mc_cap_lo
+        cmp     mc_cap_lo+2
+        bne     guard_fail
+        sec
+        rts
+
+; word2 == 1 and varn0 == varn1
+guard_w2_1_v0_v1:
+        lda     mc_cap_lo+2
+        cmp     #1
+        bne     :+
+        lda     mc_cap_hi+2
+        beq     :++
+:       jmp     guard_fail
+:       lda     mc_cap_lo
+        cmp     mc_cap_lo+1
+        beq     :+
+        jmp     guard_fail
+:
+        sec
+        rts
+
+; word0 fits in a byte (host m.word() range 0..255)
+guard_w0_byte:
+        lda     mc_cap_hi
+        beq     :+
+        jmp     guard_fail
+:       sec
+        rts
+
+mc_guard_rules:
+        .byte 7, 1
+        .byte 17, 2
+        .byte 18, 3
+        .byte 19, 4
+        .byte 20, 5
+        .byte 21, 5
+        .byte 22, 6
+        .byte 23, 6
+        .byte 24, 6
+        .byte 25, 6
+        .byte 26, 6
+        .byte 29, 6
+        .byte 51, 1
+        .byte 52, 1
+        .byte 53, 1
+        .byte 54, 7
+        .byte 55, 8
+        .byte 88, 9
+        .byte 89, 9
+        .byte 119, 10
+        .byte 120, 10
+        .byte 146, 6
+        .byte 147, 5
+        .byte 0
+
+mc_guard_handlers:
+        .word guard_fail, guard_v0_v1, guard_w0_eq_256
+        .word guard_w0_eq_4, guard_w0_eq_2, guard_w0_eq_1
+        .word guard_w0_eq_0, guard_w0_1_v1_v2, guard_w1_1_v0_v2
+        .word guard_w2_1_v0_v1, guard_w0_byte
 
 ;----------------------------------------------------------------------
 ; Walker state save/restore.

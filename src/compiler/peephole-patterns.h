@@ -507,7 +507,7 @@ class peep_rule
 // that do not need label relocation or variable-size scanning.
 static inline bool mc_phase2_rule(const peep_rule &r)
 {
-    if(r.condition || r.action)
+    if(r.action)
         return false;
     for(auto &i : r.pattern.describe())
         if(i.type == 'l' || i.type == 'L' || i.type == 's' ||

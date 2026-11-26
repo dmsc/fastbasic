@@ -1275,8 +1275,35 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
         pat_lens.push_back((int)r.pattern.size());
         rep_lens.push_back((int)r.replacement.size());
     }
+    std::vector<int> guard_ids, action_ids;
+    for(size_t i = 0; i < rules.size(); i++)
+    {
+        guard_ids.push_back(0);
+        action_ids.push_back(0);
+    }
+    // The rule vector is phase-ordered; record which rules have a guard/action
+    // using the global rule number as the stable ID.
+    {
+        size_t gi = 0;
+        for(auto &phase : phases)
+        {
+            size_t local = 0;
+            for(auto &rule : phase.rule_list())
+            {
+                if(rule.condition)
+                    guard_ids[gi] = (int)gi + 1;
+                if(rule.action)
+                    action_ids[gi] = (int)gi + 1;
+                gi++;
+                local++;
+            }
+            (void)local;
+        }
+    }
     emit_bytes("mc_rule_first", firsts);
     emit_bytes("mc_rule_flags", flags);
+    emit_bytes("mc_rule_guard_id", guard_ids);
+    emit_bytes("mc_rule_action_id", action_ids);
     emit_bytes("mc_rule_slots", slot_counts);
     emit_bytes("mc_rule_pat_len", pat_lens);
     emit_bytes("mc_rule_rep_len", rep_lens);
@@ -1321,6 +1348,7 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
         "mc_rule_count", "mc_phase_count", "mc_phase_start", "mc_phase_end",
         "mc_rule_first", "mc_rule_flags", "mc_rule_slots", "mc_rule_pat_len",
         "mc_rule_rep_len", "mc_rule_pat_lo", "mc_rule_pat_hi",
+        "mc_rule_guard_id", "mc_rule_action_id",
         "mc_first_start", "mc_first_rules",
         "mc_rule_rep_lo", "mc_rule_rep_hi", "mc_rule_empty"};
     for(auto e : exports)

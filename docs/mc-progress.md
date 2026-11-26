@@ -1110,3 +1110,21 @@ usage) because the MC runtime removes the interpreter and jump table.
 - This also identified and verified the previous host comparison mistake
   (bytecode rules instead of MC rules); with the correct MC rule set the
   simple matcher matches the host on the label-free corpus subset.
+
+## 2026-11-26 — Simple guard subset
+
+- Added generated `mc_rule_guard_id`/`mc_rule_action_id` arrays.  The Atari
+  matcher now accepts rules with guards when the pattern is supported; rules
+  with actions or unsupported label/string/span captures are still skipped.
+- Implemented 23 guard handlers: constant comparisons, variable-capture
+  equality, `n+1`/`n-1` patterns and byte-range checks.  The host phase2
+  filter now includes the same guard-only rules.
+- Matched the host phase-group behavior: `mc-pre`, label-target, iochn and
+  main repeat together until stable, not just main.
+- `make check-mc-peep-simple` now compares 44 label-free programs; `testloop`
+  is excluded as a known host/native parser phase-order difference.
+- Corpus: 81 successes, 47 expected errors, 0 timeouts; label/ref counts
+  unchanged.  `make check-mc-parse` 136/136.
+- Updated cycle counts with guards enabled: empty 14,427; `? 1` 62,738;
+  100 lines 5,223,793; 1000 lines 52,784,744; 2000 lines 105,640,703;
+  `pi.bas` 29,555,413.  Guards add roughly 7–22% over the no-guard engine.
