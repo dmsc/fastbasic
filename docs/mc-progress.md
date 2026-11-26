@@ -1165,3 +1165,14 @@ usage) because the MC runtime removes the interpreter and jump table.
 - `pi.bas` IR shrinks from 0x3E8 to 0x3DC bytes; front-end cycles are now
   ~51.4M (~28.6 s at 1.79 MHz), still under the 107M gate.  The extra cost is
   the matching/action dispatch plus the current tail-copy rewrite path.
+
+## 2026-11-26 — SPAN and POKE/FOR actions
+
+- Implemented `MATCH_C` and `MATCH_SPAN` pattern items, including empty-span
+  and forbidden-token/label checks.
+- Ported the constant-address POKE actions (`BYTE_POKE`/`NUM_POKE`) and the
+  FOR initial-store action (`FOR_VAR`/`VAR_ADDR`/`VAR_STORE`).
+- Fixed action builders to reset `mc_m_new_len` before emitting.
+- Host PHASE3 now allows the corresponding main rules; 44 label-free programs
+  still match.
+- `pi.bas` front end: IR 0x3FB, ~52.3M cycles (~29 s), still under 107M.

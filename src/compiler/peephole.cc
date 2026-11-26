@@ -1140,7 +1140,7 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
             bool phase2_unsupported = false;
             for(auto &i : items)
                 if(i.type == 'l' || i.type == 'L' || i.type == 's' ||
-                   i.type == 'a' || i.type == 'e' || i.type == 'c')
+                   i.type == 'a')
                     phase2_unsupported = true;
 
             std::vector<int> pattern_bytes;

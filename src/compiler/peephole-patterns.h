@@ -521,18 +521,20 @@ static inline bool mc_phase2_rule(const peep_rule &r)
 static inline bool mc_phase3_rule(const std::string &phase, size_t index,
                                   const peep_rule &r)
 {
+    bool allowed_action =
+        phase == "expand-number" || phase == "shorten-number" ||
+        (phase == "main" &&
+         (index == 13 || index == 26 || index == 27 || index == 28 ||
+          index == 95 || index == 128));
     for(auto &i : r.pattern.describe())
-        if(i.type == 'l' || i.type == 'L' || i.type == 's' ||
-           i.type == 'a' || i.type == 'e' || i.type == 'c')
-            return false;
-    if(r.action)
     {
-        if(phase == "expand-number" || phase == "shorten-number")
-            return true;
-        if(phase == "main" && (index == 13 || index == 128))
-            return true;
-        return false;
+        if(i.type == 'l' || i.type == 'L' || i.type == 's' || i.type == 'a')
+            return false;
+        if((i.type == 'c' || i.type == 'e') && !allowed_action)
+            return false;
     }
+    if(r.action && !allowed_action)
+        return false;
     return true;
 }
 

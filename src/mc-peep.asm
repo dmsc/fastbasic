@@ -40,6 +40,9 @@
         .import         mc_phase_count, mc_phase_start, mc_phase_end
         .import         mc_rule_slots, mc_rule_pat_len, mc_rule_rep_len
         .import         mc_rule_guard_id, mc_rule_action_id
+        .importzp       TOK_BYTE_POKE, TOK_NUM_POKE, TOK_FOR_VAR
+        .importzp       TOK_VAR_ADDR, TOK_PUSH, TOK_VAR_STORE
+        .importzp       TOK_POKE, TOK_DPOKE, TOK_PUT, TOK_END
         .import         mc_rule_pat_lo, mc_rule_pat_hi
         .import         mc_rule_rep_lo, mc_rule_rep_hi
         .import         mc_first_start, mc_first_rules
@@ -56,6 +59,10 @@ mc_m_start:     .res    2
 mc_m_end:       .res    2
 mc_m_last:      .res    2
 mc_m_caps:      .res    1
+mc_m_span_start: .res   2
+mc_m_span_end:  .res    2
+mc_m_span_term: .res    1
+mc_m_span_pending: .res 1
 mc_m_old_end:   .res    2
 mc_m_delta:     .res    1
 mc_m_new_len:   .res    1
@@ -76,7 +83,7 @@ mc_sv_ir_len:   .res    2
 mc_cap_kind:    .res    8
 mc_cap_lo:      .res    8
 mc_cap_hi:      .res    8
-mc_new_ir:      .res    64
+mc_new_ir:      .res    128
 mc_phase:       .res    1
 mc_rule_start:  .res    1
 mc_rule_end:    .res    1
@@ -222,6 +229,8 @@ phase_done:
 ; mc_new_ir and set mc_m_new_len.
 ;----------------------------------------------------------------------
 mc_action_build:
+        lda     #0
+        sta     mc_m_new_len
         ldy     #0
 action_lookup:
         lda     mc_action_rules,y
@@ -317,6 +326,127 @@ action_sub_neg:
         sec
         rts
 
+; Append the captured %e span to mc_new_ir.
+action_append_span:
+        sec
+        lda     mc_m_span_end
+        sbc     mc_m_span_start
+        sta     tmp1
+        lda     mc_m_span_end+1
+        sbc     mc_m_span_start+1
+        sta     tmp1+1
+        clc
+        lda     mc_m_new_len
+        adc     tmp1
+        sta     tmp2
+        lda     #0
+        adc     tmp1+1
+        bne     action_span_fail
+        lda     tmp2
+        cmp     #128
+        bcs     action_span_fail
+        lda     mc_m_span_start
+        clc
+        adc     #<__HEAP_RUN__
+        sta     move_source
+        lda     mc_m_span_start+1
+        adc     #>__HEAP_RUN__
+        sta     move_source+1
+        lda     #<mc_new_ir
+        clc
+        adc     mc_m_new_len
+        sta     move_dest
+        lda     #>mc_new_ir
+        adc     #0
+        sta     move_dest+1
+        ldy     #0
+action_span_copy:
+        cpy     tmp1
+        beq     action_span_done_low
+        lda     (move_source),y
+        sta     (move_dest),y
+        iny
+        bne     action_span_copy
+        inc     move_source+1
+        inc     move_dest+1
+        jmp     action_span_copy
+action_span_done_low:
+        lda     tmp1+1
+        beq     action_span_done
+        ; Long spans are not used by the ported rules; fail if high != 0.
+action_span_fail:
+        clc
+        rts
+action_span_done:
+        lda     tmp2
+        sta     mc_m_new_len
+        sec
+        rts
+
+; NUM x SADDR <span> POKE -> <span> BYTE_POKE x
+action_poke_byte_const:
+        jsr     action_append_span
+        bcs     :+
+        jmp     action_fail
+:
+        lda     #TOK_BYTE_POKE
+        jsr     mc_emit_byte
+        lda     mc_cap_lo
+        jsr     mc_emit_byte
+        sec
+        rts
+
+; BYTE x SADDR <span> POKE -> <span> BYTE_POKE x
+action_poke_byte:
+        jsr     action_append_span
+        bcs     :+
+        jmp     action_fail
+:
+        lda     #TOK_BYTE_POKE
+        jsr     mc_emit_byte
+        lda     mc_cap_lo
+        jsr     mc_emit_byte
+        sec
+        rts
+
+; NUM x SADDR <span> POKE -> <span> NUM_POKE x
+action_poke_num:
+        jsr     action_append_span
+        bcs     :+
+        jmp     action_fail
+:
+        lda     #TOK_NUM_POKE
+        jsr     mc_emit_byte
+        lda     mc_cap_lo
+        jsr     mc_emit_byte
+        lda     mc_cap_hi
+        jsr     mc_emit_byte
+        sec
+        rts
+
+; VAR_ADDR v SADDR PUSH <span> DPOKE DPOKE -> FOR_VAR v ... VAR_STORE v
+action_for_var:
+        lda     #TOK_FOR_VAR
+        jsr     mc_emit_byte
+        lda     mc_cap_lo
+        jsr     mc_emit_byte
+        lda     #TOK_VAR_ADDR
+        jsr     mc_emit_byte
+        lda     mc_cap_lo
+        jsr     mc_emit_byte
+        lda     #TOK_PUSH
+        jsr     mc_emit_byte
+        jsr     action_append_span
+        bcs     :+
+        jmp     action_fail
+:
+        lda     #TOK_VAR_STORE
+        jsr     mc_emit_byte
+        lda     mc_cap_lo
+        jsr     mc_emit_byte
+        sec
+        rts
+
 ; TOK_NUM x -> TOK_BYTE x
 action_shorten_byte:
         lda     #2
@@ -335,12 +465,17 @@ mc_action_rules:
         .byte 148, 4
         .byte 27, 5
         .byte 142, 6
+        .byte 40, 7
+        .byte 41, 8
+        .byte 42, 9
+        .byte 109, 10
         .byte 0
 
 mc_action_handlers:
         .word action_fail, action_expand_byte, action_expand_1
         .word action_expand_0, action_shorten_byte, action_add_num
-        .word action_sub_neg
+        .word action_sub_neg, action_poke_byte_const, action_poke_byte
+        .word action_poke_num, action_for_var
 
 ;----------------------------------------------------------------------
 ; Guard dispatch.  The table maps global rule index -> handler ID; handlers
@@ -610,26 +745,46 @@ match_loop:
         bne     :+
         jmp     match_end
 :       cmp     #193
-        beq     match_w
-        cmp     #194
-        beq     match_w
+        bne     :+
+        jmp     match_w
+:       cmp     #194
+        bne     :+
+        jmp     match_w
+:
         cmp     #196
-        beq     match_b
-        cmp     #197
-        beq     match_b
-        cmp     #198
+        bne     :+
+        jmp     match_b
+:       cmp     #197
+        bne     :+
+        jmp     match_b
+:
+        cmp     #195
+        bne     :+
+        jmp     match_c
+:       cmp     #198
         bne     :+
         jmp     match_v
 :       cmp     #199
         bne     :+
         jmp     match_l
+:       cmp     #203
+        bne     :+
+        jmp     match_span
 :       cmp     #192
         bcc     match_literal
         jmp     match_fail
 
 match_literal:
         sta     mc_m_tmp
-        jsr     mc_walk_next
+        lda     mc_m_span_pending
+        beq     :+
+        lda     #0
+        sta     mc_m_span_pending
+        lda     mc_m_tmp
+        cmp     mc_w_tok
+        beq     :++
+        jmp     match_fail
+:       jsr     mc_walk_next
         cmp     #IR_TOKEN
         beq     :+
         jmp     match_fail
@@ -679,6 +834,83 @@ match_b:
         sta     mc_cap_lo,x
         lda     #0
         sta     mc_cap_hi,x
+        jmp     match_loop
+
+match_c:
+        lda     #1
+        sta     mc_m_caps
+        jsr     mc_pat_slot
+        jsr     mc_operand_word
+        lda     tmp2+1
+        beq     :+
+        jmp     match_fail
+:       ldx     mc_m_tmp
+        lda     #1
+        sta     mc_cap_kind,x
+        lda     tmp2
+        sta     mc_cap_lo,x
+        lda     #0
+        sta     mc_cap_hi,x
+        jmp     match_loop
+
+match_span:
+        jsr     mc_pat_fetch
+        sta     mc_m_span_term
+        jsr     mc_pat_fetch
+        jsr     mc_walk_next
+        cmp     #IR_TOKEN
+        beq     :+
+        jmp     match_fail
+:       lda     mc_w_off
+        sta     mc_m_span_start
+        lda     mc_w_off+1
+        sta     mc_m_span_start+1
+span_loop:
+        lda     mc_w_tok
+        cmp     mc_m_span_term
+        beq     span_found
+        lda     mc_w_tok
+        cmp     #TOK_POKE
+        bne     :+
+        jmp     match_fail
+:
+        cmp     #TOK_DPOKE
+        bne     :+
+        jmp     match_fail
+:       cmp     #TOK_BYTE_POKE
+        bne     :+
+        jmp     match_fail
+:       cmp     #TOK_NUM_POKE
+        bne     :+
+        jmp     match_fail
+:       cmp     #TOK_PUT
+        bne     :+
+        jmp     match_fail
+:       cmp     #TOK_END
+        bne     :+
+        jmp     match_fail
+:
+        jsr     mc_walk_next
+        cmp     #IR_TOKEN
+        beq     span_loop
+        jmp     match_fail
+span_found:
+        lda     mc_w_off
+        sta     mc_m_span_end
+        lda     mc_w_off+1
+        sta     mc_m_span_end+1
+        lda     mc_m_span_start
+        cmp     mc_m_span_end
+        bne     :+
+        lda     mc_m_span_start+1
+        cmp     mc_m_span_end+1
+        bne     :+
+        jmp     match_fail
+:
+:       lda     #1
+        sta     mc_m_span_pending
+        lda     #1
+        sta     mc_m_caps
         jmp     match_loop
 
 match_v:
