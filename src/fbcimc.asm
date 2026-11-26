@@ -24,12 +24,15 @@
 ; existing parser one line at a time, and exits.  No XEX writer yet.
 
         .export         bytecode_start, mc_next_line
+        .export         mc_ir_end, mc_target_base, mc_ref_base
+        .export         mc_ref_count, mc_tables_end
         .import         parser_start, parser_alloc_init
         .import         putc, EXE_END
         .import         __HEAP_RUN__
         .importzp       buf_ptr, end_ptr, saved_cpu_stack
-        .importzp       opos, var_count, label_count, linenum, bpos, prog_ptr
-        .importzp       tmp1, tmp2, move_source, move_dest
+        .importzp       opos, var_count, label_count, linenum, bpos, bmax, prog_ptr
+        .importzp       var_buf, var_ptr, label_buf, laddr_buf, mem_end, reloc_addr
+        .importzp       tmp1, tmp2, tmp3, move_source, move_dest
 
         .include        "atari.inc"
 
@@ -38,6 +41,22 @@ mc_buf:         .res    512
 mc_len:         .res    2
 mc_have_line:   .res    1
 mc_eof:         .res    1
+; Saved start of the parser label-address table.  parse_eof advances
+; laddr_buf to the end of the table, so the reader saves the start at EOF.
+mc_laddr_start: .res    2
+; Converted label tables, laid out directly after the IR:
+;   targets: 3 bytes per label, indexed by label number
+;            [offset lo, offset hi, kind]
+;   refs:    3 bytes per reference, sorted by patch offset
+;            [patch lo, patch hi, target label]
+mc_ref_count:   .res    2
+mc_target_base: .res    2
+mc_ref_base:    .res    2
+mc_tables_end:  .res    2
+mc_ir_end:      .res    2
+mc_target_bytes:.res    2
+mc_total_bytes: .res    2
+mc_patch:       .res    2
 
         .code
 ; Entry point from the MC runtime startup.  The runtime has already opened
@@ -53,6 +72,12 @@ bytecode_start:
         sta     mc_have_line
         sta     mc_eof
 
+        ; The linker addresses the IR at __HEAP_RUN__, so labels are stored
+        ; relative to that base.  The command-line compiler uses reloc_addr;
+        ; the MC compiler keeps it zero.
+        sta     reloc_addr
+        sta     reloc_addr+1
+
         ; Parser memory starts at the page-aligned HEAP segment.
         lda     #<__HEAP_RUN__
         ldy     #>__HEAP_RUN__
@@ -60,6 +85,16 @@ bytecode_start:
 
         jsr     parser_start
         bcs     mc_error
+
+        ; Convert the parser's absolute label-address list into compact
+        ; relative target/reference tables.
+        jsr     mc_convert_labels
+        bcs     mc_nomem
+
+.ifdef MC_LABEL_DEBUG
+        jsr     mc_dump_tables
+        jsr     mc_dump_ir
+.endif
 
         ; Success: report the parser state for the conformance harness.
         lda     #<ok_msg
@@ -70,19 +105,12 @@ bytecode_start:
         lda     #<ok_ir
         ldy     #>ok_ir
         jsr     print_str
-        lda     prog_ptr
+        lda     mc_ir_end
         sec
         sbc     #<__HEAP_RUN__
         sta     tmp1
-        lda     prog_ptr+1
+        lda     mc_ir_end+1
         sbc     #>__HEAP_RUN__
-        sta     tmp2
-        clc
-        lda     tmp1
-        adc     opos
-        sta     tmp1
-        lda     tmp2
-        adc     #0
         sta     tmp2
         lda     tmp1
         ldx     tmp2
@@ -97,6 +125,20 @@ bytecode_start:
         jsr     print_str
         lda     label_count
         jsr     print_hex8
+        lda     #<ok_refs
+        ldy     #>ok_refs
+        jsr     print_str
+        lda     mc_ref_count
+        ldx     mc_ref_count+1
+        jsr     print_hex16
+        lda     #$9B
+        jsr     putc
+        jmp     mc_exit
+
+mc_nomem:
+        lda     #<err_nomem_msg
+        ldy     #>err_nomem_msg
+        jsr     print_str
         lda     #$9B
         jsr     putc
         jmp     mc_exit
@@ -107,12 +149,12 @@ mc_error:
         jsr     print_str
         lda     linenum
         ldx     linenum+1
-        jsr     print_hex16
+        jsr     print_dec16
         lda     #<err_pos
         ldy     #>err_pos
         jsr     print_str
-        lda     bpos
-        jsr     print_hex8
+        lda     bmax
+        jsr     print_dec8
         lda     #$9B
         jsr     putc
 mc_exit:
@@ -124,8 +166,569 @@ ok_msg:    .byte "OK opos=", 0
 ok_ir:     .byte " ir=", 0
 ok_vars:   .byte " vars=", 0
 ok_labels: .byte " labels=", 0
+ok_refs:   .byte " refs=", 0
 err_line:  .byte " at line ", 0
-err_pos:   .byte " pos ", 0
+err_pos:   .byte " column ", 0
+err_nomem_msg: .byte "out of memory", 0
+
+;----------------------------------------------------------------------
+; mc_convert_labels: turn the parser's label-address list into compact
+; relative tables.
+;
+; The parser stores the final absolute address of every label target and
+; every forward reference, relative to __HEAP_RUN__.  After parsing:
+;   [__HEAP_RUN__, mc_ir_end)     IR, including the final TOK_END
+;   [mc_ir_end, mc_tables_end)    labels and refs
+;
+; Targets are indexed by label number, 3 bytes each:
+;   offset low, offset high, kind (0=code, 1=data)
+; References are in patch-offset order, 3 bytes each:
+;   patch offset low, patch offset high, target label number
+;
+; Returns carry set when the converted tables do not fit in memory.
+;----------------------------------------------------------------------
+mc_convert_labels:
+.ifdef MC_LABEL_DEBUG
+        lda     #<dbg_c
+        ldy     #>dbg_c
+        jsr     print_str
+        lda     mc_laddr_start
+        ldx     mc_laddr_start+1
+        jsr     print_hex16
+        lda     #' '
+        jsr     putc
+        lda     mem_end
+        ldx     mem_end+1
+        jsr     print_hex16
+        lda     #' '
+        jsr     putc
+        lda     label_count
+        jsr     print_hex8
+        lda     #$9B
+        jsr     putc
+.endif
+        ; IR end = prog_ptr + opos
+        clc
+        lda     prog_ptr
+        adc     opos
+        sta     mc_ir_end
+        lda     prog_ptr+1
+        adc     #0
+        sta     mc_ir_end+1
+
+        ; N = number of 4-byte entries in the label-address list.
+        lda     mem_end
+        sec
+        sbc     mc_laddr_start
+        sta     tmp1
+        lda     mem_end+1
+        sbc     mc_laddr_start+1
+        sta     tmp1+1
+        lsr     tmp1+1
+        ror     tmp1
+        lsr     tmp1+1
+        ror     tmp1
+
+        ; target_bytes = label_count * 3.  Failed syntax rules can leave
+        ; extra label names behind, so slots without a target are kept but
+        ; marked undefined.
+        lda     label_count
+        sta     tmp2
+        lda     #0
+        sta     tmp2+1
+        asl     tmp2
+        rol     tmp2+1
+        lda     tmp2
+        clc
+        adc     label_count
+        sta     mc_target_bytes
+        lda     tmp2+1
+        adc     #0
+        sta     mc_target_bytes+1
+
+        ; Count actual target entries (type 128).
+        lda     mc_laddr_start
+        sta     move_source
+        lda     mc_laddr_start+1
+        sta     move_source+1
+        lda     #0
+        sta     mc_patch
+        sta     mc_patch+1
+conv_count:
+        lda     move_source
+        cmp     mem_end
+        lda     move_source+1
+        sbc     mem_end+1
+        bcc     :+
+        jmp     conv_counted
+:       ldy     #1
+        lda     (move_source),y
+        cmp     #128
+        bne     :+
+        inc     mc_patch
+        bne     :+
+        inc     mc_patch+1
+:       clc
+        lda     move_source
+        adc     #4
+        sta     move_source
+        bcc     conv_count
+        inc     move_source+1
+        jmp     conv_count
+
+conv_counted:
+        ; R = N - target entries
+        lda     tmp1
+        sec
+        sbc     mc_patch
+        sta     mc_ref_count
+        lda     tmp1+1
+        sbc     mc_patch+1
+        sta     mc_ref_count+1
+        bcs     :+
+        sec
+        rts
+:
+        ; total = target_bytes + R * 3
+        lda     mc_ref_count
+        sta     tmp2
+        lda     mc_ref_count+1
+        sta     tmp2+1
+        asl     tmp2
+        rol     tmp2+1
+        lda     tmp2
+        clc
+        adc     mc_ref_count
+        sta     tmp2
+        lda     tmp2+1
+        adc     mc_ref_count+1
+        sta     tmp2+1
+        clc
+        lda     mc_target_bytes
+        adc     tmp2
+        sta     mc_total_bytes
+        lda     mc_target_bytes+1
+        adc     tmp2+1
+        sta     mc_total_bytes+1
+
+        ; Make sure the temporary output tables fit below MEMTOP.
+        clc
+        lda     mem_end
+        adc     mc_total_bytes
+        tay
+        lda     mem_end+1
+        adc     mc_total_bytes+1
+        tax
+        bcc     :+
+        jmp     conv_fail
+:       cpy     MEMTOP
+        txa
+        sbc     MEMTOP+1
+        bcc     :+
+        jmp     conv_fail
+:
+
+        ; Output starts at the current end of parser memory.
+        lda     mem_end
+        sta     mc_target_base
+        lda     mem_end+1
+        sta     mc_target_base+1
+        clc
+        lda     mc_target_base
+        adc     mc_target_bytes
+        sta     mc_ref_base
+        lda     mc_target_base+1
+        adc     mc_target_bytes+1
+        sta     mc_ref_base+1
+        lda     mc_ref_base
+        sta     move_dest
+        lda     mc_ref_base+1
+        sta     move_dest+1
+
+        ; Mark all target kind bytes as unset.
+        lda     mc_target_base
+        sta     tmp2
+        lda     mc_target_base+1
+        sta     tmp2+1
+        ldx     label_count
+        beq     :+
+        lda     #$FE
+:       ldy     #2
+        sta     (tmp2),y
+        clc
+        lda     tmp2
+        adc     #3
+        sta     tmp2
+        bcc     :+
+        inc     tmp2+1
+:       dex
+        bne     :-
+
+        ; Walk the label-address list.
+        lda     mc_laddr_start
+        sta     move_source
+        lda     mc_laddr_start+1
+        sta     move_source+1
+conv_scan:
+        lda     move_source
+        cmp     mem_end
+        lda     move_source+1
+        sbc     mem_end+1
+        bcc     :+
+        jmp     conv_scanned
+:
+        ldy     #0
+        lda     (move_source),y
+        sta     tmp3            ; label number
+        ldy     #1
+        lda     (move_source),y
+        cmp     #128
+        bne     :+
+        jmp     conv_target
+:
+
+        ; Reference: entry[2]=address high, entry[3]=address low.
+        ldy     #3
+        lda     (move_source),y
+        sec
+        sbc     #<__HEAP_RUN__
+        sta     mc_patch
+        dey
+        lda     (move_source),y
+        sbc     #>__HEAP_RUN__
+        sta     mc_patch+1
+
+        ldy     #0
+        lda     mc_patch
+        sta     (move_dest),y
+        iny
+        lda     mc_patch+1
+        sta     (move_dest),y
+        iny
+        lda     tmp3
+        sta     (move_dest),y
+
+        clc
+        lda     move_dest
+        adc     #3
+        sta     move_dest
+        bcs     :+
+        jmp     conv_next
+:       inc     move_dest+1
+        jmp     conv_next
+
+conv_target:
+        ; Target: entry[2]=address high, entry[3]=address low.
+        ldy     #3
+        lda     (move_source),y
+        sec
+        sbc     #<__HEAP_RUN__
+        sta     mc_patch
+        dey
+        lda     (move_source),y
+        sbc     #>__HEAP_RUN__
+        sta     mc_patch+1
+
+        ; target_ptr = target_base + label * 3
+        lda     tmp3
+        sta     tmp2
+        lda     #0
+        sta     tmp2+1
+        asl     tmp2
+        rol     tmp2+1
+        lda     tmp2
+        clc
+        adc     tmp3
+        sta     tmp2
+        lda     tmp2+1
+        adc     #0
+        sta     tmp2+1
+        clc
+        lda     mc_target_base
+        adc     tmp2
+        sta     tmp2
+        lda     mc_target_base+1
+        adc     tmp2+1
+        sta     tmp2+1
+
+        ldy     #0
+        lda     mc_patch
+        sta     (tmp2),y
+        iny
+        lda     mc_patch+1
+        sta     (tmp2),y
+        iny
+        lda     #$FF
+        sta     (tmp2),y
+
+conv_next:
+        clc
+        lda     move_source
+        adc     #4
+        sta     move_source
+        bcs     :+
+        jmp     conv_scan
+:       inc     move_source+1
+        jmp     conv_scan
+
+conv_scanned:
+        ; Fill target kinds from the label name table.  PROC labels have
+        ; type 0; DATA/DLI labels store their array type via E_LABEL_SET_TYPE.
+        lda     var_ptr
+        sta     tmp2
+        lda     var_ptr+1
+        sta     tmp2+1
+        ldx     #0
+conv_kind_loop:
+        cpx     label_count
+        beq     conv_copy
+        ldy     #0
+conv_kind_name:
+        lda     (tmp2),y
+        bmi     conv_kind_type
+        iny
+        bne     conv_kind_name
+        inc     tmp2+1
+        jmp     conv_kind_name
+conv_kind_type:
+        iny
+        lda     (tmp2),y
+        cmp     #0
+        beq     :+
+        lda     #1
+:       sta     mc_patch
+        tya
+        clc
+        adc     tmp2
+        sta     tmp2
+        bcc     :+
+        inc     tmp2+1
+:
+        ; target kind address = target_base + label * 3 + 2
+        stx     tmp3
+        lda     #0
+        sta     tmp3+1
+        asl     tmp3
+        rol     tmp3+1
+        txa
+        clc
+        adc     tmp3
+        sta     tmp3
+        lda     tmp3+1
+        adc     #0
+        sta     tmp3+1
+        clc
+        lda     tmp3
+        adc     #2
+        sta     tmp3
+        lda     tmp3+1
+        adc     #0
+        sta     tmp3+1
+        clc
+        lda     mc_target_base
+        adc     tmp3
+        sta     tmp3
+        lda     mc_target_base+1
+        adc     tmp3+1
+        sta     tmp3+1
+        ldy     #0
+        lda     (tmp3),y
+        cmp     #$FE
+        beq     :+
+        lda     mc_patch
+        sta     (tmp3),y
+:       inx
+        jmp     conv_kind_loop
+
+conv_copy:
+        ; Move the converted tables down over the now-unused name tables.
+        lda     mc_total_bytes
+        ora     mc_total_bytes+1
+        beq     conv_copied
+        lda     mem_end
+        sta     move_source
+        lda     mem_end+1
+        sta     move_source+1
+        lda     mc_ir_end
+        sta     move_dest
+        lda     mc_ir_end+1
+        sta     move_dest+1
+        lda     mc_total_bytes
+        sta     tmp1
+        lda     mc_total_bytes+1
+        sta     tmp1+1
+        ldy     #0
+conv_copy_loop:
+        lda     (move_source),y
+        sta     (move_dest),y
+        iny
+        bne     :+
+        inc     move_source+1
+        inc     move_dest+1
+:       lda     tmp1
+        bne     :+
+        dec     tmp1+1
+:       dec     tmp1
+        lda     tmp1
+        ora     tmp1+1
+        bne     conv_copy_loop
+
+conv_copied:
+        ; Final table locations.
+        lda     mc_ir_end
+        sta     mc_target_base
+        lda     mc_ir_end+1
+        sta     mc_target_base+1
+        clc
+        lda     mc_target_base
+        adc     mc_target_bytes
+        sta     mc_ref_base
+        lda     mc_target_base+1
+        adc     mc_target_bytes+1
+        sta     mc_ref_base+1
+        clc
+        lda     mc_ref_base
+        adc     mc_ref_count
+        sta     mc_tables_end
+        lda     mc_ref_base+1
+        adc     mc_ref_count+1
+        sta     mc_tables_end+1
+
+        ; The parser memory now starts after the converted tables.
+        lda     mc_tables_end
+        sta     var_buf
+        sta     label_buf
+        sta     laddr_buf
+        sta     mem_end
+        lda     mc_tables_end+1
+        sta     var_buf+1
+        sta     label_buf+1
+        sta     laddr_buf+1
+        sta     mem_end+1
+        lda     mc_ir_end
+        sta     prog_ptr
+        lda     mc_ir_end+1
+        sta     prog_ptr+1
+        lda     #0
+        sta     opos
+        clc
+        rts
+
+conv_fail:
+        sec
+        rts
+
+.ifdef MC_LABEL_DEBUG
+; Print the converted tables: "T <id> <kind> <offset>" and "R <patch> <target>".
+mc_dump_tables:
+        lda     mc_target_base
+        sta     move_source
+        lda     mc_target_base+1
+        sta     move_source+1
+        lda     #0
+        sta     mc_patch
+dump_tloop:
+        lda     mc_patch
+        cmp     label_count
+        beq     dump_refs
+        lda     #<dump_t
+        ldy     #>dump_t
+        jsr     print_str
+        lda     mc_patch
+        jsr     print_hex8
+        lda     #' '
+        jsr     putc
+        ldy     #2
+        lda     (move_source),y
+        jsr     print_hex8
+        lda     #' '
+        jsr     putc
+        ldy     #0
+        lda     (move_source),y
+        pha
+        iny
+        lda     (move_source),y
+        tax
+        pla
+        jsr     print_hex16
+        lda     #$9B
+        jsr     putc
+        clc
+        lda     move_source
+        adc     #3
+        sta     move_source
+        bcc     :+
+        inc     move_source+1
+:       inc     mc_patch
+        jmp     dump_tloop
+
+dump_refs:
+        lda     mc_ref_base
+        sta     move_source
+        lda     mc_ref_base+1
+        sta     move_source+1
+        lda     mc_ref_count
+        sta     tmp2
+        lda     mc_ref_count+1
+        sta     tmp2+1
+dump_rloop:
+        lda     tmp2
+        ora     tmp2+1
+        beq     dump_done
+        lda     #<dump_r
+        ldy     #>dump_r
+        jsr     print_str
+        ldy     #0
+        lda     (move_source),y
+        pha
+        iny
+        lda     (move_source),y
+        tax
+        pla
+        jsr     print_hex16
+        lda     #' '
+        jsr     putc
+        ldy     #2
+        lda     (move_source),y
+        jsr     print_hex8
+        lda     #$9B
+        jsr     putc
+        clc
+        lda     move_source
+        adc     #3
+        sta     move_source
+        bcc     :+
+        inc     move_source+1
+:
+        lda     tmp2
+        bne     :+
+        dec     tmp2+1
+:       dec     tmp2
+        jmp     dump_rloop
+dump_done:
+        rts
+
+dbg_c: .byte "C ", 0
+dump_t: .byte "T ", 0
+dump_r: .byte "R ", 0
+
+mc_dump_ir:
+        lda     #<__HEAP_RUN__
+        sta     move_source
+        lda     #>__HEAP_RUN__
+        sta     move_source+1
+        ldy     #0
+:       lda     (move_source),y
+        jsr     print_hex8
+        lda     #' '
+        jsr     putc
+        iny
+        cpy     #$60
+        bne     :-
+        lda     #$9B
+        jsr     putc
+        rts
+.endif
 
 ; Print a null-terminated string at AY.  putc preserves Y.
 print_str:
@@ -138,6 +741,46 @@ print_str:
         iny
         bne     :-
 :       rts
+
+; Print A as an unsigned decimal number.
+print_dec8:
+        ldx     #0
+        ; Fall through
+
+; Print A (low) and X (high) as an unsigned decimal number.
+print_dec16:
+        sta     tmp1
+        stx     tmp1+1
+        ldy     #0
+dec_div:
+        lda     #0
+        sta     tmp2
+        ldx     #16
+:       asl     tmp1
+        rol     tmp1+1
+        rol     tmp2
+        lda     tmp2
+        cmp     #10
+        bcc     :+
+        sbc     #10
+        sta     tmp2
+        inc     tmp1
+:       dex
+        bne     :--
+        lda     tmp2
+        pha
+        iny
+        lda     tmp1
+        ora     tmp1+1
+        bne     dec_div
+dec_print:
+        pla
+        clc
+        adc     #'0'
+        jsr     putc
+        dey
+        bne     dec_print
+        rts
 
 ; Print one byte as two hex digits.
 print_hex8:
@@ -299,6 +942,11 @@ mc_eof_line:
         lda     mc_len
         ora     mc_len+1
         bne     mc_final_line
+        ; parse_eof will advance laddr_buf through the table; keep its start.
+        lda     laddr_buf
+        sta     mc_laddr_start
+        lda     laddr_buf+1
+        sta     mc_laddr_start+1
         sec
         rts
 

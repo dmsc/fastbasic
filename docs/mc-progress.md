@@ -1004,3 +1004,27 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Verification: `make test`/`make test-mc` 179/179, bytecode baseline 0/568,
   MC baseline 0/222, 92 tokens, 254 operands, coverage 158/158, no local
   template JMPs.
+
+## 2026-11-26 — Atari MC Phase 1 front end
+
+- Added `src/fbcimc.asm`: streaming reader on IOCB #0 (`GETCHR`, 512-byte
+  buffer), EOF/EOL handling, line compaction, long-line handoff to the
+  parser, parser error line/column output, and a clean DOS return.
+- `src/parse.asm` `FB_MC` hook now gets lines from `mc_next_line`.
+  `build/bin/fbcimc.xex` links the front end with the target parser, actions,
+  allocator, generated MC token enum, and `fastbasic-mc-int.lib`.
+- The reader saves the label-address table start at EOF.  After parsing,
+  `mc_convert_labels` converts the parser's absolute laddr entries to compact
+  relative target/reference tables, drops variable/label names, and reports
+  `opos`, IR length, variables, labels and refs.
+- `actions.asm` `FB_MC` DATA markers: every label emits
+  `TOK_DATA + word`; `$FFFF` marks code (PROC), `E_LABEL_SET_TYPE` switches
+  DATA/DLI markers to zero, and `E_POP_PROC_DATA` backpatches the data length.
+  Normal bytecode builds are unchanged.
+- Conformance: int corpus 81 successes, 47 expected errors, no timeouts; all
+  native error tests match the exact `at line N column C` text, including
+  `errlong` column 251.  The only intentional differences are cross-only
+  checks and the native stack-limit test.
+- Verification: `make test`/`make test-mc` 179/179, bytecode baseline 0/568,
+  MC baseline 0/222, 92 tokens, 254 operands, coverage 158/158, no local
+  template JMPs.  `fbcimc.xex` is 5,596 bytes, heap starts at `$3900`.

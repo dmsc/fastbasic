@@ -202,16 +202,26 @@ table, to skip it.
 
 ### 3.4 Internal data token
 
-`TOK_DATA` is emitted by the DATA path:
+`TOK_DATA` is emitted by `E_LABEL_DEF` for every label, immediately after the
+jump operand and before the label target:
 
-- at `E_LABEL_DEF` for a DATA label, emit `TOK_DATA` plus a 2-byte placeholder;
-- remember the start of the data bytes;
-- at `E_POP_PROC_DATA`, backpatch `length = opos - data_start`.
+```text
+TOK_JUMP, <end address>, TOK_DATA, <length>, <target body>
+```
 
-The DATA label action must make the DATA context available to `E_LABEL_DEF`
-(for example a `data_label` flag set by `DATA_VAR`/`DATA_TYPE`, or the label
-type already stored by `E_LABEL_SET_TYPE`).  Do not infer it by scanning the
-IR.  This avoids mislabeling PROC/PROC-DATA labels.
+- both PROC and DATA/DLI labels start with the marker.  `$FFFF` means the
+  target is code (PROC); the body follows the marker unchanged;
+- `E_LABEL_SET_TYPE` (DATA/DLI only) rewinds the just-emitted type byte and
+  changes the marker length to zero.  The current codep is the data start, so
+  the length address is `codep-2`; no extra parser state is needed;
+- at `E_POP_PROC_DATA`, `length = current_codep - (jump_operand+5)` is
+  backpatched for a non-`$FFFF` marker.  The jump operand is then patched to
+  the end as before.
+
+This keeps the DATA context out of `E_LABEL_DEF` entirely: a reserved code
+marker is harmless and costs three IR bytes per PROC, while the DATA length is
+known only at the end of the block.  Phantom labels left by failed syntax
+rules have no target entry and are marked `$FE` in the converted table.
 
 The token and its length are part of the IR.  No side range table is needed.
 The matcher treats `TOK_DATA` as opaque and never interprets the data bytes as
@@ -332,18 +342,34 @@ When `parser_start` returns:
   2-byte units;
 - `label_buf` contains label names/types; no longer needed for code generation.
 
-The next step converts the label information and frees the parsing tables:
+The MC compiler keeps `reloc_addr = 0`, so every stored address is in the
+`__HEAP_RUN__` address space.  The IR starts at `__HEAP_RUN__`; `prog_ptr`
+advances to the current end, so the base for conversion is `__HEAP_RUN__`,
+not `prog_ptr`.
 
-1. For each type-128 entry, add `target_offset = address - prog_ptr` to the
-   label-target list.
-2. For each type-0/1 reference entry, map its label number to the target list
-   and create `{patch_offset = address - prog_ptr, target_index}`.
-   A remaining type-0 entry after parsing is an internal error: the parser
-   must have resolved every reference.
-3. Sort the target list by `target_offset` and the reference list by
-   `patch_offset`.
-4. Preserve only the IR, the converted label tables, `var_count`, and the
-   output-related state.  The variable and label name tables can be reused.
+Conversion (`mc_convert_labels`):
+
+1. Count the 4-byte label-address entries and the actual type-128 targets.
+   `R = entries - targets`; failed syntax rules may leave extra label names
+   with no target, so `target_count` can be smaller than `label_count`.
+2. Allocate target slots for every label number (`3*label_count` bytes) and
+   `3*R` reference bytes after `mem_end`.  A target slot is
+   `{offset lo, offset hi, kind}`, where kind is 0=code, 1=data and `$FE`
+   means a phantom label with no target.
+3. Fill targets from type-128 entries using `offset = address - __HEAP_RUN__`.
+   Fill references from type-0/1 entries in encounter order (monotonic patch
+   offsets): `{patch lo, patch hi, label number}`.  The label number is also
+   the target slot index.
+4. Fill target kinds by walking the label name table in label-number order:
+   type 0 is PROC/code, anything else is DATA/DLI.
+5. Copy the temporary tables down to `prog_ptr+opos` (the true IR end),
+   overwriting the now-unused variable/label name and old laddr tables.  Set
+   `mc_target_base`, `mc_ref_base`, `mc_ref_count`, `mc_ir_end` and
+   `mc_tables_end`; the parser's area pointers now start at `mc_tables_end`.
+
+References need no sorting because forward references are appended in output
+order.  Targets remain indexed by label number; a later pass may sort an
+index list by IR offset for the walker.
 
 `address = heap_base + 2*ID` for every variable, so no variable type table is
 needed for code generation.
@@ -653,25 +679,28 @@ This change took `sieve` from 32,732,720 cycles (4.04x) to 25,297,507 cycles
 
 ### 7.1 Label table
 
+Phase 1 conversion produces two compact tables directly after the IR:
+
 ```text
-label_targets[]  { ir_offset, mc_offset, resolved }
-label_refs[]     { patch_ir, target_index, patch_mc, processed }
+targets[3*label_count]  { ir_offset lo, ir_offset hi, kind }
+refs[3*ref_count]       { patch_ir lo, patch_ir hi, label_number }
 ```
 
-- `ir_offset`/`patch_ir` are relative to `prog_ptr`.
-- `target_index` is an internal index into `label_targets`; it is not a label
-  number or a bytecode value.
-- `mc_offset`/`patch_mc` are filled during expansion.
-- Final address: `code_base + mc_offset`.
-- Final patch: write `code_base + mc_offset` at `code_base + patch_mc`.
+- offsets are relative to `__HEAP_RUN__` (`reloc_addr = 0`);
+- a target slot is indexed by the parser's label number; kind 0=code,
+  1=data, `$FE`=phantom label with no definition;
+- references are in increasing patch-offset order, so a monotonic pointer can
+  walk both the IR and the reference table;
+- `mc_ir_end`, `mc_target_base`, `mc_ref_base`, `mc_ref_count`, and
+  `mc_tables_end` describe the retained state.
 
-The parser's label numbers are discarded after conversion.  The target list is
-the label identity.
+A later pass may build a target-index list sorted by IR offset for the walker.
+`mc_offset`/`patch_mc` are added during expansion:
+final address `code_base + mc_offset`, final patch at `code_base + patch_mc`.
 
-Target slots must stay stable during expansion.  If the peephole removes or
-inserts targets, rebuild the sorted target/reference tables and reassign the
-reference indices once, after optimization and before expansion.  Do not
-compact slots while expansion is running.
+Target slots stay stable during expansion.  If a pass removes a target, it must
+remove or retarget its references; `remove_unused_labels` is the pass that
+guarantees this.  Do not compact slots while expansion is running.
 
 When a target is removed by the peephole, its references must be removed or
 retargeted by the pass.  Simply dropping the target entry leaves dangling

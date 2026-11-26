@@ -51,6 +51,9 @@
         .importzp       ERR_RETURN
         ; From for_exit.asm
         .importzp       TOK_FOR_EXIT
+.ifdef FB_MC
+        .importzp       TOK_DATA
+.endif
 
 .ifdef FASTBASIC_FP
         ; Exported only in Floating Point version
@@ -379,6 +382,25 @@ xit:    rts
         dec     label_ptr+1
         sta     (label_ptr), y  ; Store to (label_ptr - 1)
         inc     label_ptr+1
+.ifdef FB_MC
+        ; The type byte was just consumed, so the current codep is the data
+        ; start, three bytes after the DATA marker.  Change the marker from
+        ; "code" ($FFFF) to a DATA block with a zero length;
+        ; E_POP_PROC_DATA fills the length.
+        jsr     get_codep
+        sec
+        sbc     #2
+        sta     tmp1
+        txa
+        sbc     #0
+        sta     tmp1+1
+        ldy     #0
+        lda     #0
+        sta     (tmp1), y
+        iny
+        sta     (tmp1), y
+        clc
+.endif
         ; clc                   ; Already clear
 xit:    rts
 .endproc
@@ -477,6 +499,17 @@ exit:
 .proc   E_LABEL_DEF
         lda     #LT_PROC_DATA
         jsr     push_codep
+.ifdef FB_MC
+        ; Reserve a DATA marker after the jump operand.  The target is
+        ; placed after the marker, so data/PROC bodies start there.  A
+        ; length of $FFFF marks a code label; E_LABEL_SET_TYPE changes it
+        ; to zero for DATA/DLI blocks and E_POP_PROC_DATA backpatches it.
+        lda     #TOK_DATA
+        jsr     parser_emit_byte
+        lda     #$FF
+        jsr     parser_emit_byte
+        jsr     parser_emit_byte
+.endif
 
         ; Search in the label list
         jsr     pop_var
@@ -859,6 +892,11 @@ no_elif:
 .proc   E_POP_PROC_DATA
         ; Pop saved "jump to end" position
         lda     #LT_PROC_DATA
+.ifdef FB_MC
+        jsr     pop_codep
+        jsr     mc_backpatch_data
+        jmp     patch_codep
+.endif
 .endproc        ; Fall through
 
 .proc   pop_patch_codep
@@ -882,6 +920,72 @@ no_elif:
         rts     ; C is cleared on exit!
 .endproc
 
+.ifdef FB_MC
+; AX = saved jump-operand address.  If the following DATA marker is not the
+; code marker ($FFFF), backpatch its length with the bytes up to the current
+; codep.  The data starts after the 3-byte marker.
+.proc   mc_backpatch_data
+        sta     tmp1
+        stx     tmp1+1
+        clc
+        lda     tmp1
+        adc     #3
+        sta     tmp2
+        lda     tmp1+1
+        adc     #0
+        sta     tmp2+1
+        ldy     #0
+        lda     (tmp2), y
+        cmp     #$FF
+        bne     data_marker
+        iny
+        lda     (tmp2), y
+        cmp     #$FF
+        bne     data_marker
+        lda     tmp1
+        ldx     tmp1+1
+        rts
+
+data_marker:
+        jsr     get_codep
+        sta     tmp3
+        stx     tmp3+1
+        clc
+        lda     tmp1
+        adc     #5
+        sta     tmp2
+        lda     tmp1+1
+        adc     #0
+        sta     tmp2+1
+        sec
+        lda     tmp3
+        sbc     tmp2
+        pha
+        lda     tmp3+1
+        sbc     tmp2+1
+        tax
+        pla
+        sta     tmp3
+        stx     tmp3+1
+        clc
+        lda     tmp1
+        adc     #3
+        sta     tmp2
+        lda     tmp1+1
+        adc     #0
+        sta     tmp2+1
+        ldy     #0
+        lda     tmp3
+        sta     (tmp2), y
+        iny
+        lda     tmp3+1
+        sta     (tmp2), y
+        lda     tmp1
+        ldx     tmp1+1
+        rts
+.endproc
+.endif
+
 .proc   E_ELSEIF
         ; Pop the old position to patch (from IF)
         lda     #LT_IF
@@ -893,7 +997,13 @@ no_elif:
         ; Parch current position + 2 (over jump)
         pla
         ldx     tmp1+1
+.ifdef FB_MC
+        beq     :+
+        jmp     patch_codep
+:
+.else
         bne     patch_codep
+.endif
 .endproc
 
 ; vi:syntax=asm_ca65
