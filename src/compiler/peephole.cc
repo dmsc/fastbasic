@@ -23,6 +23,7 @@
 #include "mc-tokens.h"
 #include "parser.h"
 #include "peephole-patterns.h"
+#include "synt-sm-list.h"
 #include <algorithm>
 #include <cstring>
 #include <fstream>
@@ -1007,48 +1008,6 @@ void do_peephole(std::vector<codew> &code, bool mc, parse *s)
 
 namespace
 {
-bool parse_hex_word(const std::string &s, int &value)
-{
-    if(s.empty())
-        return false;
-    size_t pos = 0;
-    try
-    {
-        unsigned long v = std::stoul(s, &pos, 16);
-        if(pos != s.size() || v > 0xFFFF)
-            return false;
-        value = (int)v;
-        return true;
-    }
-    catch(...)
-    {
-        return false;
-    }
-}
-
-std::map<std::string, int> read_token_map(const std::string &file)
-{
-    std::map<std::string, int> ids;
-    std::ifstream in(file);
-    std::string line;
-    while(std::getline(in, line))
-    {
-        std::istringstream words(line);
-        std::string word, next;
-        while(words >> word)
-        {
-            if(word.compare(0, 4, "TOK_") != 0)
-                continue;
-            if(!(words >> next))
-                break;
-            int value;
-            if(parse_hex_word(next, value))
-                ids.emplace(word, value);
-        }
-    }
-    return ids;
-}
-
 std::string hex_bytes(const std::vector<int> &bytes)
 {
     std::ostringstream out;
@@ -1079,14 +1038,22 @@ bool capture_is_operand(char kind, char cap)
 }
 } // namespace
 
-int dump_mc_peephole(const std::string &outfile, const std::string &mapfile)
+int dump_mc_peephole(const std::string &outfile, const syntax::sm_list &sl)
 {
-    std::map<std::string, int> ids = read_token_map(mapfile);
-    if(ids.empty())
+    std::vector<mc_token_entry> token_table;
+    std::string table_error;
+    if(!mc_token_table(sl, token_table, table_error))
     {
-        std::cerr << "mc-dump-peephole: cannot read token map '" << mapfile
-                  << "'\n";
+        std::cerr << "mc-dump-peephole: " << table_error << "\n";
         return 1;
+    }
+    std::map<std::string, int> token_ids;
+    std::set<std::string> parser_names;
+    for(const auto &t : token_table)
+    {
+        token_ids[t.name] = t.id;
+        if(t.parser)
+            parser_names.insert(t.name);
     }
 
     std::vector<peep_rules> phases;
@@ -1101,76 +1068,10 @@ int dump_mc_peephole(const std::string &outfile, const std::string &mapfile)
     phases.emplace_back("fold-push", make_fold_push_rules());
     phases.emplace_back("fold-saddr", make_fold_saddr_rules());
 
-    // Tokens used in patterns/replacements but not present in the linker map
-    // are MC-only tokens.  Assign them 128..191 in a stable order.
-    std::set<std::string> used;
-    for(auto &p : phases)
-        for(auto &r : p.rule_list())
-        {
-            for(auto &i : r.pattern.describe())
-                if(i.type == 't')
-                    used.insert(i.value);
-            for(auto &i : r.replacement)
-                if(!i.capture)
-                    used.insert(i.value);
-        }
-
-    std::set<std::string> parser_names;
-    for(auto &n : ids)
-        parser_names.insert(n.first);
-
-    for(auto &n : mc_token_names())
-        used.insert(n);
-
-    std::set<std::string> extra;
-    for(auto &n : used)
-        if(ids.find(n) == ids.end())
-            extra.insert(n);
-
-    // The parser token values are byte offsets of 2-byte JUMPTAB entries and
-    // can go above 191 (TOK_INT_STR is 192, TOK_XIO is 196).  The peephole
-    // pattern table therefore uses a dense pattern-ID space, independent of
-    // the bytecode token values.  Dense IDs stay below 192; matcher opcodes
-    // use 192..255.
-    std::vector<std::pair<int, std::string>> parser_order;
-    for(auto &t : ids)
-        parser_order.emplace_back(t.second, t.first);
-    std::sort(parser_order.begin(), parser_order.end());
-
-    std::map<std::string, int> dense;
-    std::map<std::string, int> ir_ids;
-    std::set<int> used_ir;
-    int next_dense = 0;
-    for(auto &t : parser_order)
-    {
-        dense[t.second] = next_dense++;
-        ir_ids[t.second] = t.first;
-        used_ir.insert(t.first);
-    }
-
-    // MC-only tokens use unused bytecode values for the IR and their own
-    // dense pattern IDs.  The parser values are even, but skip any used value.
-    int next_ir = 1;
-    for(auto &n : extra)
-    {
-        dense[n] = next_dense++;
-        while(next_ir < 256 && used_ir.count(next_ir))
-            next_ir += 2;
-        if(next_ir >= 256)
-        {
-            std::cerr << "mc-dump-peephole: no free bytecode value for " << n
-                      << "\n";
-            return 1;
-        }
-        ir_ids[n] = next_ir;
-        used_ir.insert(next_ir);
-        next_ir += 2;
-    }
-    if(next_dense >= 192)
-    {
-        std::cerr << "mc-dump-peephole: too many tokens for pattern space\n";
-        return 1;
-    }
+    std::sort(token_table.begin(), token_table.end(),
+              [](const mc_token_entry &a, const mc_token_entry &b) {
+                  return a.id < b.id;
+              });
 
     std::ofstream out(outfile);
     if(!out)
@@ -1180,23 +1081,21 @@ int dump_mc_peephole(const std::string &outfile, const std::string &mapfile)
     }
 
     std::vector<std::string> errors;
-    std::vector<std::pair<int, std::string>> token_order;
-    for(auto &t : dense)
-        token_order.emplace_back(t.second, t.first);
-    std::sort(token_order.begin(), token_order.end());
-
-    out << "# MC peephole dump v1\n"
-        << "# token-map: " << mapfile << "\n"
+    out << "# MC peephole dump v2\n"
+        << "# target tokens: parser " << parser_names.size() << ", internal "
+        << (token_table.size() - parser_names.size()) << "\n"
         << "# phases: " << phases.size() << "\n"
-        << "# token-layout: pid ir name layout origin\n";
+        << "# token-layout: id name layout origin\n";
 
     out << "\n[tokens]\n";
-    for(auto &t : token_order)
+    for(const auto &t : token_table)
     {
-        auto layout = mc_operand_pattern(t.second);
-        out << t.first << ' ' << ir_ids[t.second] << ' ' << t.second << ' '
-            << (layout ? layout : "?") << ' '
-            << (parser_names.count(t.second) ? "parser" : "mc") << '\n';
+        auto layout = mc_operand_pattern(t.name);
+        out << t.id << ' ' << t.name << ' '
+            << (layout ? (layout[0] ? layout : "-") : "?") << ' '
+            << (t.parser ? "parser" : "internal") << '\n';
+        if(!layout)
+            errors.push_back("missing layout for " + t.name);
     }
 
     size_t rule_count = 0;
@@ -1223,7 +1122,7 @@ int dump_mc_peephole(const std::string &outfile, const std::string &mapfile)
             {
                 if(items[k].type != 't')
                     continue;
-                if(dense.find(items[k].value) == dense.end())
+                if(token_ids.find(items[k].value) == token_ids.end())
                 {
                     errors.push_back("unknown token " + items[k].value +
                                      " in " + phase.phase_name() + ":" +
@@ -1277,7 +1176,7 @@ int dump_mc_peephole(const std::string &outfile, const std::string &mapfile)
             }
 
             for(auto &i : items)
-                if(i.type == 'e' && dense.find(i.value) == dense.end())
+                if(i.type == 'e' && token_ids.find(i.value) == token_ids.end())
                     errors.push_back("unknown span terminator " + i.value +
                                      " in " + phase.phase_name() + ":" +
                                      std::to_string(rule_index));
@@ -1288,7 +1187,7 @@ int dump_mc_peephole(const std::string &outfile, const std::string &mapfile)
                 switch(i.type)
                 {
                 case 't':
-                    pattern_bytes.push_back(dense[i.value]);
+                    pattern_bytes.push_back(token_ids[i.value]);
                     break;
                 case 'w': pattern_bytes.push_back(193); break;
                 case 'W': pattern_bytes.push_back(194); break;
@@ -1302,7 +1201,7 @@ int dump_mc_peephole(const std::string &outfile, const std::string &mapfile)
                 case 'a': pattern_bytes.push_back(202); break;
                 case 'e':
                     pattern_bytes.push_back(203);
-                    pattern_bytes.push_back(dense[i.value]);
+                    pattern_bytes.push_back(token_ids[i.value]);
                     break;
                 default:
                     errors.push_back("unknown pattern item in " +
@@ -1357,8 +1256,8 @@ int dump_mc_peephole(const std::string &outfile, const std::string &mapfile)
                     else
                     {
                         replacement_text << r.value << ' ';
-                        auto it = dense.find(r.value);
-                        if(it == dense.end())
+                        auto it = token_ids.find(r.value);
+                        if(it == token_ids.end())
                         {
                             errors.push_back(
                                 "unknown replacement token " + r.value +
@@ -1375,6 +1274,10 @@ int dump_mc_peephole(const std::string &outfile, const std::string &mapfile)
                 << "]\n";
             out << "pattern: " << rule.pattern.source_text() << '\n';
             out << "first: " << rule.pattern.first() << '\n';
+            auto first_it = token_ids.find(rule.pattern.first());
+            out << "first-id: "
+                << (first_it == token_ids.end() ? -1 : first_it->second)
+                << '\n';
             out << "slots:";
             for(auto &s : slots)
                 out << ' ' << s.first << '=' << s.second << ':'

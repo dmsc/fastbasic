@@ -17,7 +17,7 @@
 #
 
 # Main compilation rules
-all: $(ATR) $(COMPILER_COMMON) $(COMPILER_TARGET) $(COMPILER_MANIFESTS) $(MC_LIBS)
+all: $(ATR) $(COMPILER_COMMON) $(COMPILER_TARGET) $(COMPILER_MANIFESTS) $(MC_LIBS) $(MC_TOKEN_ENUMS)
 
 dist: $(ATR) $(ZIPFILE)
 
@@ -36,6 +36,7 @@ clean:
 	$(Q)rm -f $(FASTBASIC_TARGET_OBJ) $(FASTBASIC_HOST_OBJ)
 	$(Q)rm -f $(SYNTAX_PARSER_OBJ) $(SYNTAX_PARSER_DEPS)
 	$(Q)rm -f $(FASTBASIC_HOST_DEPS) $(FASTBASIC_TARGET_DEPS)
+	$(Q)rm -f $(MC_TOKEN_ENUMS)
 	$(Q)rm -f $(SAMPLE_BAS:%.bas=build/gen/%.asm)
 	$(Q)rm -f $(TESTS_XEX)
 	$(Q)rm -f $(TESTS_ROM)
@@ -203,6 +204,16 @@ build/gen/fp/basic.asm: $(SYNTAX_FP) $(SYNTP) | build/gen/fp
 build/gen/int/basic.asm: $(SYNTAX_INT) $(SYNTP) | build/gen/int
 	$(ECHO) "Creating INT parsing bytecode"
 	$(Q)$(SYNTP) $(SYNTAX_INT) -o $@
+
+# Generated MC token enum for the Atari compiler - INTEGER
+build/gen/atari-int/mc-tokens.asm: $(FASTBASIC_HOST) compiler/atari-int.tgt $(SYNTAX_INT) | build/gen/atari-int
+	$(ECHO) "Creating INT MC token enum"
+	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -mc-dump-tokens:$@
+
+# Generated MC token enum for the Atari compiler - FLOAT
+build/gen/atari-fp/mc-tokens.asm: $(FASTBASIC_HOST) compiler/atari-fp.tgt $(SYNTAX_FP) | build/gen/atari-fp
+	$(ECHO) "Creating FP MC token enum"
+	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -mc-dump-tokens:$@
 
 # Sets the version inside command line compiler source
 build/gen/cmdline-vers.bas: src/cmdline.bas version.mk

@@ -19,6 +19,7 @@
 // main.cc: Main compiler file
 
 #include "compile.h"
+#include "mc-tokens.h"
 #include "os.h"
 #include "peephole.h"
 #include "target.h"
@@ -49,7 +50,7 @@ static int show_help()
                  " -mc\t\tcompile to machine code (XEX targets)\n"
                  " -mc-check\tverify MC operand table against the token stream\n"
                  " -mc-dump-peephole:<file>\tdump MC peephole tables for the Atari compiler\n"
-                 " -mc-token-map:<file>\tld65 map used for the dump token numbers\n"
+                 " -mc-dump-tokens:<file>\tdump MC token enum for the Atari compiler\n"
                  " -c\t\tonly compile to assembler, don't produce binary\n"
                  " -keep\t\tkeep intermediate files on compilation\n"
                  " -g\t\tsave listing and label files after compilation\n"
@@ -115,7 +116,7 @@ int main(int argc, char **argv)
     std::string cfg_file_def;
     std::string listing_ext = ".list";
     std::string dump_peephole_file;
-    std::string dump_token_map;
+    std::string dump_tokens_file;
     compiler comp;
     std::vector<std::string> link_opts;
     std::vector<std::string> asm_opts = {"-g"};
@@ -204,10 +205,10 @@ int main(int argc, char **argv)
         {
             dump_peephole_file = arg.substr(18);
         }
-        else if(arg.rfind("-mc-token-map:", 0) == 0 ||
-                arg.rfind("-mc-token-map=", 0) == 0)
+        else if(arg.rfind("-mc-dump-tokens:", 0) == 0 ||
+                arg.rfind("-mc-dump-tokens=", 0) == 0)
         {
-            dump_token_map = arg.substr(14);
+            dump_tokens_file = arg.substr(16);
         }
         else if(arg == "-g")
             do_listing = true;
@@ -308,20 +309,8 @@ int main(int argc, char **argv)
             }
         }
     }
-    if(!dump_peephole_file.empty())
-    {
-        if(dump_token_map.empty())
-            dump_token_map = "build/bin/fbi.map";
-        return dump_mc_peephole(dump_peephole_file, dump_token_map);
-    }
-    if(!bas_files.size() && !asm_files.size() && !link_files.size())
-        return show_error("missing input file name");
-    if(next_is_output)
-        return show_error("option '-o' must supply a file name");
-
-    // Read target definition
+    // Read the target before any dump: the token IDs come from its syntax.
     target tgt;
-
     try
     {
         tgt.load(target_folder, syntax_folder, target_name);
@@ -331,6 +320,15 @@ int main(int argc, char **argv)
         std::cerr << e.what() << "\n";
         return 1;
     }
+    if(!dump_peephole_file.empty())
+        return dump_mc_peephole(dump_peephole_file, tgt.sl());
+    if(!dump_tokens_file.empty())
+        return dump_mc_tokens(dump_tokens_file, tgt.sl());
+    if(!bas_files.size() && !asm_files.size() && !link_files.size())
+        return show_error("missing input file name");
+    if(next_is_output)
+        return show_error("option '-o' must supply a file name");
+
     std::string lib_name = os::compiler_path(tgt.lib());
     std::string cfg_file =
         cfg_file_def.size() ? cfg_file_def : os::compiler_path(tgt.cfg());

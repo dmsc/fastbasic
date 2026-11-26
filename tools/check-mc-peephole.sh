@@ -17,31 +17,90 @@
 # with this program; if not, write to the Free Software Foundation, Inc.,
 # 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
-# check-mc-peephole.sh: verify the Atari MC peephole dump and its validator.
+# check-mc-peephole.sh: verify the target-aware Atari MC peephole dump,
+# the generated token enum, and the enum/basic.inc link test.
 #
-# Run from the repository root after building the compiler and the IDE map.
+# Run from the repository root after building the compiler and the int
+# syntax tables.
 
 set -eu
 
 TMP=${TMPDIR:-/tmp}/fastbasic-mc-peephole.$$
-trap 'rm -f "$TMP"' EXIT HUP INT TERM
+mkdir -p "$TMP"
+trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
-if [ ! -f build/bin/fbi.map ]; then
-    echo "check-mc-peephole: build/bin/fbi.map not found; run make first" >&2
+if [ ! -f build/gen/int/basic.inc ]; then
+    echo "check-mc-peephole: build/gen/int/basic.inc not found; run make first" >&2
     exit 2
 fi
 
-build/bin/fastbasic -mc-dump-peephole:"$TMP" -mc-token-map:build/bin/fbi.map
+FB="build/bin/fastbasic -target-path:compiler -syntax-path:src/syntax"
+$FB -t:atari-int -mc-dump-peephole:"$TMP/dump"
+$FB -t:atari-int -mc-dump-tokens:"$TMP/tokens.asm"
 
-grep -q '^# token-layout: pid ir name layout origin$' "$TMP"
-grep -q '^# validator-errors: 0$' "$TMP"
-grep -q '^.* TOK_INT_STR  parser$' "$TMP"
-grep -q '^.* TOK_FOR_VAR v mc$' "$TMP"
+grep -q '^# token-layout: id name layout origin$' "$TMP/dump"
+grep -q '^# validator-errors: 0$' "$TMP/dump"
+grep -q '^0 TOK_END - parser$' "$TMP/dump"
+grep -q '^[0-9][0-9]* TOK_INT_STR - parser$' "$TMP/dump"
+grep -q '^[0-9][0-9]* TOK_FOR_VAR v internal$' "$TMP/dump"
+grep -q '^[0-9][0-9]* TOK_DATA w internal$' "$TMP/dump"
 
-rules=$(sed -n 's/^# rules: \([0-9][0-9]*\)$/\1/p' "$TMP")
+rules=$(sed -n 's/^# rules: \([0-9][0-9]*\)$/\1/p' "$TMP/dump")
 if [ -z "$rules" ] || [ "$rules" -lt 100 ]; then
     echo "check-mc-peephole: unexpected rule count '$rules'" >&2
     exit 1
 fi
+parser_count=$(sed -n 's/^# target tokens: parser \([0-9][0-9]*\), internal \([0-9][0-9]*\)$/\1/p' "$TMP/dump")
+internal_count=$(sed -n 's/^# target tokens: parser \([0-9][0-9]*\), internal \([0-9][0-9]*\)$/\2/p' "$TMP/dump")
+if [ -z "$parser_count" ] || [ -z "$internal_count" ] || [ "$internal_count" -eq 0 ]; then
+    echo "check-mc-peephole: invalid target token counts" >&2
+    exit 1
+fi
 
-echo "MC peephole dump: $rules rules, validator clean"
+grep -q '^TOK_END = 0$' "$TMP/tokens.asm"
+mc_base=$(sed -n 's/^TOK_MC_BASE = \([0-9][0-9]*\)$/\1/p' "$TMP/tokens.asm")
+mc_end=$(sed -n 's/^TOK_MC_END = \([0-9][0-9]*\)$/\1/p' "$TMP/tokens.asm")
+for_var=$(sed -n 's/^TOK_FOR_VAR = \([0-9][0-9]*\)$/\1/p' "$TMP/tokens.asm")
+int_str=$(sed -n 's/^TOK_INT_STR = \([0-9][0-9]*\)$/\1/p' "$TMP/tokens.asm")
+if [ "$mc_base" != 128 ]; then
+    echo "check-mc-peephole: TOK_MC_BASE is '$mc_base', expected 128" >&2
+    exit 1
+fi
+if [ -z "$mc_end" ] || [ "$mc_end" -le 128 ] || [ "$mc_end" -ge 192 ]; then
+    echo "check-mc-peephole: TOK_MC_END is '$mc_end', expected 129..191" >&2
+    exit 1
+fi
+if [ "$mc_end" -ne $((128 + internal_count)) ]; then
+    echo "check-mc-peephole: TOK_MC_END does not match the internal count" >&2
+    exit 1
+fi
+if [ -z "$for_var" ] || [ "$for_var" -lt 128 ] || [ "$for_var" -ge 192 ]; then
+    echo "check-mc-peephole: TOK_FOR_VAR is '$for_var', expected 128..191" >&2
+    exit 1
+fi
+if [ -z "$int_str" ] || [ "$int_str" -ge 128 ]; then
+    echo "check-mc-peephole: TOK_INT_STR is '$int_str', expected a parser ID" >&2
+    exit 1
+fi
+
+# The generated enum must assemble and resolve basic.inc's imports.
+build/bin/ca65 -t atari -o "$TMP/tokens.o" "$TMP/tokens.asm"
+cat > "$TMP/test.asm" <<'EOF'
+.include "basic.inc"
+.importzp TOK_FOR_VAR, TOK_DATA
+.segment "CODE"
+.byte TOK_END, TOK_FOR_VAR, TOK_DATA
+EOF
+cat > "$TMP/test.cfg" <<'EOF'
+MEMORY {
+    ZP: start = $80, size = $80, type = rw, define = yes;
+    MAIN: start = $2000, size = $100, file = %O, type = rw;
+}
+SEGMENTS {
+    CODE: load = MAIN, type = ro;
+}
+EOF
+build/bin/ca65 -t atari -I build/gen/int -o "$TMP/test.o" "$TMP/test.asm"
+build/bin/ld65 -C "$TMP/test.cfg" -o "$TMP/test.bin" "$TMP/tokens.o" "$TMP/test.o"
+
+echo "MC peephole dump: $rules rules, parser $parser_count, internal $internal_count, validator clean"

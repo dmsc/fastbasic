@@ -20,6 +20,10 @@
 // mc-tokens.cc: MC operand patterns per token
 #include "mc-tokens.h"
 #include "parser.h"
+#include "synt-sm-list.h"
+#include <algorithm>
+#include <fstream>
+#include <iostream>
 #include <map>
 
 namespace
@@ -87,6 +91,7 @@ const token_info token_table[] = {
     {"CRET", ""},
     {"CRET_Z", ""},
     {"CSTRING", "s"},
+    {"DATA", "w"},
     {"DEC", ""},
     {"DECVAR", "v"},
     {"DIM", "v"},
@@ -220,6 +225,122 @@ const char *mc_operand_pattern(const std::string &tok)
         name = name.substr(4);
     auto it = map.find(name);
     return it == map.end() ? nullptr : it->second;
+}
+
+const std::vector<std::string> &mc_internal_token_names()
+{
+    static const std::vector<std::string> names = {
+        "TOK_ADD_CONST",     "TOK_ADD_VAR_DEC",   "TOK_ADD_VAR_DPEEK",
+        "TOK_ADD_VAR_INC",   "TOK_ADD_VAR_PEEK",  "TOK_ADD_VAR_SADDR",
+        "TOK_ADD_VAR_STORE", "TOK_BRANCH_NV0",    "TOK_BRANCH_NV1",
+        "TOK_CJUMP_BYTE_NZ", "TOK_CJUMP_BYTE_Z",  "TOK_CJUMP_EQ_BYTE",
+        "TOK_CJUMP_EQ_V",    "TOK_CJUMP_NE_BYTE", "TOK_CJUMP_NE_V",
+        "TOK_CJUMP_NZ",      "TOK_CJUMP_Z",       "TOK_CMP_GT_V",
+        "TOK_CMP_GT_W",      "TOK_CMP_LT_V",      "TOK_CMP_LT_W",
+        "TOK_CNRET_Z",       "TOK_COMP_0_BYTE",   "TOK_CRET_Z",
+        "TOK_FOR_VAR",       "TOK_SUB_VAR",       "TOK_SUB_VAR_STORE",
+        "TOK_VAR_FOR_CMP_V", "TOK_VAR_FOR_CMP_W", "TOK_VAR_USED",
+        "TOK_DATA",
+    };
+    return names;
+}
+
+bool mc_token_table(const syntax::sm_list &sl, std::vector<mc_token_entry> &out,
+                    std::string &error)
+{
+    out.clear();
+    const auto &parser = sl.tok.map();
+    auto end = parser.find("TOK_END");
+    if(end == parser.end() || end->second != 0)
+    {
+        error = "parser token TOK_END is not 0";
+        return false;
+    }
+    if(sl.tok.next() >= 128)
+    {
+        error = "parser token count is " + std::to_string(sl.tok.next()) +
+                ", must be < 128";
+        return false;
+    }
+    for(const auto &t : parser)
+    {
+        if(!mc_operand_pattern(t.first))
+        {
+            error = "parser token " + t.first + " has no MC layout";
+            return false;
+        }
+        out.push_back({t.first, t.second, true});
+    }
+
+    const auto &internal = mc_internal_token_names();
+    if(128 + internal.size() >= 192)
+    {
+        error = "too many internal MC tokens";
+        return false;
+    }
+    for(size_t i = 0; i < internal.size(); i++)
+    {
+        if(parser.find(internal[i]) != parser.end())
+        {
+            error = "internal MC token " + internal[i] +
+                    " is present in the target syntax";
+            return false;
+        }
+        if(!mc_operand_pattern(internal[i]))
+        {
+            error = "internal MC token " + internal[i] + " has no MC layout";
+            return false;
+        }
+        out.push_back({internal[i], 128 + (int)i, false});
+    }
+    return true;
+}
+
+int dump_mc_tokens(const std::string &outfile, const syntax::sm_list &sl)
+{
+    std::vector<mc_token_entry> tokens;
+    std::string error;
+    if(!mc_token_table(sl, tokens, error))
+    {
+        std::cerr << "mc-dump-tokens: " << error << "\n";
+        return 1;
+    }
+    std::sort(tokens.begin(), tokens.end(),
+              [](const mc_token_entry &a, const mc_token_entry &b) {
+                  return a.id < b.id;
+              });
+    size_t parser_count = 0, internal_count = 0;
+    for(const auto &t : tokens)
+        if(t.parser)
+            parser_count++;
+        else
+            internal_count++;
+
+    std::ofstream out(outfile);
+    if(!out)
+    {
+        std::cerr << "mc-dump-tokens: cannot write '" << outfile << "'\n";
+        return 1;
+    }
+    out << "; MC token enum for the Atari compiler\n"
+        << "; parser tokens: " << parser_count
+        << ", internal tokens: " << internal_count
+        << ", mc-base: 128, mc-end: " << (128 + internal_count) << "\n"
+        << ".enum\n";
+    for(const auto &t : tokens)
+        if(t.parser)
+            out << t.name << " = " << t.id << "\n";
+    out << "TOK_MC_BASE = 128\n";
+    for(const auto &t : tokens)
+        if(!t.parser)
+            out << t.name << " = " << t.id << "\n";
+    out << "TOK_MC_END = " << (128 + internal_count) << "\n"
+        << ".endenum\n";
+    for(const auto &t : tokens)
+        out << ".exportzp " << t.name << "\n";
+    out << ".exportzp TOK_MC_BASE\n"
+        << ".exportzp TOK_MC_END\n";
+    return 0;
 }
 
 namespace

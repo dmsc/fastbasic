@@ -55,7 +55,7 @@ trap 'rm -f "$tmp"' EXIT HUP INT TERM
 (
     find build/bin -maxdepth 1 -type f \
         \( -name '*.xex' -o -name '*.com' -o -name '*.rom' \) -print
-    find build/gen -maxdepth 2 -type f \
+    find build/gen/int build/gen/fp -maxdepth 1 -type f \
         \( -name '*.asm' -o -name '*.inc' \) -print
     find build/tests -maxdepth 1 -type f \
         \( -name '*.xex' -o -name '*.com' -o -name '*.rom' \

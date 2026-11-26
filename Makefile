@@ -701,6 +701,11 @@ SYNTAX_FP=\
 	src/syntax/float.syn\
 	src/syntax/fujinet.syn\
 
+# Generated MC token enums for the Atari MC compilers
+MC_TOKEN_ENUMS=\
+	build/gen/atari-int/mc-tokens.asm\
+	build/gen/atari-fp/mc-tokens.asm
+
 # Host compiler
 COMPILER_HOST=\
 	 $(CA65_HOST)\
@@ -772,6 +777,8 @@ BUILD_FOLDERS=\
  build/disk\
  build/gen/fp\
  build/gen/int\
+ build/gen/atari-int\
+ build/gen/atari-fp\
  build/gen\
  build/obj/cxx\
  build/obj/cxx-tgt\

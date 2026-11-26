@@ -25,6 +25,11 @@
 
 class parse;
 
+namespace syntax
+{
+class sm_list;
+}
+
 // Returns the operand pattern for a token, or nullptr when the token is not
 // present in the MC operand table.
 //
@@ -41,6 +46,28 @@ const char *mc_operand_pattern(const std::string &tok);
 
 // Returns every token name in the MC operand table, prefixed with "TOK_".
 std::vector<std::string> mc_token_names();
+
+// Internal MC-only tokens (not present in any .syn file), in stable ID order:
+// ID = TOK_MC_BASE (128) + index.
+const std::vector<std::string> &mc_internal_token_names();
+
+struct mc_token_entry
+{
+    std::string name;
+    int id;
+    bool parser;
+};
+
+// Builds the target's parser tokens (sm_list::tok) plus the internal MC
+// tokens.  Checks TOK_END == 0, parser count < 128, internal end < 192, no
+// syntax/internal name collision and a layout for every token.  Returns false
+// and sets `error` on failure.
+bool mc_token_table(const syntax::sm_list &sl,
+                    std::vector<mc_token_entry> &out, std::string &error);
+
+// Writes the generated MC token enum (.enum + .exportzp) for the Atari MC
+// compiler.  Returns 0 on success.
+int dump_mc_tokens(const std::string &outfile, const syntax::sm_list &sl);
 
 // Checks that every token in the IR is followed by exactly the operands
 // declared in the MC operand table.  Data blocks (labels placed in the DATA

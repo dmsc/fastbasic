@@ -26,12 +26,16 @@
 
 class parse;
 
+namespace syntax
+{
+class sm_list;
+}
+
 // The mc flag enables peephole rules that are only valid for the machine-code
 // target.  When mc is set, s supplies the label information used by the
 // whole-program MC passes.
 void do_peephole(std::vector<codew> &code, bool mc = false, parse *s = nullptr);
 
 // Host-only generator for the Atari MC compiler: serialize the MC peephole
-// phases, token map and validation result.  `mapfile` is the ld65 map used to
-// obtain the parser token numbers.  Returns 0 on success.
-int dump_mc_peephole(const std::string &outfile, const std::string &mapfile);
+// phases, target token IDs and validation result.  Returns 0 on success.
+int dump_mc_peephole(const std::string &outfile, const syntax::sm_list &sl);
