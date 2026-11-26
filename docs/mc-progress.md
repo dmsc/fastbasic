@@ -1332,3 +1332,12 @@ usage) because the MC runtime removes the interpreter and jump table.
   stream.
 - Nested loops, variable limits/steps and RETURN cleanup remain generic.
 - `pi.bas` IR 0x38E, ~72.2M cycles.
+
+## 2026-11-26 — Variable FOR limits and marker cleanup
+
+- Added variable FOR limits: `VAR_LOAD limit` uses `CMP_GT_V`/`CMP_LT_V`
+  and the loop body is scanned with the host write rules before rewriting.
+  A write to the limit variable or any CALL keeps the loop generic.
+- Added the host post-pass marker cleanup: `FOR_VAR` markers on loops that
+  remain generic are removed, leaving the generic initialization intact.
+- `pi.bas` IR 0x371, 40 refs, ~74.2M cycles (~41.4 s).

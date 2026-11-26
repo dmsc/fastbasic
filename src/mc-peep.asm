@@ -55,7 +55,8 @@
         .importzp       TOK_PUSH_BYTE, TOK_PUSH_NUM
         .importzp       TOK_CMP_GT_W, TOK_CMP_LT_W, TOK_BRANCH_NV0
         .importzp       TOK_BRANCH_NV1, TOK_INCVAR, TOK_DECVAR
-        .importzp       TOK_ADD_VAR_STORE
+        .importzp       TOK_ADD_VAR_STORE, TOK_DIM
+        .importzp       TOK_CMP_GT_V, TOK_CMP_LT_V, TOK_SUB_VAR_STORE
         .importzp       TOK_NUM, TOK_BYTE, TOK_0, TOK_1, TOK_PUSH_NUM
         .importzp       TOK_VAR_LOAD, TOK_PUSH_VAR_LOAD, TOK_VAR_STORE_0
         .importzp       TOK_VAR_USED
@@ -171,6 +172,8 @@ mc_for_body_off: .res   2
 mc_for_test_off: .res   2
 mc_for_var:     .res    1
 mc_for_limit:   .res    2
+mc_for_limit_var: .res  1
+mc_for_limit_is_var: .res 1
 mc_for_step:    .res    1
 mc_for_step_val: .res   2
 mc_for_depth:   .res    1
@@ -410,6 +413,31 @@ mc_for_build_test:
         sta     mc_new_ir
         lda     mc_for_var
         sta     mc_new_ir+1
+        lda     mc_for_limit_is_var
+        beq     for_test_word
+        ; CMP_xx_V limitvar
+        lda     mc_for_step
+        bmi     :+
+        lda     #TOK_CMP_GT_V
+        bne     :++
+:       lda     #TOK_CMP_LT_V
+:       sta     mc_new_ir+2
+        lda     mc_for_limit_var
+        sta     mc_new_ir+3
+        lda     mc_for_step
+        bmi     :+
+        lda     #TOK_BRANCH_NV1
+        bne     :++
+:       lda     #TOK_BRANCH_NV0
+:       sta     mc_new_ir+4
+        lda     mc_for_exit_label
+        sta     mc_new_ir+5
+        lda     #0
+        sta     mc_new_ir+6
+        lda     #7
+        sta     mc_m_new_len
+        rts
+for_test_word:
         lda     mc_for_step
         bmi     :+
         lda     #TOK_CMP_GT_W
@@ -487,9 +515,90 @@ for_next_jump:
         rts
 
 ; Apply a range replacement.
+; Remove FOR_VAR markers left on unsupported loops, matching the host
+; post-pass cleanup.
+for_cleanup_markers:
+        jsr     mc_walk_first
+for_cleanup_loop:
+        cmp     #IR_END
+        bne     :+
+        jsr     mc_sort_label_order
+        rts
+:       cmp     #IR_TOKEN
+        bne     for_cleanup_next
+        lda     mc_w_tok
+        cmp     #TOK_FOR_VAR
+        bne     for_cleanup_next
+        lda     mc_w_off
+        sta     mc_m_start
+        clc
+        adc     #2
+        sta     mc_m_end
+        lda     mc_w_off+1
+        sta     mc_m_start+1
+        adc     #0
+        sta     mc_m_end+1
+        lda     #0
+        sta     mc_m_new_len
+        jsr     mc_for_apply
+        jmp     for_cleanup_markers
+for_cleanup_next:
+        jsr     mc_walk_next
+        jmp     for_cleanup_loop
+
 ; Apply a range replacement.  mc_m_start/end and mc_new_ir/new_len set.
 mc_for_apply:
         jsr     mc_apply_rule
+        rts
+
+;;; Carry set when the current body token may write the limit variable.
+mc_for_check_write:
+        lda     mc_w_tok
+        cmp     #TOK_CALL
+        bne     :+
+        sec
+        rts
+:
+        ldx     mc_w_tok
+        lda     mc_tok_varn0,x
+        cmp     #$FF
+        beq     for_wcheck_v1
+        jsr     mc_cp_get_varn
+        cmp     mc_for_limit_var
+        bne     for_wcheck_v1
+        lda     mc_w_tok
+        cmp     #TOK_VAR_STORE
+        beq     for_wcheck_yes
+        cmp     #TOK_VAR_STORE_0
+        beq     for_wcheck_yes
+        cmp     #TOK_INCVAR
+        beq     for_wcheck_yes
+        cmp     #TOK_DECVAR
+        beq     for_wcheck_yes
+        cmp     #TOK_DIM
+        beq     for_wcheck_yes
+        cmp     #TOK_VAR_ADDR
+        beq     for_wcheck_yes
+        cmp     #TOK_VAR_SADDR
+        beq     for_wcheck_yes
+for_wcheck_v1:
+        lda     mc_w_tok
+        cmp     #TOK_ADD_VAR_STORE
+        beq     :+
+        cmp     #TOK_SUB_VAR_STORE
+        bne     for_wcheck_no
+:       ldx     mc_w_tok
+        lda     mc_tok_varn1,x
+        cmp     #$FF
+        beq     for_wcheck_no
+        jsr     mc_cp_get_varn
+        cmp     mc_for_limit_var
+        beq     for_wcheck_yes
+for_wcheck_no:
+        clc
+        rts
+for_wcheck_yes:
+        sec
         rts
 
 mc_for_rewrite:
@@ -498,7 +607,7 @@ for_scan:
 for_loop:
         cmp     #IR_END
         bne     :+
-        rts
+        jmp     for_cleanup_markers
 :       cmp     #IR_TOKEN
         beq     :+
         jmp     for_next
@@ -622,13 +731,17 @@ for_val_set:
         adc     #0
         sta     mc_for_init_end+1
 for_init_done:
-        ; constant limit
+        ; constant or variable limit
+        lda     #0
+        sta     mc_for_limit_is_var
         jsr     mc_walk_next
         cmp     #IR_TOKEN
         beq     :+
         jmp     for_next
 :
         lda     mc_w_tok
+        cmp     #TOK_VAR_LOAD
+        beq     for_lim_var
         cmp     #TOK_0
         beq     for_lim_0
         cmp     #TOK_1
@@ -662,6 +775,15 @@ for_lim_word:
         sta     mc_for_limit
         lda     tmp3
         sta     mc_for_limit+1
+for_lim_var:
+        jsr     mc_for_varn0
+        cmp     mc_for_var
+        beq     :+
+        sta     mc_for_limit_var
+        lda     #1
+        sta     mc_for_limit_is_var
+        jmp     for_lim_done
+:       jmp     for_next
 for_lim_done:
         ; step push: any nonzero constant
         jsr     mc_walk_next
@@ -754,6 +876,12 @@ for_find_next:
 :
         cmp     #IR_TOKEN
         bne     for_find_next
+        lda     mc_for_limit_is_var
+        beq     :+
+        jsr     mc_for_check_write
+        bcc     :+
+        jmp     for_next
+:
         lda     mc_w_tok
         cmp     #TOK_FOR
         bne     for_not_for
