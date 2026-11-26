@@ -25,10 +25,11 @@
 #
 # The reference is a sha256sum file with paths relative to the repository
 # root.  Only outputs that must stay byte-identical are included:
-#   - build/bin/*.xex, *.com, *.rom
+#   - build/bin/*.xex, *.com, *.rom (except the Atari MC compiler fbcimc.xex)
 #   - build/gen/{int,fp}/*.asm
 #   - build/tests/*.{xex,com,rom,asm,atb}
 #
+# fbcimc.xex is an MC artifact covered by the MC checks, not bytecode output.
 # Archives (*.lib) are deliberately excluded: ar65 stores object file
 # modification times in the archive, so they are not reproducible.
 #
@@ -54,7 +55,8 @@ trap 'rm -f "$tmp"' EXIT HUP INT TERM
 # Build the stable file list explicitly; do not hash *.lib or listings.
 (
     find build/bin -maxdepth 1 -type f \
-        \( -name '*.xex' -o -name '*.com' -o -name '*.rom' \) -print
+        \( -name '*.xex' -o -name '*.com' -o -name '*.rom' \) \
+        ! -name 'fbcimc.xex' -print
     find build/gen/int build/gen/fp -maxdepth 1 -type f \
         \( -name '*.asm' -o -name '*.inc' \) -print
     find build/tests -maxdepth 1 -type f \

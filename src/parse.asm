@@ -51,6 +51,11 @@
         .import         error_msg_list
         .importzp       ERR_PARSE, ERR_NO_ELOOP, ERR_LABEL, ERR_TOO_LONG
 
+.ifdef FB_MC
+        ; Streaming source reader (fbcimc.asm)
+        .import         mc_next_line
+.endif
+
         .segment "IDEZP": zeropage
 buf_ptr:.res 2
 bmax:   .res 1
@@ -210,11 +215,16 @@ parse_line:
         stx     bpos
         stx     bmax
 
+.ifdef FB_MC
+        jsr     mc_next_line
+        bcs     parse_eof
+.else
         lda     buf_ptr
         cmp     end_ptr
         lda     buf_ptr+1
         sbc     end_ptr+1
         bcs     parse_eof
+.endif
 
         ; Reads a line
         inc     linenum

@@ -103,7 +103,8 @@ include version.mk
 
 ATR=build/fastbasic.atr
 ZIPFILE=build/fastbasic.zip
-PROGS=build/bin/fb.xex build/bin/fbi.xex build/bin/fbc.xex build/bin/fbci.xex
+PROGS=build/bin/fb.xex build/bin/fbi.xex build/bin/fbc.xex build/bin/fbci.xex \
+      build/bin/fbcimc.xex
 
 # To allow cross-compilation (ie, from Linux to Windows), we build two versions
 # of the compiler, one for the host (build machine) and one for the target.
@@ -416,6 +417,17 @@ A800_ROM_OBJS=$(A800_AS_SRC:src/%.asm=build/obj/rom-int/%.o)
 # MC runtime objects
 MC_INT_OBJS=$(MC_INT_AS_SRC:src/%.asm=build/obj/mc-int/%.o)
 MC_FP_OBJS=$(MC_FP_AS_SRC:src/%.asm=build/obj/mc-fp/%.o)
+
+# Atari-hosted MC compiler front end objects
+MC_COMP_AS_SRC=\
+    src/fbcimc.asm\
+    src/parse.asm\
+    src/actions.asm\
+    src/errors.asm\
+    src/memptr.asm\
+    src/vars.asm
+MC_COMP_OBJS=$(MC_COMP_AS_SRC:src/%.asm=build/obj/mc-comp/%.o)
+MC_TOKEN_OBJS=build/gen/atari-int/mc-tokens.o
 # Objects that may be present from an FB_MC_SHIM build or a previous MC
 # source list; always clean them.
 MC_SHIM_OBJS=\
@@ -770,6 +782,7 @@ BUILD_FOLDERS=\
  $(AS_FOLDERS:src%=build/obj/a5200%)\
  $(MC_AS_FOLDERS:src%=build/obj/mc-int%)\
  $(MC_AS_FOLDERS:src%=build/obj/mc-fp%)\
+ build/obj/mc-comp\
  build/bin\
  build/compiler/asminc\
  build/compiler/syntax\

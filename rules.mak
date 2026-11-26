@@ -17,7 +17,7 @@
 #
 
 # Main compilation rules
-all: $(ATR) $(COMPILER_COMMON) $(COMPILER_TARGET) $(COMPILER_MANIFESTS) $(MC_LIBS) $(MC_TOKEN_ENUMS)
+all: $(ATR) $(COMPILER_COMMON) $(COMPILER_TARGET) $(COMPILER_MANIFESTS) $(MC_LIBS) $(MC_TOKEN_ENUMS) build/bin/fbcimc.xex
 
 dist: $(ATR) $(ZIPFILE)
 
@@ -37,6 +37,7 @@ clean:
 	$(Q)rm -f $(SYNTAX_PARSER_OBJ) $(SYNTAX_PARSER_DEPS)
 	$(Q)rm -f $(FASTBASIC_HOST_DEPS) $(FASTBASIC_TARGET_DEPS)
 	$(Q)rm -f $(MC_TOKEN_ENUMS)
+	$(Q)rm -f $(MC_COMP_OBJS) $(MC_COMP_OBJS:.o=.lst) $(MC_TOKEN_OBJS)
 	$(Q)rm -f $(SAMPLE_BAS:%.bas=build/gen/%.asm)
 	$(Q)rm -f $(TESTS_XEX)
 	$(Q)rm -f $(TESTS_ROM)
@@ -215,6 +216,10 @@ build/gen/atari-fp/mc-tokens.asm: $(FASTBASIC_HOST) compiler/atari-fp.tgt $(SYNT
 	$(ECHO) "Creating FP MC token enum"
 	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -mc-dump-tokens:$@
 
+build/gen/atari-int/mc-tokens.o: build/gen/atari-int/mc-tokens.asm | $(CA65_HOST)
+	$(ECHO) "Assembly MC token enum"
+	$(Q)$(CA65_HOST) -t atari -o $@ $<
+
 # Sets the version inside command line compiler source
 build/gen/cmdline-vers.bas: src/cmdline.bas version.mk
 	$(Q)$(SED) 's/%VERSION%/$(VERSION)/' < $< > $@
@@ -245,6 +250,13 @@ build/bin/fbi.xex: $(IDE_OBJS_INT) $(A800_OBJS) $(IDE_BAS_OBJS_INT) | build/bin 
 	$(ECHO) "Linking integer IDE"
 	$(Q)$(LD65_HOST) $(LD65_FLAGS) -Ln $(@:.xex=.lbl) -vm -m $(@:.xex=.map) -o $@ $^
 	@printf "\e[1;33mINTEGER IDE HEAP START: "
+	@$(SED) -n -e 's/^[^ ]* 00\([0-9A-F]*\) .*HEAP_RUN.*/\1/p' $(@:.xex=.lbl)
+	@printf "\e[0m"
+
+build/bin/fbcimc.xex: $(MC_COMP_OBJS) $(MC_TOKEN_OBJS) $(LIB_MC_INT) | build/bin $(LD65_HOST)
+	$(ECHO) "Linking Atari MC compiler"
+	$(Q)$(LD65_HOST) $(LD65_FLAGS) -Ln $(@:.xex=.lbl) -m $(@:.xex=.map) -o $@ $^
+	@printf "\e[1;33mMC COMPILER HEAP START: "
 	@$(SED) -n -e 's/^[^ ]* 00\([0-9A-F]*\) .*HEAP_RUN.*/\1/p' $(@:.xex=.lbl)
 	@printf "\e[0m"
 
@@ -318,6 +330,10 @@ build/obj/mc-int/%.o: src/%.asm | $(MC_AS_FOLDERS:src%=build/obj/mc-int%) $(CA65
 build/obj/mc-fp/%.o: src/%.asm | $(MC_AS_FOLDERS:src%=build/obj/mc-fp%) $(CA65_HOST)
 	$(ECHO) "Assembly MC FP $<"
 	$(Q)$(CA65_HOST) $(CA65_MC_FP_FLAGS) -l $(@:.o=.lst) -o $@ $<
+
+build/obj/mc-comp/%.o: src/%.asm | build/obj/mc-comp $(CA65_HOST)
+	$(ECHO) "Assembly MC compiler $<"
+	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -l $(@:.o=.lst) -o $@ $<
 
 # Rule to build all folders
 $(BUILD_FOLDERS):
