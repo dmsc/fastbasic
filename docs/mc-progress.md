@@ -1265,3 +1265,15 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Label order is rebuilt from the remaining targets; data labels are left
   alone.  PROC labels reached by CALL refs are retained.
 - 44 programs match; `pi.bas` ~64.6M cycles.
+
+## 2026-11-26 — Constant propagation
+
+- Added the Phase 4.2 `mc_const_prop` pass, ported from
+  `mc_propagate_constants`: per-variable flags/stores/store offset/value/
+  first-read, dynamic prefix barrier, and the host eligibility rules.
+- Added generated `mc_tok_varn0/1/2` operand-offset tables.
+- The rewrite runs before peephole and grows `VAR_LOAD`/`PUSH_VAR_LOAD` into
+  `NUM`/`PUSH_NUM`; the dump build keeps the peephole-only conformance path.
+- The 2 KB state table is cleared only up to `var_count`, and the pass exits
+  immediately when there are no variables.
+- 44 programs match; `pi.bas` IR 0x3E1, ~65.3M cycles (~36.5 s).

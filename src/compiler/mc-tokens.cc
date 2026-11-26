@@ -386,22 +386,37 @@ int dump_mc_tokens(const std::string &outfile, const syntax::sm_list &sl)
     // Offset of the label operand within each token's operands, or $FF.
     // All MC token layouts have at most one label operand.
     std::vector<int> label_off(table_size, 0xFF);
+    // Up to three varn operands per token.
+    std::vector<int> varn_off0(table_size, 0xFF);
+    std::vector<int> varn_off1(table_size, 0xFF);
+    std::vector<int> varn_off2(table_size, 0xFF);
     for(const auto &t : tokens)
     {
         const char *ops = mc_operand_pattern(t.name);
         if(!ops)
             continue;
         int off = 0;
+        int vn = 0;
         for(; *ops; ops++)
         {
             if(*ops == 'l')
-            {
                 label_off[t.id] = off;
-                break;
+            else if(*ops == 'v')
+            {
+                if(vn == 0)
+                    varn_off0[t.id] = off;
+                else if(vn == 1)
+                    varn_off1[t.id] = off;
+                else if(vn == 2)
+                    varn_off2[t.id] = off;
+                vn++;
             }
-            off += mc_operand_bytes(ops) >= 0xFF ? 0 :
-                   (*ops == 'b' || *ops == 'v' ? 1 :
-                    *ops == 'w' || *ops == 'l' ? 2 : 0);
+            if(*ops == 'b' || *ops == 'v')
+                off += 1;
+            else if(*ops == 'w' || *ops == 'l')
+                off += 2;
+            else if(*ops == 'f')
+                off += 6;
         }
     }
 
@@ -427,6 +442,24 @@ int dump_mc_tokens(const std::string &outfile, const syntax::sm_list &sl)
         out << label_off[i];
     }
     out << "\n.export mc_tok_label_offset\n";
+
+    const std::vector<int> *vtables[3] = {&varn_off0, &varn_off1,
+                                          &varn_off2};
+    static const char *vnames[3] = {"mc_tok_varn0", "mc_tok_varn1",
+                                    "mc_tok_varn2"};
+    for(int v = 0; v < 3; v++)
+    {
+        out << "\n" << vnames[v] << ":\n";
+        for(int i = 0; i < table_size; i++)
+        {
+            if(i % 16 == 0)
+                out << (i ? "\n" : "") << ".byte ";
+            else
+                out << ", ";
+            out << (*vtables[v])[i];
+        }
+        out << "\n.export " << vnames[v] << "\n";
+    }
     return 0;
 }
 
