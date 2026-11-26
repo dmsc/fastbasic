@@ -35,7 +35,7 @@
         .import         mc_w_next, mc_w_label, mc_w_ir_len
         .import         mc_ir_end, mc_target_base, mc_ref_base
         .import         mc_label_order_base, mc_label_order_count
-        .import         mc_rebuild_label_order
+        .import         mc_rebuild_label_order, mc_sort_label_order
         .import         mc_tables_end, mc_ref_count, mc_ref_limit
         .import         mc_rule_count, mc_rule_first, mc_rule_flags
         .import         mc_phase_count, mc_phase_start, mc_phase_end
@@ -51,7 +51,11 @@
         .importzp       TOK_JUMP, TOK_RET, TOK_CJUMP, TOK_CRET
         .importzp       TOK_CNJUMP, TOK_CNRET
         .importzp       TOK_CRET_Z, TOK_CNRET_Z, TOK_FOR, TOK_FOR_NEXT
-        .importzp       TOK_FOR_EXIT
+        .importzp       TOK_FOR_EXIT, TOK_PUSH_0, TOK_PUSH_1
+        .importzp       TOK_PUSH_BYTE, TOK_PUSH_NUM
+        .importzp       TOK_CMP_GT_W, TOK_CMP_LT_W, TOK_BRANCH_NV0
+        .importzp       TOK_BRANCH_NV1, TOK_INCVAR, TOK_DECVAR
+        .importzp       TOK_ADD_VAR_STORE
         .importzp       TOK_NUM, TOK_BYTE, TOK_0, TOK_1, TOK_PUSH_NUM
         .importzp       TOK_VAR_LOAD, TOK_PUSH_VAR_LOAD, TOK_VAR_STORE_0
         .importzp       TOK_VAR_USED
@@ -155,6 +159,21 @@ mc_proc_prev_ok: .res   1
 mc_proc_del_off: .res   2
 mc_proc_label:  .res    1
 mc_proc_overflow: .res  1
+mc_for_marker:  .res    2
+mc_for_value_off: .res  2
+mc_for_value_tok: .res  1
+mc_for_has_value: .res  1
+mc_for_prefix_len: .res 1
+mc_for_init_end: .res   2
+mc_for_next_off: .res   2
+mc_for_exit_off: .res   2
+mc_for_body_off: .res   2
+mc_for_test_off: .res   2
+mc_for_var:     .res    1
+mc_for_limit:   .res    2
+mc_for_step:    .res    1
+mc_for_body_label: .res 1
+mc_for_exit_label: .res 1
 
         .code
 ;----------------------------------------------------------------------
@@ -301,6 +320,566 @@ seek:
         jmp     item_loop
 phase_done:
         rts
+
+;----------------------------------------------------------------------
+; Restricted FOR rewrite: constant limit, step +/-1, no EXIT/RETURN and
+; no nested FOR.  Other loops stay generic.  Mirrors the host init/test/
+; update/next actions for this subset.
+;----------------------------------------------------------------------
+; A = varn at operand 0 of the current token.
+mc_for_varn0:
+        clc
+        lda     mc_w_ptr
+        adc     #1
+        sta     tmp1
+        lda     mc_w_ptr+1
+        adc     #0
+        sta     tmp1+1
+        ldy     #0
+        lda     (tmp1),y
+        rts
+
+; Read operand-0 word into tmp2/tmp3.
+mc_for_word0:
+        clc
+        lda     mc_w_ptr
+        adc     #1
+        sta     tmp1
+        lda     mc_w_ptr+1
+        adc     #0
+        sta     tmp1+1
+        ldy     #0
+        lda     (tmp1),y
+        sta     tmp2
+        iny
+        lda     (tmp1),y
+        sta     tmp3
+        rts
+
+; A = label; carry set and mc_for_body_off = target offset.
+mc_for_label_off:
+        cmp     label_count
+        bcs     mfl_no
+        jsr     mc_label_target_ptr
+        ldy     #0
+        lda     (tmp1),y
+        sta     mc_for_body_off
+        iny
+        lda     (tmp1),y
+        sta     mc_for_body_off+1
+        iny
+        lda     (tmp1),y
+        bne     mfl_no
+        sec
+        lda     mc_ir_end
+        sbc     #<__HEAP_RUN__
+        sta     tmp2
+        lda     mc_ir_end+1
+        sbc     #>__HEAP_RUN__
+        sta     tmp2+1
+        lda     mc_for_body_off
+        cmp     tmp2
+        lda     mc_for_body_off+1
+        sbc     tmp2+1
+        bcs     mfl_no
+        sec
+        rts
+mfl_no:
+        clc
+        rts
+
+; Set target A to offset mc_for_body_off.
+mc_for_set_label:
+        cmp     label_count
+        bcs     mfs_done
+        jsr     mc_label_target_ptr
+        ldy     #0
+        lda     mc_for_body_off
+        sta     (tmp1),y
+        iny
+        lda     mc_for_body_off+1
+        sta     (tmp1),y
+mfs_done:
+        rts
+
+; Build test bytes at mc_new_ir: VAR_LOAD v, CMP_xx_W limit, BRANCH exit.
+mc_for_build_test:
+        lda     #TOK_VAR_LOAD
+        sta     mc_new_ir
+        lda     mc_for_var
+        sta     mc_new_ir+1
+        lda     mc_for_step
+        bmi     :+
+        lda     #TOK_CMP_GT_W
+        bne     :++
+:       lda     #TOK_CMP_LT_W
+:       sta     mc_new_ir+2
+        lda     mc_for_limit
+        sta     mc_new_ir+3
+        lda     mc_for_limit+1
+        sta     mc_new_ir+4
+        lda     mc_for_step
+        bmi     :+
+        lda     #TOK_BRANCH_NV1
+        bne     :++
+:       lda     #TOK_BRANCH_NV0
+:       sta     mc_new_ir+5
+        lda     mc_for_exit_label
+        sta     mc_new_ir+6
+        lda     #0
+        sta     mc_new_ir+7
+        lda     #8
+        sta     mc_m_new_len
+        rts
+
+; Build update+JUMP at mc_new_ir for step +/-1; returns length in A.
+mc_for_build_next:
+        lda     mc_for_step
+        bmi     :+
+        lda     #TOK_INCVAR
+        bne     :++
+:       lda     #TOK_DECVAR
+:       sta     mc_new_ir
+        lda     mc_for_var
+        sta     mc_new_ir+1
+        lda     #TOK_JUMP
+        sta     mc_new_ir+2
+        lda     mc_for_body_label
+        sta     mc_new_ir+3
+        lda     #0
+        sta     mc_new_ir+4
+        lda     #5
+        rts
+
+; Apply a range replacement.  mc_m_start/end and mc_new_ir/new_len set.
+mc_for_apply:
+        jsr     mc_apply_rule
+        rts
+
+mc_for_rewrite:
+for_scan:
+        jsr     mc_walk_first
+for_loop:
+        cmp     #IR_END
+        bne     :+
+        rts
+:       cmp     #IR_TOKEN
+        beq     :+
+        jmp     for_next
+:       lda     mc_w_tok
+        cmp     #TOK_FOR_VAR
+        beq     for_candidate
+for_next:
+        jsr     mc_walk_next
+        jmp     for_loop
+
+for_candidate:
+        lda     mc_w_off
+        sta     mc_for_marker
+        lda     mc_w_off+1
+        sta     mc_for_marker+1
+        ; VAR_ADDR v
+        jsr     mc_walk_next
+        cmp     #IR_TOKEN
+        beq     :+
+        jmp     for_next
+:
+        lda     mc_w_tok
+        cmp     #TOK_VAR_ADDR
+        beq     :+
+        jmp     for_next
+:
+        jsr     mc_for_varn0
+        sta     mc_for_var
+        ; init value token
+        jsr     mc_walk_next
+        cmp     #IR_TOKEN
+        beq     :+
+        jmp     for_next
+:
+        lda     mc_w_off
+        sta     mc_for_value_off
+        lda     mc_w_off+1
+        sta     mc_for_value_off+1
+        lda     mc_w_tok
+        cmp     #TOK_PUSH
+        bne     for_val_regular
+        ; Zero init is PUSH + VAR_STORE_0; removed with the prefix.
+        lda     #0
+        sta     mc_for_has_value
+        lda     #5
+        sta     mc_for_prefix_len
+        jsr     mc_walk_next
+        cmp     #IR_TOKEN
+        beq     :+
+        jmp     for_next
+:       lda     mc_w_tok
+        cmp     #TOK_VAR_STORE_0
+        beq     :+
+        jmp     for_next
+:       jsr     mc_for_varn0
+        cmp     mc_for_var
+        beq     :+
+        jmp     for_next
+:       clc
+        lda     mc_w_off
+        adc     #2
+        sta     mc_for_init_end
+        lda     mc_w_off+1
+        adc     #0
+        sta     mc_for_init_end+1
+        jmp     for_init_done
+for_val_regular:
+        lda     #1
+        sta     mc_for_has_value
+        lda     #4
+        sta     mc_for_prefix_len
+        lda     mc_w_tok
+        cmp     #TOK_PUSH_0
+        beq     for_val_0
+        cmp     #TOK_PUSH_1
+        beq     for_val_1
+        cmp     #TOK_PUSH_BYTE
+        beq     for_val_byte
+        cmp     #TOK_PUSH_NUM
+        beq     for_val_num
+        jmp     for_next
+for_val_0:
+        lda     #TOK_0
+        jmp     for_val_set
+for_val_1:
+        lda     #TOK_1
+        jmp     for_val_set
+for_val_byte:
+        lda     #TOK_BYTE
+        jmp     for_val_set
+for_val_num:
+        lda     #TOK_NUM
+for_val_set:
+        sta     mc_for_value_tok
+        ; VAR_STORE v
+        jsr     mc_walk_next
+        cmp     #IR_TOKEN
+        beq     :+
+        jmp     for_next
+:
+        lda     mc_w_tok
+        cmp     #TOK_VAR_STORE
+        beq     :+
+        jmp     for_next
+:
+        jsr     mc_for_varn0
+        cmp     mc_for_var
+        beq     :+
+        jmp     for_next
+:
+        clc
+        lda     mc_w_off
+        adc     #2
+        sta     mc_for_init_end
+        lda     mc_w_off+1
+        adc     #0
+        sta     mc_for_init_end+1
+for_init_done:
+        ; constant limit
+        jsr     mc_walk_next
+        cmp     #IR_TOKEN
+        beq     :+
+        jmp     for_next
+:
+        lda     mc_w_tok
+        cmp     #TOK_0
+        beq     for_lim_0
+        cmp     #TOK_1
+        beq     for_lim_1
+        cmp     #TOK_BYTE
+        beq     for_lim_byte
+        cmp     #TOK_NUM
+        beq     for_lim_word
+        jmp     for_next
+for_lim_0:
+        lda     #0
+        sta     mc_for_limit
+        sta     mc_for_limit+1
+        jmp     for_lim_done
+for_lim_1:
+        lda     #1
+        sta     mc_for_limit
+        lda     #0
+        sta     mc_for_limit+1
+        jmp     for_lim_done
+for_lim_byte:
+        jsr     mc_for_word0
+        lda     tmp2
+        sta     mc_for_limit
+        lda     #0
+        sta     mc_for_limit+1
+        jmp     for_lim_done
+for_lim_word:
+        jsr     mc_for_word0
+        lda     tmp2
+        sta     mc_for_limit
+        lda     tmp3
+        sta     mc_for_limit+1
+for_lim_done:
+        ; step push, only +/-1
+        jsr     mc_walk_next
+        cmp     #IR_TOKEN
+        beq     :+
+        jmp     for_next
+:
+        lda     mc_w_tok
+        cmp     #TOK_PUSH_1
+        beq     for_step_p1
+        cmp     #TOK_PUSH_BYTE
+        beq     for_step_byte
+        cmp     #TOK_PUSH_NUM
+        beq     for_step_num
+        jmp     for_next
+for_step_p1:
+        lda     #1
+        sta     mc_for_step
+        jmp     for_step_done
+for_step_byte:
+        jsr     mc_for_word0
+        lda     tmp2
+        cmp     #1
+        beq     for_step_p1
+        jmp     for_next
+for_step_num:
+        jsr     mc_for_word0
+        lda     tmp3
+        bne     for_step_neg
+        lda     tmp2
+        cmp     #1
+        beq     for_step_p1
+        jmp     for_next
+for_step_neg:
+        lda     tmp3
+        cmp     #$FF
+        bne     :+
+        lda     tmp2
+        cmp     #$FF
+        beq     :++
+:       jmp     for_next
+:       lda     #$FF
+        sta     mc_for_step
+for_step_done:
+        ; FOR
+        jsr     mc_walk_next
+        cmp     #IR_TOKEN
+        beq     :+
+        jmp     for_next
+:
+        lda     mc_w_tok
+        cmp     #TOK_FOR
+        beq     :+
+        jmp     for_next
+:
+        ; CNJUMP exit label
+        jsr     mc_walk_next
+        cmp     #IR_TOKEN
+        beq     :+
+        jmp     for_next
+:
+        lda     mc_w_tok
+        cmp     #TOK_CNJUMP
+        beq     :+
+        jmp     for_next
+:
+        jsr     mc_for_word0
+        lda     tmp2
+        sta     mc_for_exit_label
+        lda     tmp3
+        beq     :+
+        jmp     for_next
+:
+        ; find matching FOR_NEXT, rejecting nesting/EXIT
+for_find_next:
+        jsr     mc_walk_next
+        cmp     #IR_END
+        bne     :+
+        jmp     for_next
+:
+        cmp     #IR_TOKEN
+        bne     for_find_next
+        lda     mc_w_tok
+        cmp     #TOK_FOR
+        bne     :+
+        jmp     for_next
+:
+        cmp     #TOK_FOR_EXIT
+        bne     :+
+        jmp     for_next
+:
+        cmp     #TOK_FOR_NEXT
+        bne     for_find_next
+        lda     mc_w_off
+        sta     mc_for_next_off
+        lda     mc_w_off+1
+        sta     mc_for_next_off+1
+        ; CJUMP body label
+        jsr     mc_walk_next
+        cmp     #IR_TOKEN
+        beq     :+
+        jmp     for_next
+:
+        lda     mc_w_tok
+        cmp     #TOK_CJUMP
+        beq     :+
+        jmp     for_next
+:
+        jsr     mc_for_word0
+        lda     tmp2
+        sta     mc_for_body_label
+        lda     tmp3
+        beq     :+
+        jmp     for_next
+:
+        ; skip optional labels to the FOR_EXIT
+for_skip_exit_labels:
+        jsr     mc_walk_next
+        cmp     #IR_LABEL
+        beq     for_skip_exit_labels
+        cmp     #IR_TOKEN
+        beq     :+
+        jmp     for_next
+:
+        lda     mc_w_tok
+        cmp     #TOK_FOR_EXIT
+        beq     :+
+        jmp     for_next
+:
+        lda     mc_w_off
+        sta     mc_for_exit_off
+        lda     mc_w_off+1
+        sta     mc_for_exit_off+1
+        ; resolve body/exit offsets
+        lda     mc_for_body_label
+        jsr     mc_for_label_off
+        bcs     :+
+        jmp     for_next
+:
+        lda     mc_for_body_off
+        sta     mc_for_test_off
+        lda     mc_for_body_off+1
+        sta     mc_for_test_off+1
+        ; body must be after init_end and before next
+        lda     mc_for_test_off
+        cmp     mc_for_init_end
+        lda     mc_for_test_off+1
+        sbc     mc_for_init_end+1
+        bcs     :+
+        jmp     for_next
+:
+        ; exit label offset
+        lda     mc_for_exit_label
+        jsr     mc_for_label_off
+        bcs     :+
+        jmp     for_next
+:
+        ; exit must be after next
+        lda     mc_for_body_off
+        cmp     mc_for_next_off
+        lda     mc_for_body_off+1
+        sbc     mc_for_next_off+1
+        bcs     :+
+        jmp     for_next
+:
+        ; header length = test_off - init_end, 1..31
+        sec
+        lda     mc_for_test_off
+        sbc     mc_for_init_end
+        sta     tmp2
+        lda     mc_for_test_off+1
+        sbc     mc_for_init_end+1
+        beq     :+
+        jmp     for_next
+:
+        lda     tmp2
+        bne     :+
+        jmp     for_next
+:
+        cmp     #32
+        bcc     :+
+        jmp     for_next
+:
+
+        ; --- rewrites ---
+        ; 1) remove FOR_EXIT
+        lda     mc_for_exit_off
+        sta     mc_m_start
+        clc
+        adc     #1
+        sta     mc_m_end
+        lda     mc_for_exit_off+1
+        sta     mc_m_start+1
+        adc     #0
+        sta     mc_m_end+1
+        lda     #0
+        sta     mc_m_new_len
+        jsr     mc_for_apply
+        ; 2) replace FOR_NEXT+CJUMP+label with update+JUMP
+        lda     mc_for_next_off
+        sta     mc_m_start
+        clc
+        adc     #4
+        sta     mc_m_end
+        lda     mc_for_next_off+1
+        sta     mc_m_start+1
+        adc     #0
+        sta     mc_m_end+1
+        jsr     mc_for_build_next
+        sta     mc_m_new_len
+        jsr     mc_for_apply
+        ; 3) replace header with test
+        lda     mc_for_init_end
+        sta     mc_m_start
+        lda     mc_for_test_off
+        sta     mc_m_end
+        lda     mc_for_init_end+1
+        sta     mc_m_start+1
+        lda     mc_for_test_off+1
+        sta     mc_m_end+1
+        jsr     mc_for_build_test
+        jsr     mc_for_apply
+        ; 3b) body label points at the test start
+        lda     mc_for_init_end
+        sta     mc_for_body_off
+        lda     mc_for_init_end+1
+        sta     mc_for_body_off+1
+        lda     mc_for_body_label
+        jsr     mc_for_set_label
+        ; 4) convert init push to value token
+        lda     mc_for_has_value
+        beq     for_no_value
+        lda     mc_for_value_off
+        clc
+        adc     #<__HEAP_RUN__
+        sta     tmp1
+        lda     mc_for_value_off+1
+        adc     #>__HEAP_RUN__
+        sta     tmp1+1
+        ldy     #0
+        lda     mc_for_value_tok
+        sta     (tmp1),y
+for_no_value:
+        ; 5) remove FOR_VAR/VAR_ADDR prefix
+        lda     mc_for_marker
+        sta     mc_m_start
+        clc
+        adc     mc_for_prefix_len
+        sta     mc_m_end
+        lda     mc_for_marker+1
+        sta     mc_m_start+1
+        adc     #0
+        sta     mc_m_end+1
+        lda     #0
+        sta     mc_m_new_len
+        jsr     mc_for_apply
+        jsr     mc_sort_label_order
+        jmp     for_scan
+.export mc_for_rewrite
 
 ;----------------------------------------------------------------------
 ; Remove redundant PUSH_SADDR/POP_SADDR pairs.  Mirrors the host

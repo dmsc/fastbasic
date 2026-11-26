@@ -1308,3 +1308,15 @@ usage) because the MC runtime removes the interpreter and jump table.
   present but unreachable because opcodes 200/201 had no dispatch entries.
 - `pi.bas` IR shrinks to 0x39A with 44 refs and ~71.2M cycles.  The lower
   ref count is from the now-active `%L` merge rules.
+
+## 2026-11-26 — Restricted FOR rewrite
+
+- Added the first Phase 4.3 subset: constant limit, step +/-1, constant/zero
+  initializer, no RETURN cleanup.  Unsupported loops stay generic.
+- Rewrites init (`FOR_VAR`/`VAR_ADDR`/push removal), inserts the pre-test
+  after the body label, replaces `FOR_NEXT`/`CJUMP` with `INCVAR`/`DECVAR`
+  plus `JUMP`, and removes `FOR_EXIT`.
+- Verified against the host full-pass token stream for positive, negative,
+  zero-limit, non-running, negative-init and EXIT examples.
+- Added `FASTBASIC_MC_FULL_FOR` host debug hook to dump the post-FOR IR.
+- `pi.bas` IR 0x396, ~71.6M cycles.

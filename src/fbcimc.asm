@@ -38,7 +38,7 @@
         .import         mc_tok_size, mc_tok_label_offset
         .import         mc_peep_run, mc_rebuild_refs, mc_remove_unused_labels
         .import         mc_const_prop, mc_remove_saddr_saves
-        .import         mc_remove_proc_call_args
+        .import         mc_remove_proc_call_args, mc_for_rewrite
 .ifdef MC_DUMP_IR
         .import         mc_walk_first, mc_walk_next
         .import         mc_w_tok, mc_w_label
@@ -139,6 +139,7 @@ bytecode_start:
         jsr     mc_peep_run
 .ifndef MC_DUMP_IR
         jsr     mc_remove_saddr_saves
+        jsr     mc_for_rewrite
         jsr     mc_remove_proc_call_args
 .endif
         jsr     mc_rebuild_refs

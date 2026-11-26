@@ -1008,6 +1008,15 @@ void do_peephole(std::vector<codew> &code, bool mc, parse *s)
 
 void do_peephole_rules(std::vector<codew> &code, bool mc)
 {
+    // Debug/conformance path: include the MC whole-program passes that
+    // normally run after the peephole rules.
+    if(mc && std::getenv("FASTBASIC_MC_FULL_FOR"))
+    {
+        mc_propagate_constants(code);
+        peephole pp(code, mc);
+        mc_rewrite_for_loops(code);
+        return;
+    }
     peephole pp(code, mc);
 }
 
