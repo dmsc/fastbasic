@@ -153,6 +153,7 @@ mc_proc_prev_off: .res  2
 mc_proc_prev_ok: .res   1
 mc_proc_del_off: .res   2
 mc_proc_label:  .res    1
+mc_proc_overflow: .res  1
 
         .code
 ;----------------------------------------------------------------------
@@ -555,7 +556,11 @@ mpp_no:
 mc_proc_add_del:
         lda     mc_proc_count
         cmp     #128
-        bcs     mpa_full
+        bcc     :+
+        lda     #1
+        sta     mc_proc_overflow
+        rts
+:
         asl
         sta     tmp1
         lda     #0
@@ -575,8 +580,6 @@ mc_proc_add_del:
         lda     mc_proc_del_off+1
         sta     (tmp1),y
         inc     mc_proc_count
-mpa_full:
-        rts
 
 ; Delete all listed items from the end.
 mc_proc_delete_list:
@@ -630,6 +633,7 @@ mpc_clear:
 mpc_cleared:
         lda     #0
         sta     mc_proc_prev_ok
+        sta     mc_proc_overflow
         jsr     mc_walk_first
 mpc_pass1:
         cmp     #IR_END
@@ -750,6 +754,8 @@ mpc_pass2_next:
         jsr     mc_walk_next
         jmp     mpc_pass2
 mpc_pass2_done:
+        lda     mc_proc_overflow
+        bne     mpc_abort
         jsr     mc_proc_delete_list
 
         ; Now collect the matching POPs; target offsets are up to date.
@@ -783,6 +789,7 @@ mpc_pop_next:
         jmp     mpc_pop_loop
 mpc_pop_done:
         jsr     mc_proc_delete_list
+mpc_abort:
         rts
 .export mc_remove_proc_call_args
 
