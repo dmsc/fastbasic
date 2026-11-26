@@ -1176,3 +1176,13 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Host PHASE3 now allows the corresponding main rules; 44 label-free programs
   still match.
 - `pi.bas` front end: IR 0x3FB, ~52.3M cycles (~29 s), still under 107M.
+
+## 2026-11-26 — Arithmetic fold actions
+
+- Ported constant folds for `NEG`, `USHL`, `SHL8`, `SUB`, `PUT`,
+  `BIT_AND`/`OR`/`EXOR`, `COMP_0`, and the `GT/LT + L_NOT` rewrites.
+- Host PHASE3 allowlist updated for the corresponding main rules; the first
+  combined bit-op handler incorrectly emitted the operator token, fixed by
+  emitting only the folded `NUM`.
+- 44 label-free programs still match; `pi.bas` IR 0x3F8, ~52.2M cycles
+  (~29 s).

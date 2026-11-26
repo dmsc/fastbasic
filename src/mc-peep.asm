@@ -43,6 +43,8 @@
         .importzp       TOK_BYTE_POKE, TOK_NUM_POKE, TOK_FOR_VAR
         .importzp       TOK_VAR_ADDR, TOK_PUSH, TOK_VAR_STORE
         .importzp       TOK_POKE, TOK_DPOKE, TOK_PUT, TOK_END
+        .importzp       TOK_BYTE_PUT, TOK_BIT_OR, TOK_COMP_0
+        .importzp       TOK_LT, TOK_GT, TOK_BIT_AND, TOK_BIT_EXOR
         .import         mc_rule_pat_lo, mc_rule_pat_hi
         .import         mc_rule_rep_lo, mc_rule_rep_hi
         .import         mc_first_start, mc_first_rules
@@ -383,6 +385,187 @@ action_span_done:
         sec
         rts
 
+; NUM x NEG -> NUM -x
+action_neg:
+        sec
+        lda     #0
+        sbc     mc_cap_lo
+        sta     mc_new_ir+1
+        lda     #0
+        sbc     mc_cap_hi
+        sta     mc_new_ir+2
+        lda     #1
+        sta     mc_new_ir
+        lda     #3
+        sta     mc_m_new_len
+        sec
+        rts
+
+; NUM x USHL -> NUM 2x
+action_ushl:
+        clc
+        lda     mc_cap_lo
+        adc     mc_cap_lo
+        sta     mc_new_ir+1
+        lda     mc_cap_hi
+        adc     mc_cap_hi
+        sta     mc_new_ir+2
+        lda     #1
+        sta     mc_new_ir
+        lda     #3
+        sta     mc_m_new_len
+        sec
+        rts
+
+; NUM x SHL8 -> NUM x*256
+action_shl8:
+        lda     #1
+        sta     mc_new_ir
+        lda     #0
+        sta     mc_new_ir+1
+        lda     mc_cap_lo
+        sta     mc_new_ir+2
+        lda     #3
+        sta     mc_m_new_len
+        sec
+        rts
+
+; NUM x PUSH NUM y SUB -> NUM x-y
+action_sub:
+        sec
+        lda     mc_cap_lo
+        sbc     mc_cap_lo+1
+        sta     mc_new_ir+1
+        lda     mc_cap_hi
+        sbc     mc_cap_hi+1
+        sta     mc_new_ir+2
+        lda     #1
+        sta     mc_new_ir
+        lda     #3
+        sta     mc_m_new_len
+        sec
+        rts
+
+; NUM x PUT -> BYTE_PUT x
+action_put:
+        lda     #TOK_BYTE_PUT
+        sta     mc_new_ir
+        lda     mc_cap_lo
+        sta     mc_new_ir+1
+        lda     #2
+        sta     mc_m_new_len
+        sec
+        rts
+
+; NUM x PUSH NUM y BIT_AND/OR/EXOR -> NUM (x op y)
+action_and:
+        lda     mc_cap_lo
+        and     mc_cap_lo+1
+        sta     mc_new_ir+1
+        lda     mc_cap_hi
+        and     mc_cap_hi+1
+        sta     mc_new_ir+2
+        jmp     action_bit_done
+action_or:
+        lda     mc_cap_lo
+        ora     mc_cap_lo+1
+        sta     mc_new_ir+1
+        lda     mc_cap_hi
+        ora     mc_cap_hi+1
+        sta     mc_new_ir+2
+        jmp     action_bit_done
+action_xor:
+        lda     mc_cap_lo
+        eor     mc_cap_lo+1
+        sta     mc_new_ir+1
+        lda     mc_cap_hi
+        eor     mc_cap_hi+1
+        sta     mc_new_ir+2
+action_bit_done:
+        lda     #1
+        sta     mc_new_ir
+        lda     #3
+        sta     mc_m_new_len
+        sec
+        rts
+
+; NUM x COMP_0 -> NUM (x != 0)
+action_comp0:
+        lda     mc_cap_lo
+        ora     mc_cap_hi
+        beq     :+
+        lda     #1
+        bne     :++
+:       lda     #0
+:       sta     mc_new_ir+1
+        lda     #0
+        sta     mc_new_ir+2
+        lda     #1
+        sta     mc_new_ir
+        lda     #3
+        sta     mc_m_new_len
+        sec
+        rts
+
+; NUM x GT L_NOT -> NUM (x+1) LT (with 32637 overflow special case)
+action_gt_not:
+        lda     mc_cap_lo
+        cmp     #<32637
+        bne     :+
+        lda     mc_cap_hi
+        cmp     #>32637
+        beq     action_overflow_bool
+:       clc
+        lda     mc_cap_lo
+        adc     #1
+        sta     mc_new_ir+1
+        lda     mc_cap_hi
+        adc     #0
+        sta     mc_new_ir+2
+        lda     #TOK_LT
+        sta     mc_new_ir+3
+        jmp     action_num_cmp
+
+; NUM x LT L_NOT -> NUM (x-1) GT (with -32768 overflow special case)
+action_lt_not:
+        lda     mc_cap_lo
+        cmp     #$00
+        bne     :+
+        lda     mc_cap_hi
+        cmp     #$80
+        beq     action_overflow_bool
+:       sec
+        lda     mc_cap_lo
+        sbc     #1
+        sta     mc_new_ir+1
+        lda     mc_cap_hi
+        sbc     #0
+        sta     mc_new_ir+2
+        lda     #TOK_GT
+        sta     mc_new_ir+3
+action_num_cmp:
+        lda     #1
+        sta     mc_new_ir
+        lda     #4
+        sta     mc_m_new_len
+        sec
+        rts
+
+action_overflow_bool:
+        lda     #1
+        sta     mc_new_ir
+        sta     mc_new_ir+1
+        lda     #0
+        sta     mc_new_ir+2
+        lda     #TOK_BIT_OR
+        sta     mc_new_ir+3
+        lda     #TOK_COMP_0
+        sta     mc_new_ir+4
+        lda     #5
+        sta     mc_m_new_len
+        sec
+        rts
+
 ; NUM x SADDR <span> POKE -> <span> BYTE_POKE x
 action_poke_byte_const:
         jsr     action_append_span
@@ -465,6 +648,17 @@ mc_action_rules:
         .byte 148, 4
         .byte 27, 5
         .byte 142, 6
+        .byte 14, 11
+        .byte 15, 12
+        .byte 16, 13
+        .byte 28, 14
+        .byte 33, 15
+        .byte 46, 16
+        .byte 47, 17
+        .byte 48, 18
+        .byte 73, 19
+        .byte 98, 20
+        .byte 100, 21
         .byte 40, 7
         .byte 41, 8
         .byte 42, 9
@@ -475,7 +669,10 @@ mc_action_handlers:
         .word action_fail, action_expand_byte, action_expand_1
         .word action_expand_0, action_shorten_byte, action_add_num
         .word action_sub_neg, action_poke_byte_const, action_poke_byte
-        .word action_poke_num, action_for_var
+        .word action_poke_num, action_for_var, action_neg
+        .word action_ushl, action_shl8, action_sub, action_put
+        .word action_and, action_or, action_xor, action_comp0
+        .word action_gt_not, action_lt_not
 
 ;----------------------------------------------------------------------
 ; Guard dispatch.  The table maps global rule index -> handler ID; handlers
