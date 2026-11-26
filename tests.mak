@@ -128,6 +128,10 @@ bench-mc-parse: build/bin/fbcimc.xex
 check-mc-peep-simple: build/bin/fbcimc.xex build/bin/fbcimc-dump.xex
 	$(Q)$(SHELL) tools/check-mc-peep-simple.sh
 
+.PHONY: check-mc-for
+check-mc-for: build/bin/fbcimc-dumpfull.xex build/bin/fastbasic build/tests/mc-loops.atb
+	$(Q)$(SHELL) tools/check-mc-for.sh
+
 .SECONDEXPANSION:
 build/tests/%.stamp: testsuite/tests/%.chk $$(wildcard testsuite/tests/$$*.bas) \
                      $$(wildcard testsuite/tests/$$*.asm) \

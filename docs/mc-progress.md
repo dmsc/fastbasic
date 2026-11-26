@@ -1362,3 +1362,11 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Verified nested constant, negative-step, variable-limit and variable-step
   examples against the host full-pass token stream.
 - RETURN cleanup loops still fall back to generic code.
+
+## 2026-11-26 — Full-pass FOR conformance
+
+- Added `build/bin/fbcimc-dumpfull.xex`, which runs constant propagation,
+  peephole, SADDR cleanup, FOR rewrite and PROC cleanup before dumping IR.
+- Added `make check-mc-for`: 12 generated and corpus cases compare the Atari
+  full-pass token stream with the host `FASTBASIC_MC_FULL_FOR` output.
+- Excluded the new dump compiler from the bytecode baseline.

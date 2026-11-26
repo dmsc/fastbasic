@@ -54,6 +54,14 @@
 
         .include        "atari.inc"
 
+.ifdef MC_DUMP_FULL
+MC_RUN_PASSES = 1
+.else
+.ifndef MC_DUMP_IR
+MC_RUN_PASSES = 1
+.endif
+.endif
+
         .segment "BSS"
 mc_buf:         .res    512
 mc_len:         .res    2
@@ -133,11 +141,11 @@ bytecode_start:
         bcc     :+
         jmp     mc_nomem
 :       jsr     mc_sort_label_order
-.ifndef MC_DUMP_IR
+.ifdef MC_RUN_PASSES
         jsr     mc_const_prop
 .endif
         jsr     mc_peep_run
-.ifndef MC_DUMP_IR
+.ifdef MC_RUN_PASSES
         jsr     mc_remove_saddr_saves
         jsr     mc_for_rewrite
         jsr     mc_remove_proc_call_args
