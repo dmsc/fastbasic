@@ -1353,3 +1353,12 @@ usage) because the MC runtime removes the interpreter and jump table.
   deletions, reclaiming 512 bytes of BSS.  This restores the 2000-line
   stress case after the FOR additions.
 - `pi.bas` IR 0x371, ~74.2M cycles; heap start `$7B00`.
+
+## 2026-11-26 — Nested FOR loops
+
+- Nested FOR loops are now rewritten inside-out: when an outer candidate
+  contains another FOR, the scan skips to just after the outer marker so the
+  inner loop is rewritten first, then the outer loop is retried on restart.
+- Verified nested constant, negative-step, variable-limit and variable-step
+  examples against the host full-pass token stream.
+- RETURN cleanup loops still fall back to generic code.

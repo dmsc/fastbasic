@@ -182,7 +182,6 @@ mc_for_step_val: .res   2
 mc_for_step_var: .res   1
 mc_for_step_is_var: .res 1
 mc_for_check_var: .res  1
-mc_for_depth:   .res    1
 mc_for_body_label: .res 1
 mc_for_exit_label: .res 1
 
@@ -674,6 +673,18 @@ for_next:
         jsr     mc_walk_next
         jmp     for_loop
 
+for_skip_nested:
+        clc
+        lda     mc_for_marker
+        adc     #2
+        sta     tmp1
+        lda     mc_for_marker+1
+        adc     #0
+        tax
+        lda     tmp1
+        jsr     mc_walk_seek
+        jmp     for_loop
+
 for_candidate:
         lda     mc_w_off
         sta     mc_for_marker
@@ -934,9 +945,9 @@ for_step_done:
         beq     :+
         jmp     for_next
 :
-        ; find matching FOR_NEXT, tracking nested loops
-        lda     #0
-        sta     mc_for_depth
+        ; Find the matching FOR_NEXT.  Nested loops are handled inside-out:
+        ; skip this outer candidate and let a later pass rewrite the inner
+        ; loop first.
 for_find_next:
         jsr     mc_walk_next
         cmp     #IR_END
@@ -945,41 +956,17 @@ for_find_next:
 :
         cmp     #IR_TOKEN
         bne     for_find_next
-        lda     mc_for_limit_is_var
-        beq     for_no_limit_check
-        lda     mc_for_limit_var
-        sta     mc_for_check_var
-        jsr     mc_for_check_write
-        bcs     for_write_bail
-for_no_limit_check:
-        lda     mc_for_step_is_var
-        beq     for_no_step_check
-        lda     mc_for_step_var
-        sta     mc_for_check_var
-        jsr     mc_for_check_write
-        bcs     for_write_bail
-for_no_step_check:
         lda     mc_w_tok
         cmp     #TOK_FOR
         bne     for_not_for
-        inc     mc_for_depth
-        jmp     for_find_next
-for_write_bail:
-        jmp     for_next
+        jmp     for_skip_nested
 for_not_for:
         cmp     #TOK_FOR_EXIT
         bne     for_not_exit
-        lda     mc_for_depth
-        beq     :+
-        jmp     for_find_next
-:       jmp     for_next
+        jmp     for_skip_nested
 for_not_exit:
         cmp     #TOK_FOR_NEXT
         bne     for_find_next
-        lda     mc_for_depth
-        beq     for_have_next
-        dec     mc_for_depth
-        jmp     for_find_next
 for_have_next:
         lda     mc_w_off
         sta     mc_for_next_off
