@@ -45,6 +45,7 @@
         .importzp       TOK_POKE, TOK_DPOKE, TOK_PUT, TOK_END
         .importzp       TOK_BYTE_PUT, TOK_BIT_OR, TOK_COMP_0
         .importzp       TOK_LT, TOK_GT, TOK_BIT_AND, TOK_BIT_EXOR
+        .importzp       TOK_BYTE_PEEK
         .import         EXE_MUL, EXE_DIV, EXE_MOD
         .import         stack_l, stack_h
         .importzp       sptr
@@ -773,6 +774,46 @@ action_print_color:
         sta     mc_state_color
         jmp     action_keep
 
+;;; NUM x NUM_POKE a NUM y NUM_POKE b, with equal low bytes: drop NUM y.
+action_num_poke_dedup:
+        clc
+        lda     mc_m_start
+        adc     #<__HEAP_RUN__
+        sta     tmp1
+        lda     mc_m_start+1
+        adc     #>__HEAP_RUN__
+        sta     tmp1+1
+        ldy     #0
+:       cpy     #6
+        beq     :+
+        lda     (tmp1),y
+        sta     mc_new_ir,y
+        iny
+        bne     :-
+:       lda     #TOK_NUM_POKE
+        sta     mc_new_ir+6
+        ldy     #10
+        lda     (tmp1),y
+        sta     mc_new_ir+7
+        iny
+        lda     (tmp1),y
+        sta     mc_new_ir+8
+        lda     #9
+        sta     mc_m_new_len
+        sec
+        rts
+
+; NUM x PEEK -> BYTE_PEEK x
+action_peek:
+        lda     #TOK_BYTE_PEEK
+        sta     mc_new_ir
+        lda     mc_cap_lo
+        sta     mc_new_ir+1
+        lda     #2
+        sta     mc_m_new_len
+        sec
+        rts
+
 ; NUM x SADDR <span> POKE -> <span> BYTE_POKE x
 action_poke_byte_const:
         jsr     action_append_span
@@ -865,8 +906,10 @@ mc_action_rules:
         .byte 33, 15
         .byte 46, 16
         .byte 47, 17
+        .byte 35, 32
         .byte 36, 28
         .byte 37, 29
+        .byte 38, 33
         .byte 43, 22
         .byte 44, 23
         .byte 45, 24
@@ -893,6 +936,7 @@ mc_action_handlers:
         .word action_div, action_mod, action_iochn_call
         .word action_iochn_num, action_iochn, action_main_color_num
         .word action_main_color, action_print_color_num, action_print_color
+        .word action_num_poke_dedup, action_peek
 
 ;----------------------------------------------------------------------
 ; Guard dispatch.  The table maps global rule index -> handler ID; handlers
@@ -1041,6 +1085,15 @@ guard_b1_print_color:
 :       sec
         rts
 
+; low bytes of word captures 0 and 2 are equal
+guard_w0_w2_low_eq:
+        lda     mc_cap_lo
+        cmp     mc_cap_lo+2
+        beq     :+
+        jmp     guard_fail
+:       sec
+        rts
+
 mc_guard_rules:
         .byte 7, 1
         .byte 17, 2
@@ -1071,6 +1124,7 @@ mc_guard_rules:
         .byte 37, 13
         .byte 143, 12
         .byte 144, 13
+        .byte 35, 14
         .byte 0
 
 mc_guard_handlers:
@@ -1079,6 +1133,7 @@ mc_guard_handlers:
         .word guard_w0_eq_0, guard_w0_1_v1_v2, guard_w1_1_v0_v2
         .word guard_w2_1_v0_v1, guard_w0_byte, guard_w0_ne_0
         .word guard_b1_print_color, guard_b0_print_color
+        .word guard_w0_w2_low_eq
 
 ;----------------------------------------------------------------------
 ; Walker state save/restore.

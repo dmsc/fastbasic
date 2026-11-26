@@ -1212,3 +1212,11 @@ usage) because the MC runtime removes the interpreter and jump table.
   changes and looped forever.
 - 44 label-free programs still match.  `pi.bas` shrinks to IR 0x3E2 and
   ~50.5M cycles (~28.2 s); a 100-line program is IR 0x1F5, ~16.6M cycles.
+
+## 2026-11-26 — NUM_POKE dedup and PEEK actions
+
+- Ported the consecutive `NUM_POKE` low-byte dedup rule and the
+  `NUM x PEEK -> BYTE_PEEK x` fold.
+- Added raw capture-copy support for the dedup replacement; symbolic
+  address operands are preserved from the matched IR bytes.
+- 44 label-free programs match; `pi.bas` IR 0x3E2, ~50.5M cycles.
