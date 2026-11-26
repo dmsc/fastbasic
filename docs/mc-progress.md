@@ -1277,3 +1277,14 @@ usage) because the MC runtime removes the interpreter and jump table.
 - The 2 KB state table is cleared only up to `var_count`, and the pass exits
   immediately when there are no variables.
 - 44 programs match; `pi.bas` IR 0x3E1, ~65.3M cycles (~36.5 s).
+
+## 2026-11-26 — SADDR save cleanup
+
+- Added the Phase 4.8 `mc_remove_saddr_saves` linear pass.  It tracks the
+  live address state, the nested PUSH_SADDR/POP_SADDR stack, and labels.
+- Removals are collected and applied from the end of the IR, so earlier
+  offsets stay valid.  The temporary list holds 128 removals; overflow
+  keeps all saves for a later pass.
+- The pass runs after peephole and before rebuilding references; the dump
+  build keeps the peephole-only path.
+- `pi.bas` shrinks from IR 0x3E1 to 0x3DD and ~65.8M cycles.

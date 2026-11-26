@@ -37,7 +37,7 @@
         .import         mc_sort_label_order
         .import         mc_tok_size, mc_tok_label_offset
         .import         mc_peep_run, mc_rebuild_refs, mc_remove_unused_labels
-        .import         mc_const_prop
+        .import         mc_const_prop, mc_remove_saddr_saves
 .ifdef MC_DUMP_IR
         .import         mc_walk_first, mc_walk_next
         .import         mc_w_tok, mc_w_label
@@ -136,6 +136,9 @@ bytecode_start:
         jsr     mc_const_prop
 .endif
         jsr     mc_peep_run
+.ifndef MC_DUMP_IR
+        jsr     mc_remove_saddr_saves
+.endif
         jsr     mc_rebuild_refs
         bcc     :+
         jmp     mc_nomem
