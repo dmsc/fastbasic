@@ -45,7 +45,7 @@
         .importzp       TOK_POKE, TOK_DPOKE, TOK_PUT, TOK_END
         .importzp       TOK_BYTE_PUT, TOK_BIT_OR, TOK_COMP_0
         .importzp       TOK_LT, TOK_GT, TOK_BIT_AND, TOK_BIT_EXOR
-        .importzp       TOK_BYTE_PEEK
+        .importzp       TOK_BYTE_PEEK, TOK_STR_IDX
         .import         EXE_MUL, EXE_DIV, EXE_MOD
         .import         stack_l, stack_h
         .importzp       sptr
@@ -803,6 +803,21 @@ action_num_poke_dedup:
         sec
         rts
 
+; NUM x STR_IDX, with x > 255 -> NUM 255 STR_IDX
+action_str_idx:
+        lda     #1
+        sta     mc_new_ir
+        lda     #$FF
+        sta     mc_new_ir+1
+        lda     #0
+        sta     mc_new_ir+2
+        lda     #TOK_STR_IDX
+        sta     mc_new_ir+3
+        lda     #4
+        sta     mc_m_new_len
+        sec
+        rts
+
 ; NUM x PEEK -> BYTE_PEEK x
 action_peek:
         lda     #TOK_BYTE_PEEK
@@ -916,6 +931,7 @@ mc_action_rules:
         .byte 48, 18
         .byte 73, 19
         .byte 98, 20
+        .byte 99, 34
         .byte 100, 21
         .byte 40, 7
         .byte 41, 8
@@ -936,7 +952,7 @@ mc_action_handlers:
         .word action_div, action_mod, action_iochn_call
         .word action_iochn_num, action_iochn, action_main_color_num
         .word action_main_color, action_print_color_num, action_print_color
-        .word action_num_poke_dedup, action_peek
+        .word action_num_poke_dedup, action_peek, action_str_idx
 
 ;----------------------------------------------------------------------
 ; Guard dispatch.  The table maps global rule index -> handler ID; handlers
@@ -1094,6 +1110,15 @@ guard_w0_w2_low_eq:
 :       sec
         rts
 
+; capture 0 is a positive word greater than 255
+guard_w0_gt_255:
+        lda     mc_cap_hi
+        beq     :+
+        bmi     :+
+        sec
+        rts
+:       jmp     guard_fail
+
 mc_guard_rules:
         .byte 7, 1
         .byte 17, 2
@@ -1125,6 +1150,7 @@ mc_guard_rules:
         .byte 143, 12
         .byte 144, 13
         .byte 35, 14
+        .byte 99, 15
         .byte 0
 
 mc_guard_handlers:
@@ -1133,7 +1159,7 @@ mc_guard_handlers:
         .word guard_w0_eq_0, guard_w0_1_v1_v2, guard_w1_1_v0_v2
         .word guard_w2_1_v0_v1, guard_w0_byte, guard_w0_ne_0
         .word guard_b1_print_color, guard_b0_print_color
-        .word guard_w0_w2_low_eq
+        .word guard_w0_w2_low_eq, guard_w0_gt_255
 
 ;----------------------------------------------------------------------
 ; Walker state save/restore.

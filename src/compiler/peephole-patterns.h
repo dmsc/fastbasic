@@ -531,8 +531,8 @@ static inline bool mc_phase3_rule(const std::string &phase, size_t index,
           index == 23 || index == 24 || index == 26 || index == 27 ||
           index == 28 || index == 29 ||
           index == 30 || index == 31 || index == 32 || index == 33 ||
-          index == 34 || index == 59 || index == 84 || index == 86 ||
-          index == 95 || index == 128));
+          index == 34 || index == 59 || index == 84 || index == 85 ||
+          index == 86 || index == 95 || index == 128));
     for(auto &i : r.pattern.describe())
     {
         if(i.type == 'l' || i.type == 'L' || i.type == 's' || i.type == 'a')

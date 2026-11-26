@@ -1220,3 +1220,9 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Added raw capture-copy support for the dedup replacement; symbolic
   address operands are preserved from the matched IR bytes.
 - 44 label-free programs match; `pi.bas` IR 0x3E2, ~50.5M cycles.
+
+## 2026-11-26 — String-index clamp action
+
+- Ported `NUM x STR_IDX` with `x > 255` to `NUM 255 STR_IDX`, with a
+  signed positive-word guard.
+- 44 label-free programs match; `pi.bas` IR 0x3E2, ~50.5M cycles.
