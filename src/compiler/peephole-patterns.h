@@ -516,17 +516,23 @@ static inline bool mc_phase2_rule(const peep_rule &r)
     return true;
 }
 
-// Phase 3 subset: guard-only rules plus the expand-number/shorten-number
-// action rules ported to the 6502 engine.
-static inline bool mc_phase3_rule(const std::string &phase,
+// Phase 3 subset: guard-only rules plus the action rules ported to the 6502
+// engine.
+static inline bool mc_phase3_rule(const std::string &phase, size_t index,
                                   const peep_rule &r)
 {
     for(auto &i : r.pattern.describe())
         if(i.type == 'l' || i.type == 'L' || i.type == 's' ||
            i.type == 'a' || i.type == 'e' || i.type == 'c')
             return false;
-    if(r.action && phase != "expand-number" && phase != "shorten-number")
+    if(r.action)
+    {
+        if(phase == "expand-number" || phase == "shorten-number")
+            return true;
+        if(phase == "main" && (index == 13 || index == 128))
+            return true;
         return false;
+    }
     return true;
 }
 
@@ -542,11 +548,14 @@ class peep_rules
         : name(std::move(n)), rules(std::move(r))
     {
         if(std::getenv("FASTBASIC_PEEPHOLE_PHASE3"))
-            rules.erase(std::remove_if(rules.begin(), rules.end(),
-                                       [&](const peep_rule &x) {
-                                           return !mc_phase3_rule(name, x);
-                                       }),
-                        rules.end());
+        {
+            std::vector<peep_rule> keep;
+            keep.reserve(rules.size());
+            for(size_t i = 0; i < rules.size(); i++)
+                if(mc_phase3_rule(name, i, rules[i]))
+                    keep.push_back(std::move(rules[i]));
+            rules = std::move(keep);
+        }
         else if(std::getenv("FASTBASIC_PEEPHOLE_PHASE2"))
             rules.erase(std::remove_if(rules.begin(), rules.end(),
                                        [](const peep_rule &x) {

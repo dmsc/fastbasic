@@ -574,12 +574,13 @@ adjusted.  Table base pointers and `mc_ir_end`/`mc_tables_end` move with the
 tail.  Token-only patterns leave the final token's operands outside the
 range, so their patch offsets shift only if they follow the replaced bytes.
 
-`mc_action_build` handles the first action subset
-(`expand-number`/`shorten-number`) by building bytes into `mc_new_ir`.  The
-current byte-wise tail move makes many small length changes quadratic, so
-actions are temporarily limited to initial IRs below 2048 bytes
-(`mc_actions_ok`); larger programs use the simpler guard/rule subset.  The
-Phase 5 gap buffer/batched rewrite must replace this threshold.
+`mc_action_build` handles the ported action subset by building bytes into
+`mc_new_ir`: `expand-number`/`shorten-number`, `NUM+PUSH NUM+ADD` folding and
+`NUM+SUB` negation to `ADD`.  The current byte-wise tail move makes many small
+length changes quadratic, so actions are temporarily limited to initial IRs
+below 2048 bytes (`mc_actions_ok`); larger programs use the simpler
+guard/rule subset.  The Phase 5 gap buffer/batched rewrite must replace this
+threshold.
 
 ### 6.4 `%e` span checks
 

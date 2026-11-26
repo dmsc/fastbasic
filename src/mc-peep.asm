@@ -283,6 +283,40 @@ action_expand_0:
         sec
         rts
 
+; TOK_NUM x TOK_PUSH TOK_NUM y TOK_ADD -> TOK_NUM (x+y)
+action_add_num:
+        clc
+        lda     mc_cap_lo
+        adc     mc_cap_lo+1
+        sta     mc_new_ir+1
+        lda     mc_cap_hi
+        adc     mc_cap_hi+1
+        sta     mc_new_ir+2
+        lda     #1
+        sta     mc_new_ir
+        lda     #3
+        sta     mc_m_new_len
+        sec
+        rts
+
+; TOK_NUM x TOK_SUB -> TOK_NUM (65536-x) TOK_ADD
+action_sub_neg:
+        sec
+        lda     #0
+        sbc     mc_cap_lo
+        sta     mc_new_ir+1
+        lda     #0
+        sbc     mc_cap_hi
+        sta     mc_new_ir+2
+        lda     #1
+        sta     mc_new_ir
+        lda     #22
+        sta     mc_new_ir+3
+        lda     #4
+        sta     mc_m_new_len
+        sec
+        rts
+
 ; TOK_NUM x -> TOK_BYTE x
 action_shorten_byte:
         lda     #2
@@ -299,11 +333,14 @@ mc_action_rules:
         .byte 5, 2
         .byte 6, 3
         .byte 148, 4
+        .byte 27, 5
+        .byte 142, 6
         .byte 0
 
 mc_action_handlers:
         .word action_fail, action_expand_byte, action_expand_1
-        .word action_expand_0, action_shorten_byte
+        .word action_expand_0, action_shorten_byte, action_add_num
+        .word action_sub_neg
 
 ;----------------------------------------------------------------------
 ; Guard dispatch.  The table maps global rule index -> handler ID; handlers
@@ -351,6 +388,11 @@ guard_w0_eq_0:
         ora     mc_cap_hi
         beq     guard_pass
         bne     guard_fail
+guard_w0_ne_0:
+        lda     mc_cap_lo
+        ora     mc_cap_hi
+        bne     guard_pass
+        beq     guard_fail
 guard_w0_eq_1:
         lda     mc_cap_lo
         cmp     #1
@@ -456,13 +498,14 @@ mc_guard_rules:
         .byte 146, 6
         .byte 147, 5
         .byte 148, 10
+        .byte 142, 11
         .byte 0
 
 mc_guard_handlers:
         .word guard_fail, guard_v0_v1, guard_w0_eq_256
         .word guard_w0_eq_4, guard_w0_eq_2, guard_w0_eq_1
         .word guard_w0_eq_0, guard_w0_1_v1_v2, guard_w1_1_v0_v2
-        .word guard_w2_1_v0_v1, guard_w0_byte
+        .word guard_w2_1_v0_v1, guard_w0_byte, guard_w0_ne_0
 
 ;----------------------------------------------------------------------
 ; Walker state save/restore.

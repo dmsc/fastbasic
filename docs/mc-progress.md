@@ -1154,3 +1154,14 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Updated measurements: `? 1` 133,518; 100 lines 17.6M (actions on);
   500 lines 27.1M; 1000 lines 54.1M; 2000 lines 108.3M (actions off);
   `pi.bas` 38.9M (actions on).
+
+## 2026-11-26 — Constant-folding actions
+
+- Ported two frequent main-phase actions:
+  - `NUM x PUSH NUM y ADD` -> `NUM (x+y)`;
+  - `NUM x SUB` with `x != 0` -> `NUM (65536-x) ADD`.
+- Added the `x != 0` guard and host PHASE3 allowlist for those main rules.
+- `make check-mc-peep-simple` still matches 44 label-free programs.
+- `pi.bas` IR shrinks from 0x3E8 to 0x3DC bytes; front-end cycles are now
+  ~51.4M (~28.6 s at 1.79 MHz), still under the 107M gate.  The extra cost is
+  the matching/action dispatch plus the current tail-copy rewrite path.
