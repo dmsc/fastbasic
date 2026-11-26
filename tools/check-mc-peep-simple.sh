@@ -74,7 +74,7 @@ for atb in build/tests/*.atb; do
     esac
     norm=$(run_atari "$FBCIMC" "$atb")
     case $norm in
-        OK\ *labels=00*) ;;
+        OK\ *glabels=00*) ;;
         *) continue ;;
     esac
 
@@ -86,7 +86,10 @@ for atb in build/tests/*.atb; do
         continue
     fi
 
-    atari=$(run_atari "$FBCIMC_DUMP" "$atb")
+    # Local control-flow labels are zero-length IR items.  The host dump
+    # omits labels, so strip L items before comparing token streams.
+    atari=$(run_atari "$FBCIMC_DUMP" "$atb" |
+            tr ' ' '\n' | grep -v '^L' | tr '\n' ' ')
     host=$(host_tokens "$dump")
     checked=$((checked + 1))
     if [ "$atari" != "$host" ]; then

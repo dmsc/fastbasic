@@ -25,7 +25,7 @@
 
         .export         bytecode_start, mc_next_line
         .export         mc_ir_end, mc_target_base, mc_ref_base
-        .export         mc_ref_count, mc_tables_end
+        .export         mc_ref_count, mc_ref_limit, mc_tables_end
         .export         mc_label_order_base, mc_label_order_count
         .import         parser_start, parser_alloc_init
         .import         putc, EXE_END
@@ -33,8 +33,10 @@
         .importzp       buf_ptr, end_ptr, saved_cpu_stack
         .importzp       opos, var_count, label_count, linenum, bpos, bmax, prog_ptr
         .importzp       var_buf, var_ptr, label_buf, laddr_buf, mem_end, reloc_addr
+        .importzp       TOK_DATA, TOK_CSTRING
         .import         mc_sort_label_order
-        .import         mc_peep_run
+        .import         mc_tok_size, mc_tok_label_offset
+        .import         mc_peep_run, mc_rebuild_refs
 .ifdef MC_DUMP_IR
         .import         mc_walk_first, mc_walk_next
         .import         mc_w_tok, mc_w_label
@@ -65,6 +67,15 @@ mc_laddr_start: .res    2
 ;   refs:    3 bytes per reference, sorted by patch offset
 ;            [patch lo, patch hi, target label]
 mc_ref_count:   .res    2
+mc_ref_limit:   .res    2
+mc_label_limit: .res    1
+mc_extra_labels:.res    1
+mc_order_bytes: .res    2
+mc_scan_end:    .res    2
+mc_scan_target: .res    2
+mc_scan_patch:  .res    2
+mc_scan_label:  .res    1
+mc_scan_off:    .res    2
 mc_target_base: .res    2
 mc_ref_base:    .res    2
 mc_tables_end:  .res    2
@@ -75,6 +86,7 @@ mc_patch:       .res    2
 mc_target_count:.res    2
 mc_label_order_base: .res 2
 mc_label_order_count: .res 1
+mc_global_labels: .res 1
 
         .code
 ; Entry point from the MC runtime startup.  The runtime has already opened
@@ -113,9 +125,17 @@ bytecode_start:
         ; Convert the parser's absolute label-address list into compact
         ; relative target/reference tables.
         jsr     mc_convert_labels
-        bcs     mc_nomem
-        jsr     mc_sort_label_order
+        bcc     :+
+        jmp     mc_nomem
+:       jsr     mc_add_local_labels
+        bcc     :+
+        jmp     mc_nomem
+:       jsr     mc_sort_label_order
         jsr     mc_peep_run
+        jsr     mc_rebuild_refs
+        bcc     :+
+        jmp     mc_nomem
+:
 
 .ifdef MC_DUMP_IR
         jsr     mc_dump_items
@@ -157,6 +177,11 @@ bytecode_start:
         ldy     #>ok_labels
         jsr     print_str
         lda     label_count
+        jsr     print_hex8
+        lda     #<ok_glabels
+        ldy     #>ok_glabels
+        jsr     print_str
+        lda     mc_global_labels
         jsr     print_hex8
         lda     #<ok_refs
         ldy     #>ok_refs
@@ -207,6 +232,7 @@ ok_msg:    .byte "OK opos=", 0
 ok_ir:     .byte " ir=", 0
 ok_vars:   .byte " vars=", 0
 ok_labels: .byte " labels=", 0
+ok_glabels: .byte " glabels=", 0
 ok_refs:   .byte " refs=", 0
 err_line:  .byte " at line ", 0
 err_pos:   .byte " column ", 0
@@ -230,6 +256,8 @@ err_io_msg:    .byte "I/O error", 0
 ; Returns carry set when the converted tables do not fit in memory.
 ;----------------------------------------------------------------------
 mc_convert_labels:
+        lda     label_count
+        sta     mc_global_labels
 .ifdef MC_LABEL_DEBUG
         lda     #<dbg_c
         ldy     #>dbg_c
@@ -271,10 +299,25 @@ mc_convert_labels:
         lsr     tmp1+1
         ror     tmp1
 
-        ; target_bytes = label_count * 3.  Failed syntax rules can leave
+        ; Reserve temporary capacity for local labels created from the
+        ; parser's absolute FOR/IF jump targets.  Up to 128 extra slots.
+        lda     label_count
+        cmp     #128
+        bcc     :+
+        eor     #$FF
+        sta     mc_extra_labels
+        jmp     :++
+:       lda     #128
+        sta     mc_extra_labels
+:       clc
+        lda     label_count
+        adc     mc_extra_labels
+        sta     mc_label_limit
+
+        ; target_bytes = label_limit * 3.  Failed syntax rules can leave
         ; extra label names behind, so slots without a target are kept but
         ; marked undefined.
-        lda     label_count
+        lda     mc_label_limit
         sta     tmp2
         lda     #0
         sta     tmp2+1
@@ -282,7 +325,7 @@ mc_convert_labels:
         rol     tmp2+1
         lda     tmp2
         clc
-        adc     label_count
+        adc     mc_label_limit
         sta     mc_target_bytes
         lda     tmp2+1
         adc     #0
@@ -331,24 +374,35 @@ conv_counted:
         sec
         rts
 :
+        clc
+        lda     mc_ref_count
+        adc     mc_extra_labels
+        sta     mc_ref_limit
+        lda     mc_ref_count+1
+        adc     #0
+        sta     mc_ref_limit+1
         lda     mc_patch
         sta     mc_target_count
         lda     mc_patch+1
         sta     mc_target_count+1
+        lda     mc_label_limit
+        sta     mc_order_bytes
+        lda     #0
+        sta     mc_order_bytes+1
 
-        ; total = target_bytes + R * 3 + target_count
-        lda     mc_ref_count
+        ; total = target_bytes + ref_limit * 3 + order_bytes
+        lda     mc_ref_limit
         sta     tmp2
-        lda     mc_ref_count+1
+        lda     mc_ref_limit+1
         sta     tmp2+1
         asl     tmp2
         rol     tmp2+1
         lda     tmp2
         clc
-        adc     mc_ref_count
+        adc     mc_ref_limit
         sta     tmp2
         lda     tmp2+1
-        adc     mc_ref_count+1
+        adc     mc_ref_limit+1
         sta     tmp2+1
         clc
         lda     mc_target_bytes
@@ -359,10 +413,10 @@ conv_counted:
         sta     mc_total_bytes+1
         clc
         lda     mc_total_bytes
-        adc     mc_target_count
+        adc     mc_order_bytes
         sta     mc_total_bytes
         lda     mc_total_bytes+1
-        adc     mc_target_count+1
+        adc     mc_order_bytes+1
         sta     mc_total_bytes+1
 
         ; Make sure the temporary output tables fit below MEMTOP.
@@ -412,7 +466,7 @@ conv_counted:
         sta     tmp2
         lda     mc_target_base+1
         sta     tmp2+1
-        ldx     label_count
+        ldx     mc_label_limit
         beq     :+
         lda     #$FE
 :       ldy     #2
@@ -459,6 +513,22 @@ conv_scan:
         lda     (move_source),y
         sbc     #>__HEAP_RUN__
         sta     mc_patch+1
+
+        ; Store the label number directly in the IR operand.  The
+        ; post-peephole pass rebuilds the patch table from this stream.
+        clc
+        lda     mc_patch
+        adc     #<__HEAP_RUN__
+        sta     tmp2
+        lda     mc_patch+1
+        adc     #>__HEAP_RUN__
+        sta     tmp2+1
+        ldy     #0
+        lda     tmp3
+        sta     (tmp2),y
+        iny
+        lda     #0
+        sta     (tmp2),y
 
         ldy     #0
         lda     mc_patch
@@ -664,10 +734,10 @@ conv_copied:
         sta     mc_tables_end+1
         sec
         lda     mc_tables_end
-        sbc     mc_target_count
+        sbc     mc_order_bytes
         sta     mc_label_order_base
         lda     mc_tables_end+1
-        sbc     mc_target_count+1
+        sbc     mc_order_bytes+1
         sta     mc_label_order_base+1
         lda     mc_target_count
         sta     mc_label_order_count
@@ -695,6 +765,294 @@ conv_copied:
 conv_fail:
         sec
         rts
+
+;----------------------------------------------------------------------
+; Helpers for local (parser-patched) control-flow labels.
+;----------------------------------------------------------------------
+
+; tmp1 = target table pointer for label X.
+mc_target_ptr_label:
+        stx     mc_scan_label
+        lda     #0
+        sta     tmp1+1
+        txa
+        asl
+        rol     tmp1+1
+        clc
+        adc     mc_scan_label
+        sta     tmp1
+        lda     tmp1+1
+        adc     #0
+        sta     tmp1+1
+        clc
+        lda     mc_target_base
+        adc     tmp1
+        sta     tmp2
+        lda     mc_target_base+1
+        adc     tmp1+1
+        sta     tmp2+1
+        rts
+
+; Advance tmp1 over the IR item at that offset.
+mc_next_item:
+        clc
+        lda     tmp1
+        adc     #<__HEAP_RUN__
+        sta     tmp3
+        lda     tmp1+1
+        adc     #>__HEAP_RUN__
+        sta     tmp3+1
+        ldy     #0
+        lda     (tmp3),y
+        cmp     #TOK_DATA
+        beq     next_item_data
+        cmp     #TOK_CSTRING
+        beq     next_item_string
+        tax
+        lda     mc_tok_size,x
+        clc
+        adc     #1
+        sta     tmp2
+        lda     #0
+        sta     tmp2+1
+        jmp     next_item_add
+next_item_data:
+        ldy     #1
+        lda     (tmp3),y
+        sta     tmp2
+        iny
+        lda     (tmp3),y
+        sta     tmp2+1
+        cmp     #$FF
+        bne     :+
+        lda     tmp2
+        cmp     #$FF
+        bne     :+
+        lda     #3
+        sta     tmp2
+        lda     #0
+        sta     tmp2+1
+        jmp     next_item_add
+:       clc
+        lda     tmp2
+        adc     #3
+        sta     tmp2
+        lda     tmp2+1
+        adc     #0
+        sta     tmp2+1
+        jmp     next_item_add
+next_item_string:
+        ldy     #1
+        lda     (tmp3),y
+        clc
+        adc     #2
+        sta     tmp2
+        lda     #0
+        sta     tmp2+1
+next_item_add:
+        clc
+        lda     tmp1
+        adc     tmp2
+        sta     tmp1
+        lda     tmp1+1
+        adc     tmp2+1
+        sta     tmp1+1
+        rts
+
+; Search labels for a code target at mc_scan_target.
+; Returns carry set and A = label number when found.
+mc_find_target:
+        ldx     #0
+find_target_loop:
+        cpx     label_count
+        beq     find_target_no
+        jsr     mc_target_ptr_label
+        ldy     #0
+        lda     (tmp2),y
+        cmp     mc_scan_target
+        bne     find_target_next
+        iny
+        lda     (tmp2),y
+        cmp     mc_scan_target+1
+        bne     find_target_next
+        iny
+        lda     (tmp2),y
+        cmp     #0
+        bne     find_target_next
+        txa
+        sec
+        rts
+find_target_next:
+        inx
+        jmp     find_target_loop
+find_target_no:
+        clc
+        rts
+
+; Rebuild the offset-sorted label order list from defined targets.
+mc_rebuild_label_order:
+        lda     #0
+        sta     mc_label_order_count
+        ldx     #0
+rebuild_order_loop:
+        cpx     label_count
+        beq     rebuild_order_done
+        jsr     mc_target_ptr_label
+        ldy     #2
+        lda     (tmp2),y
+        cmp     #$FE
+        beq     rebuild_order_next
+        ldy     mc_label_order_count
+        txa
+        pha
+        lda     mc_label_order_base
+        sta     tmp1
+        lda     mc_label_order_base+1
+        sta     tmp1+1
+        pla
+        sta     (tmp1),y
+        inc     mc_label_order_count
+rebuild_order_next:
+        inx
+        jmp     rebuild_order_loop
+rebuild_order_done:
+        rts
+
+; Convert parser-patched absolute control-flow targets into local label
+; numbers, appending targets as needed.
+mc_add_local_labels:
+        lda     #0
+        sta     tmp1
+        sta     tmp1+1
+        sec
+        lda     mc_ir_end
+        sbc     #<__HEAP_RUN__
+        sta     mc_scan_end
+        lda     mc_ir_end+1
+        sbc     #>__HEAP_RUN__
+        sta     mc_scan_end+1
+add_local_loop:
+        lda     tmp1
+        cmp     mc_scan_end
+        lda     tmp1+1
+        sbc     mc_scan_end+1
+        bcc     :+
+        jmp     add_local_done
+:
+        lda     tmp1
+        sta     mc_scan_off
+        lda     tmp1+1
+        sta     mc_scan_off+1
+
+        clc
+        lda     tmp1
+        adc     #<__HEAP_RUN__
+        sta     tmp3
+        lda     tmp1+1
+        adc     #>__HEAP_RUN__
+        sta     tmp3+1
+        ldy     #0
+        lda     (tmp3),y
+        tax
+        lda     mc_tok_label_offset,x
+        cmp     #$FF
+        bne     :+
+        jmp     add_local_next
+:
+
+        ; patch offset = item offset + 1 + label operand offset
+        sta     tmp2
+        lda     #0
+        sta     tmp2+1
+        clc
+        lda     tmp1
+        adc     tmp2
+        sta     mc_scan_patch
+        lda     tmp1+1
+        adc     tmp2+1
+        sta     mc_scan_patch+1
+        inc     mc_scan_patch
+        bne     :+
+        inc     mc_scan_patch+1
+:
+        clc
+        lda     mc_scan_patch
+        adc     #<__HEAP_RUN__
+        sta     tmp3
+        lda     mc_scan_patch+1
+        adc     #>__HEAP_RUN__
+        sta     tmp3+1
+        ldy     #0
+        lda     (tmp3),y
+        sta     mc_scan_target
+        iny
+        lda     (tmp3),y
+        sta     mc_scan_target+1
+        bne     :+
+        jmp     add_local_next
+:
+        ; absolute target address -> IR offset
+        sec
+        lda     mc_scan_target
+        sbc     #<__HEAP_RUN__
+        sta     mc_scan_target
+        lda     mc_scan_target+1
+        sbc     #>__HEAP_RUN__
+        sta     mc_scan_target+1
+
+        jsr     mc_find_target
+        bcc     :+
+        jmp     add_local_store
+:
+        lda     label_count
+        cmp     mc_label_limit
+        bcs     add_local_overflow
+        tax
+        jsr     mc_target_ptr_label
+        ldy     #0
+        lda     mc_scan_target
+        sta     (tmp2),y
+        iny
+        lda     mc_scan_target+1
+        sta     (tmp2),y
+        iny
+        lda     #0
+        sta     (tmp2),y
+        lda     label_count
+        inc     label_count
+add_local_store:
+        ; A = label number; store at the operand patch.
+        sta     mc_scan_label
+        clc
+        lda     mc_scan_patch
+        adc     #<__HEAP_RUN__
+        sta     tmp3
+        lda     mc_scan_patch+1
+        adc     #>__HEAP_RUN__
+        sta     tmp3+1
+        ldy     #0
+        lda     mc_scan_label
+        sta     (tmp3),y
+        iny
+        lda     #0
+        sta     (tmp3),y
+
+add_local_next:
+        lda     mc_scan_off
+        sta     tmp1
+        lda     mc_scan_off+1
+        sta     tmp1+1
+        jsr     mc_next_item
+        jmp     add_local_loop
+add_local_done:
+        jsr     mc_rebuild_label_order
+        clc
+        rts
+add_local_overflow:
+        sec
+        rts
+.export mc_add_local_labels
+
 
 .ifdef MC_DUMP_IR
 ; Compact post-optimization item stream for the conformance harness.

@@ -1226,3 +1226,23 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Ported `NUM x STR_IDX` with `x > 255` to `NUM 255 STR_IDX`, with a
   signed positive-word guard.
 - 44 label-free programs match; `pi.bas` IR 0x3E2, ~50.5M cycles.
+
+## 2026-11-26 — Label operands, local labels and label-target rules
+
+- Jump operands now hold label numbers.  Global parser labels keep their
+  original numbers; parser-patched FOR/IF absolute targets are converted to
+  local labels by `mc_add_local_labels`.
+- Added temporary capacity for up to 128 extra local labels and references;
+  overflow stops with `out of memory`.  This is documented as temporary
+  until the Phase 5 gap-buffer/whole-program pass.
+- The reference table is rebuilt from the IR after peephole, so moving or
+  dropping a label operand is a normal token rewrite.  `mc_adjust_refs` is
+  no longer needed.
+- Ported the label-target `JUMP`/`CJUMP`/`CNJUMP` retarget rules and the
+  constant `NUM + CJUMP/CNJUMP` branch folds.  Data-only `%l` rules are
+  enabled; `%L` and string captures remain unsupported.
+- The conformance harness now strips zero-length label items and selects
+  sources by `glabels=00`; 44 programs match.
+- `pi.bas`: IR 0x3E1, 61 labels, 73 refs, ~64.2M cycles (~35.9 s).  Still
+  under the 107M gate; the extra scans and label rules account for most of
+  the increase from ~50.5M.

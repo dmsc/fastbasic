@@ -383,6 +383,28 @@ int dump_mc_tokens(const std::string &outfile, const syntax::sm_list &sl)
             size = 0xFE;
         sizes[t.id] = size;
     }
+    // Offset of the label operand within each token's operands, or $FF.
+    // All MC token layouts have at most one label operand.
+    std::vector<int> label_off(table_size, 0xFF);
+    for(const auto &t : tokens)
+    {
+        const char *ops = mc_operand_pattern(t.name);
+        if(!ops)
+            continue;
+        int off = 0;
+        for(; *ops; ops++)
+        {
+            if(*ops == 'l')
+            {
+                label_off[t.id] = off;
+                break;
+            }
+            off += mc_operand_bytes(ops) >= 0xFF ? 0 :
+                   (*ops == 'b' || *ops == 'v' ? 1 :
+                    *ops == 'w' || *ops == 'l' ? 2 : 0);
+        }
+    }
+
     out << "\n.segment \"CODE\"\n"
         << "mc_tok_size:\n";
     for(int i = 0; i < table_size; i++)
@@ -394,6 +416,17 @@ int dump_mc_tokens(const std::string &outfile, const syntax::sm_list &sl)
         out << sizes[i];
     }
     out << "\n.export mc_tok_size\n";
+
+    out << "\nmc_tok_label_offset:\n";
+    for(int i = 0; i < table_size; i++)
+    {
+        if(i % 16 == 0)
+            out << (i ? "\n" : "") << ".byte ";
+        else
+            out << ", ";
+        out << label_off[i];
+    }
+    out << "\n.export mc_tok_label_offset\n";
     return 0;
 }
 

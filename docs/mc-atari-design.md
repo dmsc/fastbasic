@@ -576,8 +576,14 @@ range, so their patch offsets shift only if they follow the replaced bytes.
 
 `mc_action_build` handles the ported action subset by building bytes into
 `mc_new_ir`: `expand-number`/`shorten-number`, constant arithmetic and bitwise
-folds, `NUM+SUB` negation to `ADD`, constant-address POKE variants, and the
-FOR initial-store rewrite.  Multiply/divide/modulus folds call the same
+folds, `NUM+SUB` negation to `ADD`, constant-address POKE variants, the FOR
+initial-store rewrite, IOCHN/PRINT_COLOR state tracking, and label-target
+retargeting.  Label operands are stored as label numbers.  Global parser
+labels use their original numbers; parser-patched FOR/IF absolute targets are
+converted to local labels by `mc_add_local_labels`, which reserves up to 128
+extra target/reference slots temporarily.  The reference table is rebuilt
+from the IR after peephole; moving a label operand therefore does not need a
+separate patch-offset adjustment.  Multiply/divide/modulus folds call the same
 `EXE_MUL`, `EXE_DIV`, and `EXE_MOD` runtime handlers used by compiled
 programs instead of duplicating those algorithms in the compiler; the action
 saves and restores `sptr` around the call.  Side-effect-only actions copy the

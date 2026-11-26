@@ -35,9 +35,10 @@
         .import         mc_w_next, mc_w_label, mc_w_ir_len
         .import         mc_ir_end, mc_target_base, mc_ref_base
         .import         mc_label_order_base, mc_label_order_count
-        .import         mc_tables_end, mc_ref_count
+        .import         mc_tables_end, mc_ref_count, mc_ref_limit
         .import         mc_rule_count, mc_rule_first, mc_rule_flags
         .import         mc_phase_count, mc_phase_start, mc_phase_end
+        .import         mc_label_order_base, mc_label_order_count
         .import         mc_rule_slots, mc_rule_pat_len, mc_rule_rep_len
         .import         mc_rule_guard_id, mc_rule_action_id
         .importzp       TOK_BYTE_POKE, TOK_NUM_POKE, TOK_FOR_VAR
@@ -46,10 +47,13 @@
         .importzp       TOK_BYTE_PUT, TOK_BIT_OR, TOK_COMP_0
         .importzp       TOK_LT, TOK_GT, TOK_BIT_AND, TOK_BIT_EXOR
         .importzp       TOK_BYTE_PEEK, TOK_STR_IDX
+        .importzp       TOK_JUMP, TOK_RET, TOK_CJUMP, TOK_CRET
+        .importzp       TOK_CNJUMP, TOK_CNRET
         .import         EXE_MUL, EXE_DIV, EXE_MOD
         .import         stack_l, stack_h
         .importzp       sptr
         .importzp       PRINT_COLOR
+        .import         mc_tok_label_offset
         .import         mc_rule_pat_lo, mc_rule_pat_hi
         .import         mc_rule_rep_lo, mc_rule_rep_hi
         .import         mc_first_start, mc_first_rules
@@ -81,6 +85,10 @@ mc_m_pat_left:  .res    1
 mc_m_rep_left:  .res    1
 mc_m_tmp:       .res    1
 mc_math_sptr:   .res    1
+mc_ref_patch:   .res    2
+mc_ret_label:   .res    1
+mc_ret_new:     .res    1
+mc_ret_off:     .res    2
 mc_state_color: .res    1
 mc_state_color_pending: .res 1
 mc_state_ioch:  .res    1
@@ -250,6 +258,122 @@ seek:
         jmp     item_loop
 phase_done:
         rts
+
+;----------------------------------------------------------------------
+; Rebuild the label-reference table from the IR after peephole.  Label
+; operands contain label numbers, so moving, dropping or changing a label
+; is just a normal token rewrite; this pass finds the final patch offsets.
+; Returns carry set if the rebuilt table would exceed the parser's original
+; reference capacity.
+;----------------------------------------------------------------------
+mc_rebuild_refs:
+        lda     #0
+        sta     mc_ref_count
+        sta     mc_ref_count+1
+        jsr     mc_walk_first
+rebuild_ref_loop:
+        cmp     #IR_END
+        bne     :+
+        jmp     rebuild_ref_done
+:       cmp     #IR_TOKEN
+        beq     :+
+        jmp     rebuild_ref_next
+:       ldx     mc_w_tok
+        lda     mc_tok_label_offset,x
+        cmp     #$FF
+        bne     :+
+        jmp     rebuild_ref_next
+:
+
+        ; capacity check
+        lda     mc_ref_count
+        cmp     mc_ref_limit
+        lda     mc_ref_count+1
+        sbc     mc_ref_limit+1
+        bcc     :+
+        jmp     rebuild_ref_overflow
+:
+
+        ; patch = mc_w_off + 1 + label operand offset
+        lda     mc_tok_label_offset,x
+        sta     tmp2
+        lda     #0
+        sta     tmp2+1
+        clc
+        lda     mc_w_off
+        adc     tmp2
+        sta     mc_ref_patch
+        lda     mc_w_off+1
+        adc     tmp2+1
+        sta     mc_ref_patch+1
+        inc     mc_ref_patch
+        bne     :+
+        inc     mc_ref_patch+1
+:
+
+        ; label number = word at mc_w_ptr + 1 + offset
+        clc
+        lda     mc_w_ptr
+        adc     tmp2
+        sta     tmp1
+        lda     mc_w_ptr+1
+        adc     tmp2+1
+        sta     tmp1+1
+        inc     tmp1
+        bne     :+
+        inc     tmp1+1
+:
+        ldy     #0
+        lda     (tmp1),y
+        sta     tmp2
+        iny
+        lda     (tmp1),y
+        sta     tmp2+1
+
+        ; destination = ref_base + count * 3
+        lda     mc_ref_count
+        sta     tmp1
+        lda     mc_ref_count+1
+        sta     tmp1+1
+        asl     tmp1
+        rol     tmp1+1
+        clc
+        lda     tmp1
+        adc     mc_ref_count
+        sta     tmp1
+        lda     tmp1+1
+        adc     mc_ref_count+1
+        sta     tmp1+1
+        clc
+        lda     mc_ref_base
+        adc     tmp1
+        sta     tmp3
+        lda     mc_ref_base+1
+        adc     tmp1+1
+        sta     tmp3+1
+
+        ldy     #0
+        lda     mc_ref_patch
+        sta     (tmp3),y
+        iny
+        lda     mc_ref_patch+1
+        sta     (tmp3),y
+        iny
+        lda     tmp2
+        sta     (tmp3),y
+        inc     mc_ref_count
+        bne     rebuild_ref_next
+        inc     mc_ref_count+1
+rebuild_ref_next:
+        jsr     mc_walk_next
+        jmp     rebuild_ref_loop
+rebuild_ref_done:
+        clc
+        rts
+rebuild_ref_overflow:
+        sec
+        rts
+.export mc_rebuild_refs
 
 ;----------------------------------------------------------------------
 ; Action dispatch for the small ported subset.  Handlers build bytes into
@@ -829,6 +953,187 @@ action_peek:
         sec
         rts
 
+;----------------------------------------------------------------------
+; Label-target support.  All IR label operands are label numbers.
+;----------------------------------------------------------------------
+
+; tmp1 = target table pointer for A = label number.
+mc_label_target_ptr:
+        sta     mc_ret_label
+        lda     #0
+        sta     tmp1+1
+        lda     mc_ret_label
+        asl
+        rol     tmp1+1
+        clc
+        adc     mc_ret_label
+        sta     tmp1
+        lda     tmp1+1
+        adc     #0
+        sta     tmp1+1
+        clc
+        lda     mc_target_base
+        adc     tmp1
+        sta     tmp1
+        lda     mc_target_base+1
+        adc     tmp1+1
+        sta     tmp1+1
+        rts
+
+; Guard/action helper.  Uses label capture 0.  Returns carry set when the
+; target falls through to RET or another JUMP with a different label.
+; mc_ret_new is the new label number, or $FF for RET.
+mc_retarget_info:
+        lda     mc_cap_lo
+        sta     mc_ret_label
+        cmp     label_count
+        bcc     :+
+        jmp     retarget_no
+:       jsr     mc_label_target_ptr
+        ldy     #0
+        lda     (tmp1),y
+        sta     mc_ret_off
+        iny
+        lda     (tmp1),y
+        sta     mc_ret_off+1
+        iny
+        lda     (tmp1),y
+        beq     :+
+        jmp     retarget_no
+:
+        ; offset must be inside the IR
+        sec
+        lda     mc_ir_end
+        sbc     #<__HEAP_RUN__
+        sta     tmp2
+        lda     mc_ir_end+1
+        sbc     #>__HEAP_RUN__
+        sta     tmp2+1
+        lda     mc_ret_off
+        cmp     tmp2
+        lda     mc_ret_off+1
+        sbc     tmp2+1
+        bcc     :+
+        jmp     retarget_no
+:
+        clc
+        lda     mc_ret_off
+        adc     #<__HEAP_RUN__
+        sta     tmp1
+        lda     mc_ret_off+1
+        adc     #>__HEAP_RUN__
+        sta     tmp1+1
+        ldy     #0
+        lda     (tmp1),y
+        cmp     #TOK_RET
+        beq     retarget_ret
+        cmp     #TOK_JUMP
+        bne     retarget_no
+        iny
+        lda     (tmp1),y
+        sta     tmp2
+        iny
+        lda     (tmp1),y
+        bne     retarget_no
+        lda     tmp2
+        cmp     mc_ret_label
+        beq     retarget_no
+        sta     mc_ret_new
+        sec
+        rts
+retarget_ret:
+        lda     #$FF
+        sta     mc_ret_new
+        sec
+        rts
+retarget_no:
+        clc
+        rts
+
+; Emit A (jump opcode) or Y (ret opcode) using mc_ret_new.
+action_retarget_emit:
+        sta     tmp2
+        lda     mc_ret_new
+        cmp     #$FF
+        beq     :+
+        lda     tmp2
+        sta     mc_new_ir
+        lda     mc_ret_new
+        sta     mc_new_ir+1
+        lda     #0
+        sta     mc_new_ir+2
+        lda     #3
+        sta     mc_m_new_len
+        sec
+        rts
+:       tya
+        sta     mc_new_ir
+        lda     #1
+        sta     mc_m_new_len
+        sec
+        rts
+
+action_retarget_jump:
+        jsr     mc_retarget_info
+        bcs     :+
+        jmp     action_fail
+:       lda     #TOK_JUMP
+        ldy     #TOK_RET
+        jmp     action_retarget_emit
+
+action_retarget_cjump:
+        jsr     mc_retarget_info
+        bcs     :+
+        jmp     action_fail
+:       lda     #TOK_CJUMP
+        ldy     #TOK_CRET
+        jmp     action_retarget_emit
+
+action_retarget_cnjump:
+        jsr     mc_retarget_info
+        bcs     :+
+        jmp     action_fail
+:       lda     #TOK_CNJUMP
+        ldy     #TOK_CNRET
+        jmp     action_retarget_emit
+
+; NUM x CNJUMP target: nonzero -> JUMP, zero -> remove.
+action_num_cnjump:
+        lda     mc_cap_lo
+        ora     mc_cap_hi
+        beq     retarget_remove
+        lda     #TOK_JUMP
+        sta     mc_new_ir
+        lda     mc_cap_lo+1
+        sta     mc_new_ir+1
+        lda     #0
+        sta     mc_new_ir+2
+        lda     #3
+        sta     mc_m_new_len
+        sec
+        rts
+retarget_remove:
+        lda     #0
+        sta     mc_m_new_len
+        sec
+        rts
+
+; NUM x CJUMP target: zero -> JUMP, nonzero -> remove.
+action_num_cjump:
+        lda     mc_cap_lo
+        ora     mc_cap_hi
+        bne     retarget_remove
+        lda     #TOK_JUMP
+        sta     mc_new_ir
+        lda     mc_cap_lo+1
+        sta     mc_new_ir+1
+        lda     #0
+        sta     mc_new_ir+2
+        lda     #3
+        sta     mc_m_new_len
+        sec
+        rts
+
 ; NUM x SADDR <span> POKE -> <span> BYTE_POKE x
 action_poke_byte_const:
         jsr     action_append_span
@@ -908,6 +1213,9 @@ mc_action_rules:
         .byte 4, 1
         .byte 5, 2
         .byte 6, 3
+        .byte 8, 35
+        .byte 9, 36
+        .byte 10, 37
         .byte 11, 25
         .byte 12, 26
         .byte 13, 27
@@ -930,6 +1238,8 @@ mc_action_rules:
         .byte 45, 24
         .byte 48, 18
         .byte 73, 19
+        .byte 74, 38
+        .byte 75, 39
         .byte 98, 20
         .byte 99, 34
         .byte 100, 21
@@ -953,6 +1263,8 @@ mc_action_handlers:
         .word action_iochn_num, action_iochn, action_main_color_num
         .word action_main_color, action_print_color_num, action_print_color
         .word action_num_poke_dedup, action_peek, action_str_idx
+        .word action_retarget_jump, action_retarget_cjump
+        .word action_retarget_cnjump, action_num_cnjump, action_num_cjump
 
 ;----------------------------------------------------------------------
 ; Guard dispatch.  The table maps global rule index -> handler ID; handlers
@@ -1119,6 +1431,14 @@ guard_w0_gt_255:
         rts
 :       jmp     guard_fail
 
+; label target can be retargeted
+guard_can_retarget:
+        jsr     mc_retarget_info
+        bcc     :+
+        sec
+        rts
+:       jmp     guard_fail
+
 mc_guard_rules:
         .byte 7, 1
         .byte 17, 2
@@ -1149,6 +1469,9 @@ mc_guard_rules:
         .byte 37, 13
         .byte 143, 12
         .byte 144, 13
+        .byte 8, 16
+        .byte 9, 16
+        .byte 10, 16
         .byte 35, 14
         .byte 99, 15
         .byte 0
@@ -1160,6 +1483,7 @@ mc_guard_handlers:
         .word guard_w2_1_v0_v1, guard_w0_byte, guard_w0_ne_0
         .word guard_b1_print_color, guard_b0_print_color
         .word guard_w0_w2_low_eq, guard_w0_gt_255
+        .word guard_can_retarget
 
 ;----------------------------------------------------------------------
 ; Walker state save/restore.
@@ -1663,10 +1987,9 @@ mc_apply_rule:
         beq     apply_same_len
         bcs     apply_grow
 
-        ; Adjust the table contents while the base pointers still refer to
-        ; the old table positions; the following tail move carries them.
+        ; Adjust target offsets; the reference table is rebuilt after the
+        ; peephole pass from the label numbers in the IR.
         jsr     mc_adjust_targets
-        jsr     mc_adjust_refs
         ; Shrink: move the tail down by the magnitude of delta.
         lda     mc_m_delta
         eor     #$FF
@@ -1678,7 +2001,6 @@ mc_apply_rule:
 
 apply_grow:
         jsr     mc_adjust_targets
-        jsr     mc_adjust_refs
         jsr     mc_move_tail_up
         jmp     apply_copy
 
@@ -1890,54 +2212,6 @@ target_next:
 :       inx
         jmp     target_loop
 target_done:
-        rts
-
-; Shift reference patch offsets at or after old_end.
-mc_adjust_refs:
-        lda     mc_ref_base
-        sta     tmp1
-        lda     mc_ref_base+1
-        sta     tmp1+1
-        lda     mc_ref_count
-        sta     mc_m_tmp
-        lda     mc_ref_count+1
-        sta     mc_m_rep_left
-ref_loop:
-        lda     mc_m_tmp
-        ora     mc_m_rep_left
-        beq     ref_done
-        ldy     #0
-        lda     (tmp1),y
-        sta     tmp2
-        iny
-        lda     (tmp1),y
-        sta     tmp2+1
-        lda     tmp2
-        cmp     mc_m_old_end
-        lda     tmp2+1
-        sbc     mc_m_old_end+1
-        bcc     ref_next
-        jsr     mc_add_delta
-        ldy     #0
-        lda     tmp2
-        sta     (tmp1),y
-        iny
-        lda     tmp2+1
-        sta     (tmp1),y
-ref_next:
-        clc
-        lda     tmp1
-        adc     #3
-        sta     tmp1
-        bcc     :+
-        inc     tmp1+1
-:
-        lda     mc_m_tmp
-        bne     :+
-        dec     mc_m_rep_left
-:       dec     mc_m_tmp
-        jmp     ref_loop
-ref_done:
         rts
 
 ; Shift all table pointers and lengths by signed delta.
