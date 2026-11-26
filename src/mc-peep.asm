@@ -172,6 +172,8 @@ mc_for_test_off: .res   2
 mc_for_var:     .res    1
 mc_for_limit:   .res    2
 mc_for_step:    .res    1
+mc_for_step_val: .res   2
+mc_for_depth:   .res    1
 mc_for_body_label: .res 1
 mc_for_exit_label: .res 1
 
@@ -432,25 +434,59 @@ mc_for_build_test:
         sta     mc_m_new_len
         rts
 
-; Build update+JUMP at mc_new_ir for step +/-1; returns length in A.
+; Build update+JUMP at mc_new_ir; returns length in A.
 mc_for_build_next:
-        lda     mc_for_step
-        bmi     :+
+        lda     mc_for_step_val
+        cmp     #1
+        bne     :+
+        lda     mc_for_step_val+1
+        bne     :+
         lda     #TOK_INCVAR
-        bne     :++
-:       lda     #TOK_DECVAR
-:       sta     mc_new_ir
+        sta     mc_new_ir
         lda     mc_for_var
         sta     mc_new_ir+1
-        lda     #TOK_JUMP
+        lda     #2
+        jmp     for_next_jump
+:       lda     mc_for_step_val
+        cmp     #$FF
+        bne     :+
+        lda     mc_for_step_val+1
+        cmp     #$FF
+        bne     :+
+        lda     #TOK_DECVAR
+        sta     mc_new_ir
+        lda     mc_for_var
+        sta     mc_new_ir+1
+        lda     #2
+        jmp     for_next_jump
+:       lda     #TOK_NUM
+        sta     mc_new_ir
+        lda     mc_for_step_val
+        sta     mc_new_ir+1
+        lda     mc_for_step_val+1
         sta     mc_new_ir+2
-        lda     mc_for_body_label
+        lda     #TOK_ADD_VAR_STORE
         sta     mc_new_ir+3
-        lda     #0
+        lda     mc_for_var
         sta     mc_new_ir+4
-        lda     #5
+        sta     mc_new_ir+5
+        lda     #6
+for_next_jump:
+        sta     tmp2
+        ldx     tmp2
+        lda     #TOK_JUMP
+        sta     mc_new_ir,x
+        inx
+        lda     mc_for_body_label
+        sta     mc_new_ir,x
+        inx
+        lda     #0
+        sta     mc_new_ir,x
+        inx
+        txa
         rts
 
+; Apply a range replacement.
 ; Apply a range replacement.  mc_m_start/end and mc_new_ir/new_len set.
 mc_for_apply:
         jsr     mc_apply_rule
@@ -543,6 +579,8 @@ for_val_regular:
         beq     for_val_byte
         cmp     #TOK_PUSH_NUM
         beq     for_val_num
+        cmp     #TOK_PUSH_VAR_LOAD
+        beq     for_val_var
         jmp     for_next
 for_val_0:
         lda     #TOK_0
@@ -555,6 +593,9 @@ for_val_byte:
         jmp     for_val_set
 for_val_num:
         lda     #TOK_NUM
+        jmp     for_val_set
+for_val_var:
+        lda     #TOK_VAR_LOAD
 for_val_set:
         sta     mc_for_value_tok
         ; VAR_STORE v
@@ -622,7 +663,7 @@ for_lim_word:
         lda     tmp3
         sta     mc_for_limit+1
 for_lim_done:
-        ; step push, only +/-1
+        ; step push: any nonzero constant
         jsr     mc_walk_next
         cmp     #IR_TOKEN
         beq     :+
@@ -638,32 +679,40 @@ for_lim_done:
         jmp     for_next
 for_step_p1:
         lda     #1
+        sta     mc_for_step_val
+        lda     #0
+        sta     mc_for_step_val+1
+        lda     #1
         sta     mc_for_step
         jmp     for_step_done
 for_step_byte:
         jsr     mc_for_word0
         lda     tmp2
-        cmp     #1
-        beq     for_step_p1
-        jmp     for_next
+        beq     :+
+        sta     mc_for_step_val
+        lda     #0
+        sta     mc_for_step_val+1
+        lda     #1
+        sta     mc_for_step
+        jmp     for_step_done
+:       jmp     for_next
 for_step_num:
         jsr     mc_for_word0
-        lda     tmp3
-        bne     for_step_neg
         lda     tmp2
-        cmp     #1
-        beq     for_step_p1
-        jmp     for_next
-for_step_neg:
-        lda     tmp3
-        cmp     #$FF
-        bne     :+
+        ora     tmp3
+        beq     :+
         lda     tmp2
-        cmp     #$FF
-        beq     :++
-:       jmp     for_next
-:       lda     #$FF
+        sta     mc_for_step_val
+        lda     tmp3
+        sta     mc_for_step_val+1
+        lda     #1
         sta     mc_for_step
+        bit     tmp3
+        bpl     :+
+        lda     #$FF
+        sta     mc_for_step
+        jmp     for_step_done
+:       jmp     for_next
 for_step_done:
         ; FOR
         jsr     mc_walk_next
@@ -694,7 +743,9 @@ for_step_done:
         beq     :+
         jmp     for_next
 :
-        ; find matching FOR_NEXT, rejecting nesting/EXIT
+        ; find matching FOR_NEXT, tracking nested loops
+        lda     #0
+        sta     mc_for_depth
 for_find_next:
         jsr     mc_walk_next
         cmp     #IR_END
@@ -705,15 +756,24 @@ for_find_next:
         bne     for_find_next
         lda     mc_w_tok
         cmp     #TOK_FOR
-        bne     :+
-        jmp     for_next
-:
+        bne     for_not_for
+        inc     mc_for_depth
+        jmp     for_find_next
+for_not_for:
         cmp     #TOK_FOR_EXIT
-        bne     :+
-        jmp     for_next
-:
+        bne     for_not_exit
+        lda     mc_for_depth
+        beq     :+
+        jmp     for_find_next
+:       jmp     for_next
+for_not_exit:
         cmp     #TOK_FOR_NEXT
         bne     for_find_next
+        lda     mc_for_depth
+        beq     for_have_next
+        dec     mc_for_depth
+        jmp     for_find_next
+for_have_next:
         lda     mc_w_off
         sta     mc_for_next_off
         lda     mc_w_off+1

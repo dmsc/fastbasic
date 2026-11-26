@@ -1320,3 +1320,15 @@ usage) because the MC runtime removes the interpreter and jump table.
   zero-limit, non-running, negative-init and EXIT examples.
 - Added `FASTBASIC_MC_FULL_FOR` host debug hook to dump the post-FOR IR.
 - `pi.bas` IR 0x396, ~71.6M cycles.
+
+## 2026-11-26 — FOR rewrite extensions
+
+- Extended the restricted FOR rewrite to zero initializers (`PUSH` +
+  `VAR_STORE_0`), variable initializers (`PUSH_VAR_LOAD`), and any nonzero
+  constant step (not just +/-1).  Unit steps still use `INCVAR`/`DECVAR`;
+  other steps use `NUM step ADD_VAR_STORE v v`.
+- Verified positive/negative, zero-limit, zero-init, negative-init, step 2,
+  step -2, non-running and EXIT examples against the host full-pass token
+  stream.
+- Nested loops, variable limits/steps and RETURN cleanup remain generic.
+- `pi.bas` IR 0x38E, ~72.2M cycles.
