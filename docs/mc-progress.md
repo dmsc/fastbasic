@@ -979,3 +979,28 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Results: `sieve` 32,732,720 -> 25,297,507 cycles (4.04x -> 5.22x), XEX
   1,043 -> 1,001; `pi` 2.00x, XEX 3,911.  `make test`/`make test-mc`
   179/179, baseline 0, coverage 158/158, token/operand checks pass.
+
+## 2026-11-26 — Atari MC Phase 0 token enum rework
+
+- Replaced the temporary `fbi.map`/`pid` machinery with the target parser
+  token IDs from `sm_list::tok` and the 31 internal MC tokens from
+  `mc_internal_token_names()` (IDs 128..158).  Parser counts: int 99, FP 126;
+  matcher opcodes remain 192..255.
+- Added `-mc-dump-tokens:<file>`; the generated
+  `build/gen/atari-{int,fp}/mc-tokens.asm` contains the explicit `.enum` and
+  `.exportzp` table.  `-mc-dump-peephole` is target-aware, uses real token
+  IDs directly (`first-id` included), distinguishes `-` from `?`, and checks
+  layouts/collisions.  `-mc-token-map` and `read_token_map` are gone.
+- `tools/check-mc-peephole.sh` now runs `-t:atari-int`, checks the dump and
+  the enum, assembles the enum and links it with `basic.inc`; 157 rules,
+  validator clean.
+- The bytecode baseline script now hashes only `build/gen/{int,fp}`, so the
+  MC enum files stay out of the normal bytecode reference.
+- Measurements: int full runtime `RUNTIME` 1,744 B + `DATA` 2 B, `INTERP`
+  15 B, ZP 25 B; FP `RUNTIME` 2,726 B + `DATA` 2 B, `INTERP` 15 B, ZP 27 B.
+  Rule data: 157 rules, 1,026 pattern bytes, 403 replacement bytes, 212
+  capture slots.  Template-table size and compiler free memory remain for
+  Phase 1/5.
+- Verification: `make test`/`make test-mc` 179/179, bytecode baseline 0/568,
+  MC baseline 0/222, 92 tokens, 254 operands, coverage 158/158, no local
+  template JMPs.
