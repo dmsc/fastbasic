@@ -41,6 +41,7 @@ mc_buf:         .res    512
 mc_len:         .res    2
 mc_have_line:   .res    1
 mc_eof:         .res    1
+mc_io_error:    .res    1
 ; Saved start of the parser label-address table.  parse_eof advances
 ; laddr_buf to the end of the table, so the reader saves the start at EOF.
 mc_laddr_start: .res    2
@@ -71,6 +72,7 @@ bytecode_start:
         sta     mc_len+1
         sta     mc_have_line
         sta     mc_eof
+        sta     mc_io_error
 
         ; The linker addresses the IR at __HEAP_RUN__, so labels are stored
         ; relative to that base.  The command-line compiler uses reloc_addr;
@@ -84,7 +86,12 @@ bytecode_start:
         jsr     parser_alloc_init
 
         jsr     parser_start
-        bcs     mc_error
+        bcc     :+
+        jmp     mc_error
+:       lda     mc_io_error
+        beq     :+
+        jmp     mc_io_error_msg
+:
 
         ; Convert the parser's absolute label-address list into compact
         ; relative target/reference tables.
@@ -135,6 +142,14 @@ bytecode_start:
         jsr     putc
         jmp     mc_exit
 
+mc_io_error_msg:
+        lda     #<err_io_msg
+        ldy     #>err_io_msg
+        jsr     print_str
+        lda     #$9B
+        jsr     putc
+        jmp     mc_exit
+
 mc_nomem:
         lda     #<err_nomem_msg
         ldy     #>err_nomem_msg
@@ -170,6 +185,7 @@ ok_refs:   .byte " refs=", 0
 err_line:  .byte " at line ", 0
 err_pos:   .byte " column ", 0
 err_nomem_msg: .byte "out of memory", 0
+err_io_msg:    .byte "I/O error", 0
 
 ;----------------------------------------------------------------------
 ; mc_convert_labels: turn the parser's label-address list into compact
@@ -1001,6 +1017,20 @@ mc_read:
         ldx     #0
         jsr     CIOV
 
+        ; Y is the CIO status: 1 = ok, 136 = EOF.  Any other status is an
+        ; I/O error; partial data from an EOF read is still processed.
+        cpy     #1
+        beq     mc_read_status
+        cpy     #136
+        beq     mc_read_eof
+        lda     #1
+        sta     mc_io_error
+        sta     mc_eof
+        jmp     mc_scan
+mc_read_eof:
+        lda     #1
+        sta     mc_eof
+mc_read_status:
         lda     ICBLL
         ora     ICBLH
         bne     mc_read_got
