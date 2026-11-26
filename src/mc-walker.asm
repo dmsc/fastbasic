@@ -31,7 +31,7 @@
 ; While IR_TOKEN is current, mc_w_tok/mc_w_ptr/mc_w_off point at the token.
 ; The next call advances over the token and its operands first.
 
-        .export         mc_walk_first, mc_walk_next, mc_sort_label_order
+        .export         mc_walk_first, mc_walk_next, mc_walk_seek, mc_sort_label_order
         .export         mc_w_off, mc_w_ptr, mc_w_tok, mc_w_have
         .export         mc_w_next, mc_w_label, mc_w_ir_len
 
@@ -163,6 +163,54 @@ mc_order_offset:
         lda     (tmp1),y
         sta     tmp3
         rts
+
+;----------------------------------------------------------------------
+; Seek to an IR offset and return the first item there.
+; Input: A = low offset, X = high offset.
+;----------------------------------------------------------------------
+mc_walk_seek:
+        sta     mc_w_off
+        stx     mc_w_off+1
+        ; Refresh the IR length after a rewrite.
+        sec
+        lda     mc_ir_end
+        sbc     #<__HEAP_RUN__
+        sta     mc_w_ir_len
+        lda     mc_ir_end+1
+        sbc     #>__HEAP_RUN__
+        sta     mc_w_ir_len+1
+        lda     #0
+        sta     mc_w_next
+seek_loop:
+        lda     mc_w_next
+        cmp     mc_label_order_count
+        bcs     seek_ptr
+        lda     mc_label_order_base
+        sta     tmp2
+        lda     mc_label_order_base+1
+        sta     tmp2+1
+        ldy     mc_w_next
+        lda     (tmp2),y
+        sta     mc_w_label
+        jsr     mc_target_ptr
+        ldy     #0
+        lda     (tmp1),y
+        sta     tmp2
+        iny
+        lda     (tmp1),y
+        sta     tmp3
+        lda     tmp2
+        cmp     mc_w_off
+        lda     tmp3
+        sbc     mc_w_off+1
+        bcs     seek_ptr
+        inc     mc_w_next
+        jmp     seek_loop
+seek_ptr:
+        jsr     mc_update_ptr
+        lda     #0
+        sta     mc_w_have
+        jmp     mc_check_labels
 
 ;----------------------------------------------------------------------
 ; Return the next item.

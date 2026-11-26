@@ -30,7 +30,7 @@
         .export         mc_peep_run
         .export         mc_m_rule, mc_cap_lo, mc_cap_hi, mc_cap_kind
 
-        .import         mc_walk_first, mc_walk_next
+        .import         mc_walk_first, mc_walk_next, mc_walk_seek
         .import         mc_w_off, mc_w_ptr, mc_w_tok, mc_w_have
         .import         mc_w_next, mc_w_label, mc_w_ir_len
         .import         mc_ir_end, mc_target_base, mc_ref_base
@@ -41,6 +41,7 @@
         .import         mc_rule_slots, mc_rule_pat_len, mc_rule_rep_len
         .import         mc_rule_pat_lo, mc_rule_pat_hi
         .import         mc_rule_rep_lo, mc_rule_rep_hi
+        .import         mc_first_start, mc_first_rules
         .importzp       label_count
         .importzp       tmp1, tmp2, tmp3, move_source, move_dest
         .import         move_dwn
@@ -78,6 +79,9 @@ mc_new_ir:      .res    64
 mc_phase:       .res    1
 mc_rule_start:  .res    1
 mc_rule_end:    .res    1
+mc_cand_idx:    .res    1
+mc_cand_end:    .res    1
+mc_phase_changed: .res  1
 
         .code
 ;----------------------------------------------------------------------
@@ -95,13 +99,20 @@ phase_loop:
         bcs     peep_done
 .endif
         jsr     mc_run_phase
-        inc     mc_phase
+        lda     mc_phase
+        cmp     #5              ; main phase repeats until no change
+        bne     :+
+        lda     mc_phase_changed
+        bne     phase_loop
+:       inc     mc_phase
         jmp     phase_loop
 peep_done:
         rts
 
 ; Run one phase range to a fixed point.
 mc_run_phase:
+        lda     #0
+        sta     mc_phase_changed
         lda     mc_phase
         asl
         tay
@@ -109,7 +120,6 @@ mc_run_phase:
         sta     mc_rule_start
         lda     mc_phase_end,y
         sta     mc_rule_end
-restart:
         jsr     mc_walk_first
 item_loop:
         cmp     #IR_END
@@ -117,22 +127,31 @@ item_loop:
         cmp     #IR_TOKEN
         bne     next_item
         jsr     mc_save_walk
-        ldx     mc_rule_start
+        ldx     mc_w_tok
+        lda     mc_first_start,x
+        sta     mc_cand_idx
+        lda     mc_first_start+1,x
+        sta     mc_cand_end
 try_rule:
-        cpx     mc_rule_end
+        lda     mc_cand_idx
+        cmp     mc_cand_end
         bcs     no_match
+        tay
+        lda     mc_first_rules,y
+        sta     mc_m_rule
+        cmp     mc_rule_start
+        bcc     next_rule
+        cmp     mc_rule_end
+        bcs     no_match
+        tax
         jsr     mc_restore_walk
         lda     mc_rule_flags,x
-        bne     next_rule
-        lda     mc_rule_first,x
-        cmp     mc_w_tok
         bne     next_rule
         stx     mc_m_rule
         jsr     mc_match_rule
         bcs     matched
-        ldx     mc_m_rule
 next_rule:
-        inx
+        inc     mc_cand_idx
         jmp     try_rule
 no_match:
         jsr     mc_restore_walk
@@ -142,10 +161,19 @@ next_item:
 
 matched:
         jsr     mc_apply_rule
-        bcs     restart
+        bcc     :+
+        lda     #1
+        sta     mc_phase_changed
+        jmp     seek
+:
         jsr     mc_restore_walk
-        ldx     mc_m_rule
-        jmp     next_rule
+        inc     mc_cand_idx
+        jmp     try_rule
+seek:
+        lda     mc_m_start
+        ldx     mc_m_start+1
+        jsr     mc_walk_seek
+        jmp     item_loop
 phase_done:
         rts
 

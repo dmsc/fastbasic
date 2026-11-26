@@ -118,6 +118,11 @@ check-template-labels:
 check-mc-parse: build/bin/fbcimc.xex
 	$(Q)$(SHELL) tools/check-mc-parse.sh
 
+# Measures Atari MC parser/peephole cycles on simple programs.
+.PHONY: bench-mc-parse
+bench-mc-parse: build/bin/fbcimc.xex
+	$(Q)$(SHELL) tools/bench-mc-parse.sh
+
 .SECONDEXPANSION:
 build/tests/%.stamp: testsuite/tests/%.chk $$(wildcard testsuite/tests/$$*.bas) \
                      $$(wildcard testsuite/tests/$$*.asm) \

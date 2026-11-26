@@ -1174,6 +1174,16 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
         phase_end.push_back((int)rules.size());
     }
 
+    // By-first index: rules sorted by first token, preserving rule order.
+    std::vector<int> first_start(257, 0), first_rules(rules.size());
+    for(auto &r : rules)
+        first_start[r.first + 1]++;
+    for(size_t i = 1; i < first_start.size(); i++)
+        first_start[i] += first_start[i - 1];
+    std::vector<int> first_pos = first_start;
+    for(size_t i = 0; i < rules.size(); i++)
+        first_rules[first_pos[rules[i].first]++] = (int)i;
+
     std::ofstream out(outfile);
     if(!out)
     {
@@ -1194,6 +1204,15 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
     };
     emit_words("mc_phase_start", phase_start);
     emit_words("mc_phase_end", phase_end);
+
+    auto emit_byte_list = [&](const char *name, const std::vector<int> &v) {
+        out << name << ":\n\t.byte ";
+        for(size_t i = 0; i < v.size(); i++)
+            out << (i ? ", " : "") << v[i];
+        out << "\n";
+    };
+    emit_byte_list("mc_first_start", first_start);
+    emit_byte_list("mc_first_rules", first_rules);
 
     auto emit_bytes = [&](const char *name, const std::vector<int> &v) {
         out << name << ":\n\t.byte ";
@@ -1257,6 +1276,7 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
         "mc_rule_count", "mc_phase_count", "mc_phase_start", "mc_phase_end",
         "mc_rule_first", "mc_rule_flags", "mc_rule_slots", "mc_rule_pat_len",
         "mc_rule_rep_len", "mc_rule_pat_lo", "mc_rule_pat_hi",
+        "mc_first_start", "mc_first_rules",
         "mc_rule_rep_lo", "mc_rule_rep_hi", "mc_rule_empty"};
     for(auto e : exports)
         out << ".export " << e << "\n";
