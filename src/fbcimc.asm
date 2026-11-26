@@ -41,7 +41,7 @@
         .import         mc_remove_proc_call_args, mc_for_rewrite
 .ifdef MC_DUMP_IR
         .import         mc_walk_first, mc_walk_next
-        .import         mc_w_tok, mc_w_label
+        .import         mc_w_tok, mc_w_label, mc_w_ptr
         .include        "mc-walker.inc"
 .endif
         .importzp       tmp1, tmp2, tmp3, move_source, move_dest
@@ -97,6 +97,9 @@ mc_target_count:.res    2
 mc_label_order_base: .res 2
 mc_label_order_count: .res 1
 mc_global_labels: .res 1
+mc_dump_i:      .res    1
+mc_dump_size:   .res    1
+mc_dump_lab:    .res    1
 
         .code
 ; Entry point from the MC runtime startup.  The runtime has already opened
@@ -1094,6 +1097,9 @@ dump_item_token:
         jsr     putc
         lda     mc_w_tok
         jsr     print_hex8
+.ifdef MC_DUMP_OPERANDS
+        jsr     mc_dump_operands
+.endif
         lda     #' '
         jsr     putc
 dump_item_next:
@@ -1103,6 +1109,78 @@ dump_item_done:
         lda     #$9B
         jsr     putc
         rts
+
+.ifdef MC_DUMP_OPERANDS
+; Print the current token's operands as :XX, with :L for label operands.
+mc_dump_operands:
+        lda     mc_w_ptr
+        sta     move_source
+        lda     mc_w_ptr+1
+        sta     move_source+1
+        ldx     mc_w_tok
+        lda     mc_tok_size,x
+        cmp     #$FF
+        beq     dump_ops_string
+        cmp     #$FE
+        beq     dump_ops_data
+        sta     mc_dump_size
+        lda     mc_tok_label_offset,x
+        sta     mc_dump_lab
+        lda     #0
+        sta     mc_dump_i
+dump_ops_loop:
+        lda     mc_dump_i
+        cmp     mc_dump_size
+        beq     dump_ops_done
+        cmp     mc_dump_lab
+        bne     dump_ops_byte
+        lda     #':'
+        jsr     putc
+        lda     #'L'
+        jsr     putc
+        lda     mc_dump_i
+        clc
+        adc     #2
+        sta     mc_dump_i
+        jmp     dump_ops_loop
+dump_ops_byte:
+        lda     #':'
+        jsr     putc
+        ldy     mc_dump_i
+        iny
+        lda     (move_source),y
+        jsr     print_hex8
+        inc     mc_dump_i
+        jmp     dump_ops_loop
+dump_ops_string:
+        lda     #':'
+        jsr     putc
+        ldy     #1
+        lda     (move_source),y
+        jsr     print_hex8
+        sta     mc_dump_size
+        lda     #2
+        sta     mc_dump_i
+dump_ops_str_loop:
+        lda     mc_dump_size
+        beq     dump_ops_done
+        lda     #':'
+        jsr     putc
+        ldy     mc_dump_i
+        lda     (move_source),y
+        jsr     print_hex8
+        inc     mc_dump_i
+        dec     mc_dump_size
+        jmp     dump_ops_str_loop
+dump_ops_data:
+        lda     #':'
+        jsr     putc
+        lda     #'?'
+        jsr     putc
+dump_ops_done:
+        rts
+.endif
+
 .endif
 
 .ifdef MC_LABEL_DEBUG

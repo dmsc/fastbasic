@@ -280,7 +280,7 @@ build/bin/fbcimc-dumpfull.xex: $(MC_COMP_DUMPFULL_OBJS) $(MC_TOKEN_OBJS) $(MC_RU
 
 build/obj/mc-comp/fbcimc-dumpfull.o: src/fbcimc.asm | build/obj/mc-comp $(CA65_HOST)
 	$(ECHO) "Assembly MC compiler full dump mode"
-	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_DUMP_IR -D MC_DUMP_FULL -o $@ $<
+	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_DUMP_IR -D MC_DUMP_FULL -D MC_DUMP_OPERANDS -o $@ $<
 
 build/bin/fbcimc.xex: $(MC_COMP_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) $(LIB_MC_INT) | build/bin $(LD65_HOST)
 	$(ECHO) "Linking Atari MC compiler"

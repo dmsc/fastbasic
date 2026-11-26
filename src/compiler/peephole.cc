@@ -1021,7 +1021,8 @@ void do_peephole_rules(std::vector<codew> &code, bool mc)
 }
 
 int dump_code_tokens(const std::vector<codew> &code,
-                     const syntax::sm_list &sl, const std::string &outfile)
+                     const syntax::sm_list &sl, const std::string &outfile,
+                     bool operands)
 {
     std::vector<mc_token_entry> tokens;
     std::string error;
@@ -1041,20 +1042,96 @@ int dump_code_tokens(const std::vector<codew> &code,
         return 1;
     }
     out << std::uppercase << std::hex << std::setfill('0');
-    for(const auto &c : code)
+    auto emit_byte = [&](int v) {
+        out << ':' << std::setw(2) << (v & 0xFF);
+    };
+    for(size_t i = 0; i < code.size(); i++)
     {
-        if(c.is_tok())
+        auto &c = code[i];
+        if(!c.is_tok())
+            continue;
+        auto it = ids.find(c.get_tok());
+        if(it == ids.end())
         {
-            auto it = ids.find(c.get_tok());
-            if(it == ids.end())
+            std::cerr << "dump-code-tokens: unknown token " << c.get_tok()
+                      << "\n";
+            return 1;
+        }
+        out << 'T' << std::setw(2) << it->second;
+        if(operands)
+        {
+            const char *ops = mc_operand_pattern(c.get_tok());
+            if(!ops)
             {
-                std::cerr << "dump-code-tokens: unknown token " << c.get_tok()
+                std::cerr << "dump-code-tokens: no layout for " << c.get_tok()
                           << "\n";
                 return 1;
             }
-            out << 'T' << std::setw(2) << it->second << ' ';
+            size_t p = i + 1;
+            bool ok = true;
+            for(const char *op = ops; *op && ok; op++, p++)
+            {
+                if(p >= code.size())
+                {
+                    ok = false;
+                    break;
+                }
+                auto &o = code[p];
+                switch(*op)
+                {
+                case 'v':
+                    if(!o.is_varn())
+                        ok = false;
+                    else
+                        emit_byte(o.get_varn());
+                    break;
+                case 'b':
+                    if(!o.is_byte())
+                        ok = false;
+                    else
+                        emit_byte(o.get_val());
+                    break;
+                case 'w':
+                    if(!o.is_word())
+                        ok = false;
+                    else
+                    {
+                        int v = o.get_val();
+                        emit_byte(v);
+                        emit_byte(v >> 8);
+                    }
+                    break;
+                case 'l':
+                    if(!o.is_sword())
+                        ok = false;
+                    else
+                        out << ":L";
+                    break;
+                case 's':
+                    if(!o.is_string())
+                        ok = false;
+                    else
+                    {
+                        auto str = o.get_str();
+                        emit_byte(str.size());
+                        for(unsigned char ch : str)
+                            emit_byte(ch);
+                    }
+                    break;
+                default:
+                    ok = false;
+                    break;
+                }
+            }
+            if(!ok)
+            {
+                std::cerr << "dump-code-tokens: unsupported operand for "
+                          << c.get_tok() << " at item " << i << "\n";
+                return 1;
+            }
+            i = p - 1;
         }
-        // Labels are side-table items in the native IR; omit them here.
+        out << ' ';
     }
     out << '\n';
     return 0;

@@ -40,7 +40,7 @@ check_src()
     cat > "$tmp/$name.bas"
     LC_ALL=C awk '{ printf "%s%c", $0, 155 }' "$tmp/$name.bas" > "$tmp/$name.atb"
     if ! FASTBASIC_MC_FULL_FOR=1 FASTBASIC_PEEPHOLE_PHASE3=1 $FB \
-            -mc-dump-ir:"$tmp/$name.host" -c -o "$tmp/$name.asm" \
+            -mc-dump-ir-ops:"$tmp/$name.host" -c -o "$tmp/$name.asm" \
             "$tmp/$name.bas" >/dev/null 2>&1; then
         echo "check-mc-for: $name: host compile failed" >&2
         fail=1
@@ -143,7 +143,7 @@ cp build/tests/mc-loops.atb "$tmp/corpus.atb"
 cp testsuite/tests/mc-loops.bas "$tmp/corpus.bas"
 name=corpus
 if FASTBASIC_MC_FULL_FOR=1 FASTBASIC_PEEPHOLE_PHASE3=1 $FB \
-        -mc-dump-ir:"$tmp/$name.host" -c -o "$tmp/$name.asm" \
+        -mc-dump-ir-ops:"$tmp/$name.host" -c -o "$tmp/$name.asm" \
         "$tmp/$name.bas" >/dev/null 2>&1; then
     atari=$(timeout 20s "$ATARISIM" -b -o noeditor "$FBCIMC_FULL" \
             < "$tmp/$name.atb" 2>/dev/null | tr -d '\233' |

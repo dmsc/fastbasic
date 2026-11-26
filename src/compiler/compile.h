@@ -38,6 +38,7 @@ class compiler
     bool mc;
     bool mc_check;
     std::string mc_dump_ir_file;
+    std::string mc_dump_ir_ops_file;
     unsigned short_text;
 
     compiler();

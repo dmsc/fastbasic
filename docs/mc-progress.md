@@ -1381,3 +1381,9 @@ usage) because the MC runtime removes the interpreter and jump table.
   tokens on a PROC with `IF ... THEN RETURN`; host/Atari PROC ordering still
   differs, but the loop fragment matches.
 - `pi.bas` IR 0x36D, ~74.4M cycles.
+
+## 2026-11-26 — Operand-level FOR conformance
+
+- Added `-mc-dump-ir-ops` on the host and `MC_DUMP_OPERANDS` in the Atari
+  full-dump build.  Tokens now print operand bytes as `:XX`; labels use `:L`.
+- `check-mc-for` compares operands as well as token types for all 12 cases.

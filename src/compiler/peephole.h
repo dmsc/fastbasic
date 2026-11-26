@@ -37,7 +37,8 @@ class sm_list;
 void do_peephole(std::vector<codew> &code, bool mc = false, parse *s = nullptr);
 void do_peephole_rules(std::vector<codew> &code, bool mc = false);
 int dump_code_tokens(const std::vector<codew> &code,
-                     const syntax::sm_list &sl, const std::string &outfile);
+                     const syntax::sm_list &sl, const std::string &outfile,
+                     bool operands = false);
 
 // Host-only generator for the Atari MC compiler: serialize the MC peephole
 // phases, target token IDs and validation result.  Returns 0 on success.
