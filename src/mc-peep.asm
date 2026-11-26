@@ -57,6 +57,7 @@
         .importzp       TOK_BRANCH_NV1, TOK_INCVAR, TOK_DECVAR
         .importzp       TOK_ADD_VAR_STORE, TOK_DIM
         .importzp       TOK_CMP_GT_V, TOK_CMP_LT_V, TOK_SUB_VAR_STORE
+        .importzp       TOK_VAR_FOR_CMP_V, TOK_VAR_FOR_CMP_W
         .importzp       TOK_NUM, TOK_BYTE, TOK_0, TOK_1, TOK_PUSH_NUM
         .importzp       TOK_VAR_LOAD, TOK_PUSH_VAR_LOAD, TOK_VAR_STORE_0
         .importzp       TOK_VAR_USED
@@ -151,8 +152,6 @@ mc_saddr_count: .res    1
 mc_saddr_idx:   .res    1
 mc_saddr_overflow: .res 1
 mc_saddr_live_state: .res 1
-mc_proc_flags:  .res    256
-mc_proc_del:    .res    256
 mc_proc_count:  .res    1
 mc_proc_idx:    .res    1
 mc_proc_prev_off: .res  2
@@ -160,6 +159,10 @@ mc_proc_prev_ok: .res   1
 mc_proc_del_off: .res   2
 mc_proc_label:  .res    1
 mc_proc_overflow: .res  1
+; These passes do not overlap in time, so reuse the const-propagation
+; and SADDR buffers.
+mc_proc_flags = mc_cp_flags
+mc_proc_del = mc_saddr_del
 mc_for_marker:  .res    2
 mc_for_value_off: .res  2
 mc_for_value_tok: .res  1
@@ -176,6 +179,9 @@ mc_for_limit_var: .res  1
 mc_for_limit_is_var: .res 1
 mc_for_step:    .res    1
 mc_for_step_val: .res   2
+mc_for_step_var: .res   1
+mc_for_step_is_var: .res 1
+mc_for_check_var: .res  1
 mc_for_depth:   .res    1
 mc_for_body_label: .res 1
 mc_for_exit_label: .res 1
@@ -407,8 +413,44 @@ mc_for_set_label:
 mfs_done:
         rts
 
-; Build test bytes at mc_new_ir: VAR_LOAD v, CMP_xx_W limit, BRANCH exit.
+; Build test bytes at mc_new_ir.
 mc_for_build_test:
+        lda     mc_for_step_is_var
+        beq     for_test_const_step
+        ; VAR_FOR_CMP_V/W step, loop, limit, exit
+        lda     mc_for_limit_is_var
+        beq     :+
+        lda     #TOK_VAR_FOR_CMP_V
+        bne     :++
+:       lda     #TOK_VAR_FOR_CMP_W
+:       sta     mc_new_ir
+        lda     mc_for_step_var
+        sta     mc_new_ir+1
+        lda     mc_for_var
+        sta     mc_new_ir+2
+        lda     mc_for_limit_is_var
+        beq     :+
+        lda     mc_for_limit_var
+        sta     mc_new_ir+3
+        lda     mc_for_exit_label
+        sta     mc_new_ir+4
+        lda     #0
+        sta     mc_new_ir+5
+        lda     #6
+        sta     mc_m_new_len
+        rts
+:       lda     mc_for_limit
+        sta     mc_new_ir+3
+        lda     mc_for_limit+1
+        sta     mc_new_ir+4
+        lda     mc_for_exit_label
+        sta     mc_new_ir+5
+        lda     #0
+        sta     mc_new_ir+6
+        lda     #7
+        sta     mc_m_new_len
+        rts
+for_test_const_step:
         lda     #TOK_VAR_LOAD
         sta     mc_new_ir
         lda     mc_for_var
@@ -464,6 +506,20 @@ for_test_word:
 
 ; Build update+JUMP at mc_new_ir; returns length in A.
 mc_for_build_next:
+        lda     mc_for_step_is_var
+        beq     for_next_const_step
+        lda     #TOK_VAR_LOAD
+        sta     mc_new_ir
+        lda     mc_for_step_var
+        sta     mc_new_ir+1
+        lda     #TOK_ADD_VAR_STORE
+        sta     mc_new_ir+2
+        lda     mc_for_var
+        sta     mc_new_ir+3
+        sta     mc_new_ir+4
+        lda     #5
+        jmp     for_next_jump
+for_next_const_step:
         lda     mc_for_step_val
         cmp     #1
         bne     :+
@@ -564,7 +620,7 @@ mc_for_check_write:
         cmp     #$FF
         beq     for_wcheck_v1
         jsr     mc_cp_get_varn
-        cmp     mc_for_limit_var
+        cmp     mc_for_check_var
         bne     for_wcheck_v1
         lda     mc_w_tok
         cmp     #TOK_VAR_STORE
@@ -592,7 +648,7 @@ for_wcheck_v1:
         cmp     #$FF
         beq     for_wcheck_no
         jsr     mc_cp_get_varn
-        cmp     mc_for_limit_var
+        cmp     mc_for_check_var
         beq     for_wcheck_yes
 for_wcheck_no:
         clc
@@ -785,7 +841,9 @@ for_lim_var:
         jmp     for_lim_done
 :       jmp     for_next
 for_lim_done:
-        ; step push: any nonzero constant
+        ; step push: constant or variable
+        lda     #0
+        sta     mc_for_step_is_var
         jsr     mc_walk_next
         cmp     #IR_TOKEN
         beq     :+
@@ -798,7 +856,18 @@ for_lim_done:
         beq     for_step_byte
         cmp     #TOK_PUSH_NUM
         beq     for_step_num
+        cmp     #TOK_PUSH_VAR_LOAD
+        beq     for_step_var
         jmp     for_next
+for_step_var:
+        jsr     mc_for_varn0
+        cmp     mc_for_var
+        beq     :+
+        sta     mc_for_step_var
+        lda     #1
+        sta     mc_for_step_is_var
+        jmp     for_step_done
+:       jmp     for_next
 for_step_p1:
         lda     #1
         sta     mc_for_step_val
@@ -877,16 +946,26 @@ for_find_next:
         cmp     #IR_TOKEN
         bne     for_find_next
         lda     mc_for_limit_is_var
-        beq     :+
+        beq     for_no_limit_check
+        lda     mc_for_limit_var
+        sta     mc_for_check_var
         jsr     mc_for_check_write
-        bcc     :+
-        jmp     for_next
-:
+        bcs     for_write_bail
+for_no_limit_check:
+        lda     mc_for_step_is_var
+        beq     for_no_step_check
+        lda     mc_for_step_var
+        sta     mc_for_check_var
+        jsr     mc_for_check_write
+        bcs     for_write_bail
+for_no_step_check:
         lda     mc_w_tok
         cmp     #TOK_FOR
         bne     for_not_for
         inc     mc_for_depth
         jmp     for_find_next
+for_write_bail:
+        jmp     for_next
 for_not_for:
         cmp     #TOK_FOR_EXIT
         bne     for_not_exit

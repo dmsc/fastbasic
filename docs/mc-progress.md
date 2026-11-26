@@ -1341,3 +1341,15 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Added the host post-pass marker cleanup: `FOR_VAR` markers on loops that
   remain generic are removed, leaving the generic initialization intact.
 - `pi.bas` IR 0x371, 40 refs, ~74.2M cycles (~41.4 s).
+
+## 2026-11-26 — Variable-step FOR and buffer reuse
+
+- Added variable-step FOR rewrites: `VAR_FOR_CMP_V/W`, `VAR_LOAD step +
+  ADD_VAR_STORE`, and the same body write checks used for variable limits.
+- Verified constant/variable limits with a variable step against the host
+  full-pass token stream, including the fallback when the body writes the
+  step variable.
+- Reused `mc_cp_flags` for PROC call flags and `mc_saddr_del` for PROC
+  deletions, reclaiming 512 bytes of BSS.  This restores the 2000-line
+  stress case after the FOR additions.
+- `pi.bas` IR 0x371, ~74.2M cycles; heap start `$7B00`.
