@@ -389,7 +389,11 @@ IR_END         end of the IR
 ```
 
 `TOK_DATA` is an `IR_TOKEN` whose length includes the opaque data; the walker
-advances over it without exposing the data bytes.
+advances over it without exposing the data bytes.  The reserved code marker
+(`length == $FFFF`) advances over only the three marker bytes, and
+`TOK_CSTRING` advances over `2 + length` bytes.  DATA labels point inside an
+opaque block, so they are not returned as `IR_LABEL` items; the label-ref
+table still patches references to their data address.
 
 ### 5.2 `bytecode_next`
 
@@ -419,7 +423,9 @@ next_item:
         have_token = 0
         if cur_token == TOK_DATA:
             length = read_word(ir + ir_ptr + 1)
-            ir_ptr += 3 + length
+            ir_ptr += 3 + (length == $FFFF ? 0 : length)
+        else if cur_token == TOK_CSTRING:
+            ir_ptr += 2 + ir[ir_ptr + 1]
         else:
             ir_ptr += 1 + operand_size(layout_table[cur_token])
 
@@ -461,9 +467,14 @@ invocation.  The label-target list is sorted, and the walker advances the
 index monotonically.
 
 The walker must be copyable: the matcher and passes can save/restore the
-walker state for lookahead.  A small `walker_state` block (offset, next-label
-index, `have_token`, current token) is enough; do not keep hidden global
-cursors.
+walker state for lookahead.  `src/mc-walker.asm` keeps the offset, pointer,
+current token, `have_token`, next-label index and item result in BSS.
+
+`build/gen/atari-*/mc-tokens.asm` also emits `mc_tok_size`, a byte table
+indexed by MC token ID.  Normal tokens store their operand byte count;
+`TOK_CSTRING` uses `$FF` (length byte + data) and `TOK_DATA` uses `$FE`
+(handled by the walker).  Label targets are ordered by `mc_sort_label_order`
+at the end of conversion; `mc_w_label` carries the parser label number.
 
 ### 5.3 Label target items
 

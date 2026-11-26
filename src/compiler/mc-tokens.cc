@@ -296,6 +296,36 @@ bool mc_token_table(const syntax::sm_list &sl, std::vector<mc_token_entry> &out,
     return true;
 }
 
+// Returns the number of IR bytes after a token, or a special marker for
+// variable-size operands.  The walker uses 0xFF for CSTRING and 0xFE for
+// TOK_DATA; ordinary tokens fit in a byte.
+static int mc_operand_bytes(const char *ops)
+{
+    int n = 0;
+    for(; *ops; ops++)
+    {
+        switch(*ops)
+        {
+        case 'b':
+        case 'v':
+            n += 1;
+            break;
+        case 'w':
+        case 'l':
+            n += 2;
+            break;
+        case 'f':
+            n += 6;
+            break;
+        case 's':
+            return 0xFF;
+        default:
+            return 0xFF;
+        }
+    }
+    return n;
+}
+
 int dump_mc_tokens(const std::string &outfile, const syntax::sm_list &sl)
 {
     std::vector<mc_token_entry> tokens;
@@ -340,6 +370,30 @@ int dump_mc_tokens(const std::string &outfile, const syntax::sm_list &sl)
         out << ".exportzp " << t.name << "\n";
     out << ".exportzp TOK_MC_BASE\n"
         << ".exportzp TOK_MC_END\n";
+
+    // Operand-size table indexed by MC token ID.  CSTRING and DATA need
+    // their length read from the IR, so they use explicit markers.
+    int table_size = 128 + (int)internal_count;
+    std::vector<int> sizes(table_size, 0);
+    for(const auto &t : tokens)
+    {
+        const char *ops = mc_operand_pattern(t.name);
+        int size = ops ? mc_operand_bytes(ops) : 0;
+        if(t.name == "TOK_DATA")
+            size = 0xFE;
+        sizes[t.id] = size;
+    }
+    out << "\n.segment \"CODE\"\n"
+        << "mc_tok_size:\n";
+    for(int i = 0; i < table_size; i++)
+    {
+        if(i % 16 == 0)
+            out << (i ? "\n" : "") << ".byte ";
+        else
+            out << ", ";
+        out << sizes[i];
+    }
+    out << "\n.export mc_tok_size\n";
     return 0;
 }
 

@@ -1031,3 +1031,17 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Verification: `make test`/`make test-mc` 179/179, bytecode baseline 0/568,
   MC baseline 0/222, 92 tokens, 254 operands, coverage 158/158, no local
   template JMPs.  `fbcimc.xex` is 5,868 bytes, heap starts at `$3900`.
+
+## 2026-11-26 — Atari MC walker and token layout
+
+- `mc-tokens.asm` now emits `mc_tok_size`, a 159-byte operand-size table
+  indexed by MC token ID.  CSTRING uses `$FF`, DATA uses `$FE`; all other
+  tokens store their normal IR operand width.
+- Added `src/mc-walker.asm`: `IR_TOKEN`/`IR_LABEL`/`IR_END` item stream,
+  copyable BSS state, CSTRING/DATA skipping, the `$FFFF` code-marker
+  special case, and monotonic label-target items.
+- Label conversion appends the label-order list; `mc_sort_label_order`
+  insertion-sorts it by target offset.  DATA label targets remain hidden
+  inside the opaque block while references still patch to the data address.
+- `fbcimc.xex` heap starts at `$3C00`; `make check-mc-parse` still passes all
+  136 checks.

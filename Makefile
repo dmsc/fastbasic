@@ -425,7 +425,8 @@ MC_COMP_AS_SRC=\
     src/actions.asm\
     src/errors.asm\
     src/memptr.asm\
-    src/vars.asm
+    src/vars.asm\
+    src/mc-walker.asm
 MC_COMP_OBJS=$(MC_COMP_AS_SRC:src/%.asm=build/obj/mc-comp/%.o)
 MC_TOKEN_OBJS=build/gen/atari-int/mc-tokens.o
 # Objects that may be present from an FB_MC_SHIM build or a previous MC

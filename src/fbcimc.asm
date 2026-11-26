@@ -26,13 +26,20 @@
         .export         bytecode_start, mc_next_line
         .export         mc_ir_end, mc_target_base, mc_ref_base
         .export         mc_ref_count, mc_tables_end
+        .export         mc_label_order_base, mc_label_order_count
         .import         parser_start, parser_alloc_init
         .import         putc, EXE_END
         .import         __HEAP_RUN__
         .importzp       buf_ptr, end_ptr, saved_cpu_stack
         .importzp       opos, var_count, label_count, linenum, bpos, bmax, prog_ptr
         .importzp       var_buf, var_ptr, label_buf, laddr_buf, mem_end, reloc_addr
+        .import         mc_sort_label_order
         .importzp       tmp1, tmp2, tmp3, move_source, move_dest
+.ifdef MC_LABEL_DEBUG
+        .import         mc_walk_first, mc_walk_next
+        .import         mc_w_tok, mc_w_label
+        .include        "mc-walker.inc"
+.endif
 
         .include        "atari.inc"
 
@@ -58,6 +65,9 @@ mc_ir_end:      .res    2
 mc_target_bytes:.res    2
 mc_total_bytes: .res    2
 mc_patch:       .res    2
+mc_target_count:.res    2
+mc_label_order_base: .res 2
+mc_label_order_count: .res 1
 
         .code
 ; Entry point from the MC runtime startup.  The runtime has already opened
@@ -97,10 +107,12 @@ bytecode_start:
         ; relative target/reference tables.
         jsr     mc_convert_labels
         bcs     mc_nomem
+        jsr     mc_sort_label_order
 
 .ifdef MC_LABEL_DEBUG
         jsr     mc_dump_tables
         jsr     mc_dump_ir
+        jsr     mc_dump_walk
 .endif
 
         ; Success: report the parser state for the conformance harness.
@@ -305,7 +317,12 @@ conv_counted:
         sec
         rts
 :
-        ; total = target_bytes + R * 3
+        lda     mc_patch
+        sta     mc_target_count
+        lda     mc_patch+1
+        sta     mc_target_count+1
+
+        ; total = target_bytes + R * 3 + target_count
         lda     mc_ref_count
         sta     tmp2
         lda     mc_ref_count+1
@@ -325,6 +342,13 @@ conv_counted:
         sta     mc_total_bytes
         lda     mc_target_bytes+1
         adc     tmp2+1
+        sta     mc_total_bytes+1
+        clc
+        lda     mc_total_bytes
+        adc     mc_target_count
+        sta     mc_total_bytes
+        lda     mc_total_bytes+1
+        adc     mc_target_count+1
         sta     mc_total_bytes+1
 
         ; Make sure the temporary output tables fit below MEMTOP.
@@ -360,6 +384,14 @@ conv_counted:
         sta     move_dest
         lda     mc_ref_base+1
         sta     move_dest+1
+        ; The label-order list follows the reference table.
+        clc
+        lda     mc_ref_base
+        adc     tmp2
+        sta     tmp1
+        lda     mc_ref_base+1
+        adc     tmp2+1
+        sta     tmp1+1
 
         ; Mark all target kind bytes as unset.
         lda     mc_target_base
@@ -476,6 +508,13 @@ conv_target:
         iny
         lda     #$FF
         sta     (tmp2),y
+        ; Target entries are appended in definition (offset) order.
+        ldy     #0
+        lda     tmp3
+        sta     (tmp1),y
+        inc     tmp1
+        bne     conv_next
+        inc     tmp1+1
 
 conv_next:
         clc
@@ -603,12 +642,21 @@ conv_copied:
         adc     mc_target_bytes+1
         sta     mc_ref_base+1
         clc
-        lda     mc_ref_base
-        adc     mc_ref_count
+        lda     mc_ir_end
+        adc     mc_total_bytes
         sta     mc_tables_end
-        lda     mc_ref_base+1
-        adc     mc_ref_count+1
+        lda     mc_ir_end+1
+        adc     mc_total_bytes+1
         sta     mc_tables_end+1
+        sec
+        lda     mc_tables_end
+        sbc     mc_target_count
+        sta     mc_label_order_base
+        lda     mc_tables_end+1
+        sbc     mc_target_count+1
+        sta     mc_label_order_base+1
+        lda     mc_target_count
+        sta     mc_label_order_count
 
         ; The parser memory now starts after the converted tables.
         lda     mc_tables_end
@@ -635,6 +683,56 @@ conv_fail:
         rts
 
 .ifdef MC_LABEL_DEBUG
+; Print the walker item stream: "Txx " or "Lxx ".
+mc_dump_walk:
+        lda     #'O'
+        jsr     putc
+        lda     mc_label_order_base
+        sta     tmp1
+        lda     mc_label_order_base+1
+        sta     tmp1+1
+        ldy     #0
+ord_loop:
+        cpy     mc_label_order_count
+        beq     ord_done
+        lda     (tmp1),y
+        jsr     print_hex8
+        iny
+        jmp     ord_loop
+ord_done:
+        lda     #$9B
+        jsr     putc
+        jsr     mc_walk_first
+walk_loop:
+        cmp     #IR_END
+        bne     :+
+        jmp     walk_done
+:       cmp     #IR_TOKEN
+        bne     :+
+        jmp     walk_token
+:
+        lda     #'L'
+        jsr     putc
+        lda     mc_w_label
+        jsr     print_hex8
+        lda     #' '
+        jsr     putc
+        jmp     walk_next
+walk_token:
+        lda     #'T'
+        jsr     putc
+        lda     mc_w_tok
+        jsr     print_hex8
+        lda     #' '
+        jsr     putc
+walk_next:
+        jsr     mc_walk_next
+        jmp     walk_loop
+walk_done:
+        lda     #$9B
+        jsr     putc
+        rts
+
 ; Print the converted tables: "T <id> <kind> <offset>" and "R <patch> <target>".
 mc_dump_tables:
         lda     mc_target_base
