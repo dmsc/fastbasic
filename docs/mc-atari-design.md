@@ -580,7 +580,10 @@ folds, `NUM+SUB` negation to `ADD`, constant-address POKE variants, and the
 FOR initial-store rewrite.  Multiply/divide/modulus folds call the same
 `EXE_MUL`, `EXE_DIV`, and `EXE_MOD` runtime handlers used by compiled
 programs instead of duplicating those algorithms in the compiler; the action
-saves and restores `sptr` around the call.  The current byte-wise tail move
+saves and restores `sptr` around the call.  Side-effect-only actions copy the
+matched range unchanged, and the `iochn`/print-color state is reset at each
+label and at the start of each phase, matching the host's per-label state
+reset.  The current byte-wise tail move
 makes many small length changes quadratic, so actions are temporarily limited
 to initial IRs below 2048 bytes (`mc_actions_ok`); larger programs use the
 simpler guard/rule subset.  The Phase 5 gap buffer/batched rewrite must

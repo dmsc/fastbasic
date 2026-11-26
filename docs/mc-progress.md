@@ -1196,3 +1196,19 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Division/modulus by zero keep the host peephole results (signed `1`/`-1`
   for division, the dividend for modulus).
 - 44 label-free programs still match; `pi.bas` IR 0x3F8, ~52M cycles.
+
+## 2026-11-26 — IOCHN and print-color actions
+
+- Ported the stateful `iochn` rules: `CALL` resets the channel, a constant
+  `NUM x IOCHN` is dropped when x is already current (otherwise remembered),
+  and an expression `IOCHN` invalidates the tracked channel unless it was
+  just consumed with a preceding constant.
+- Ported the main and print-char color-tracking rules for
+  `TOK_BYTE_POKE PRINT_COLOR`; duplicate constant color changes are removed
+  in the main phase and short-string expansion can use the tracked color
+  later.
+- Fixed `apply_same_len`: it compared replacements against `$0000` instead
+  of `__HEAP_RUN__ + mc_m_start`, so side-effect-only actions looked like
+  changes and looped forever.
+- 44 label-free programs still match.  `pi.bas` shrinks to IR 0x3E2 and
+  ~50.5M cycles (~28.2 s); a 100-line program is IR 0x1F5, ~16.6M cycles.

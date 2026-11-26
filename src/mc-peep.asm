@@ -48,6 +48,7 @@
         .import         EXE_MUL, EXE_DIV, EXE_MOD
         .import         stack_l, stack_h
         .importzp       sptr
+        .importzp       PRINT_COLOR
         .import         mc_rule_pat_lo, mc_rule_pat_hi
         .import         mc_rule_rep_lo, mc_rule_rep_hi
         .import         mc_first_start, mc_first_rules
@@ -79,6 +80,10 @@ mc_m_pat_left:  .res    1
 mc_m_rep_left:  .res    1
 mc_m_tmp:       .res    1
 mc_math_sptr:   .res    1
+mc_state_color: .res    1
+mc_state_color_pending: .res 1
+mc_state_ioch:  .res    1
+mc_state_ioch_pending: .res 1
 mc_sv_off:      .res    2
 mc_sv_ptr:      .res    2
 mc_sv_tok:      .res    1
@@ -168,10 +173,18 @@ mc_run_phase:
         sta     mc_rule_start
         lda     mc_phase_end,y
         sta     mc_rule_end
+        lda     #0
+        sta     mc_state_color
+        sta     mc_state_color_pending
+        sta     mc_state_ioch
+        sta     mc_state_ioch_pending
         jsr     mc_walk_first
 item_loop:
         cmp     #IR_END
-        beq     phase_done
+        bne     :+
+        jmp     phase_done
+:       cmp     #IR_LABEL
+        beq     reset_state
         cmp     #IR_TOKEN
         bne     next_item
         jsr     mc_save_walk
@@ -210,6 +223,13 @@ no_match:
 next_item:
         jsr     mc_walk_next
         jmp     item_loop
+reset_state:
+        lda     #0
+        sta     mc_state_color
+        sta     mc_state_color_pending
+        sta     mc_state_ioch
+        sta     mc_state_ioch_pending
+        jmp     next_item
 
 matched:
         jsr     mc_apply_rule
@@ -646,6 +666,113 @@ action_mod:
         jsr     EXE_MOD
         jmp     action_restore_store
 
+;;; Side-effect helpers.
+
+; Copy the matched range unchanged; used by state-tracking actions.
+action_keep:
+        sec
+        lda     mc_m_end
+        sbc     mc_m_start
+        sta     mc_m_new_len
+        clc
+        lda     mc_m_start
+        adc     #<__HEAP_RUN__
+        sta     tmp1
+        lda     mc_m_start+1
+        adc     #>__HEAP_RUN__
+        sta     tmp1+1
+        ldy     #0
+action_keep_loop:
+        cpy     mc_m_new_len
+        beq     action_keep_done
+        lda     (tmp1),y
+        sta     mc_new_ir,y
+        iny
+        bne     action_keep_loop
+action_keep_done:
+        sec
+        rts
+
+; TOK_CALL: default channel.
+action_iochn_call:
+        lda     #0
+        sta     mc_state_ioch
+        sta     mc_state_ioch_pending
+        jmp     action_keep
+
+; TOK_NUM x TOK_IOCHN: remember constant channel changes.
+action_iochn_num:
+        lda     mc_cap_lo
+        cmp     mc_state_ioch
+        bne     :+
+        lda     #0
+        sta     mc_m_new_len
+        sec
+        rts
+:       sta     mc_state_ioch
+        lda     #1
+        sta     mc_state_ioch_pending
+        jmp     action_keep
+
+; TOK_IOCHN: an expression channel change is unknown unless it was just
+; consumed with a preceding NUM.
+action_iochn:
+        lda     mc_state_ioch_pending
+        beq     :+
+        lda     #0
+        sta     mc_state_ioch_pending
+        jmp     action_keep
+:       lda     #$FF
+        sta     mc_state_ioch
+        jmp     action_keep
+
+; TOK_NUM x TOK_BYTE_POKE PRINT_COLOR in the main phase: drop a redundant
+; constant color change, otherwise remember it.
+action_main_color_num:
+        lda     mc_cap_lo
+        cmp     mc_state_color
+        bne     :+
+        lda     #0
+        sta     mc_m_new_len
+        sec
+        rts
+:       sta     mc_state_color
+        lda     #1
+        sta     mc_state_color_pending
+        jmp     action_keep
+
+; TOK_BYTE_POKE PRINT_COLOR in the main phase: pending color value is
+; consumed, otherwise the color becomes unknown.
+action_main_color:
+        lda     mc_state_color_pending
+        beq     :+
+        lda     #0
+        sta     mc_state_color_pending
+        jmp     action_keep
+:       lda     #$FF
+        sta     mc_state_color
+        jmp     action_keep
+
+; TOK_NUM x TOK_BYTE_POKE PRINT_COLOR in the print-char phase: remember the
+; color for following short strings.
+action_print_color_num:
+        lda     mc_cap_lo
+        sta     mc_state_color
+        lda     #1
+        sta     mc_state_color_pending
+        jmp     action_keep
+
+; TOK_BYTE_POKE PRINT_COLOR in the print-char phase.
+action_print_color:
+        lda     mc_state_color_pending
+        beq     :+
+        lda     #0
+        sta     mc_state_color_pending
+        jmp     action_keep
+:       lda     #$FF
+        sta     mc_state_color
+        jmp     action_keep
+
 ; NUM x SADDR <span> POKE -> <span> BYTE_POKE x
 action_poke_byte_const:
         jsr     action_append_span
@@ -725,6 +852,9 @@ mc_action_rules:
         .byte 4, 1
         .byte 5, 2
         .byte 6, 3
+        .byte 11, 25
+        .byte 12, 26
+        .byte 13, 27
         .byte 148, 4
         .byte 27, 5
         .byte 142, 6
@@ -735,6 +865,8 @@ mc_action_rules:
         .byte 33, 15
         .byte 46, 16
         .byte 47, 17
+        .byte 36, 28
+        .byte 37, 29
         .byte 43, 22
         .byte 44, 23
         .byte 45, 24
@@ -746,6 +878,8 @@ mc_action_rules:
         .byte 41, 8
         .byte 42, 9
         .byte 109, 10
+        .byte 143, 30
+        .byte 144, 31
         .byte 0
 
 mc_action_handlers:
@@ -756,7 +890,9 @@ mc_action_handlers:
         .word action_ushl, action_shl8, action_sub, action_put
         .word action_and, action_or, action_xor, action_comp0
         .word action_gt_not, action_lt_not, action_mul
-        .word action_div, action_mod
+        .word action_div, action_mod, action_iochn_call
+        .word action_iochn_num, action_iochn, action_main_color_num
+        .word action_main_color, action_print_color_num, action_print_color
 
 ;----------------------------------------------------------------------
 ; Guard dispatch.  The table maps global rule index -> handler ID; handlers
@@ -889,6 +1025,22 @@ guard_w0_byte:
 :       sec
         rts
 
+; capture 0/1 is the PRINT_COLOR byte operand
+guard_b0_print_color:
+        lda     mc_cap_lo
+        cmp     #PRINT_COLOR
+        beq     :+
+        jmp     guard_fail
+:       sec
+        rts
+guard_b1_print_color:
+        lda     mc_cap_lo+1
+        cmp     #PRINT_COLOR
+        beq     :+
+        jmp     guard_fail
+:       sec
+        rts
+
 mc_guard_rules:
         .byte 7, 1
         .byte 17, 2
@@ -915,6 +1067,10 @@ mc_guard_rules:
         .byte 147, 5
         .byte 148, 10
         .byte 142, 11
+        .byte 36, 12
+        .byte 37, 13
+        .byte 143, 12
+        .byte 144, 13
         .byte 0
 
 mc_guard_handlers:
@@ -922,6 +1078,7 @@ mc_guard_handlers:
         .word guard_w0_eq_4, guard_w0_eq_2, guard_w0_eq_1
         .word guard_w0_eq_0, guard_w0_1_v1_v2, guard_w1_1_v0_v2
         .word guard_w2_1_v0_v1, guard_w0_byte, guard_w0_ne_0
+        .word guard_b1_print_color, guard_b0_print_color
 
 ;----------------------------------------------------------------------
 ; Walker state save/restore.
@@ -1446,9 +1603,12 @@ apply_grow:
 
 apply_same_len:
         ; Reject an identical rewrite so the fixed-point loop terminates.
+        clc
         lda     mc_m_start
+        adc     #<__HEAP_RUN__
         sta     tmp2
         lda     mc_m_start+1
+        adc     #>__HEAP_RUN__
         sta     tmp2+1
         lda     #0
         sta     mc_m_tmp
