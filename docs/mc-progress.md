@@ -1387,3 +1387,17 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Added `-mc-dump-ir-ops` on the host and `MC_DUMP_OPERANDS` in the Atari
   full-dump build.  Tokens now print operand bytes as `:XX`; labels use `:L`.
 - `check-mc-for` compares operands as well as token types for all 12 cases.
+
+## 2026-11-26 — First runnable XEX and small code generator
+
+- Added `fbcimc-xextest.xex` / `make check-mc-xex`.
+- The compiler copies its runtime image to $2000, patches `compiled_var_page`
+  and `compiled_num_vars`, and emits one XEX chunk starting at $2000 so the
+  loader runs `start`.
+- Added code generation for `END`, `NUM`, `BYTE`, `0`, `1`, `INT_STR`,
+  `PRINT_STR`, `BYTE_PUT`, `CSTRING`, `VAR_LOAD`, `VAR_STORE`,
+  `VAR_STORE_0`, and no-code markers.
+- CSTRING data is placed at $3000 in a leading XEX chunk.
+- Variables use heap page $80 and direct absolute addressing.
+- `make check-mc-xex` compiles and runs 9 programs in atarisim, verifying
+  their output.

@@ -431,6 +431,7 @@ MC_COMP_AS_SRC=\
 MC_COMP_OBJS=$(MC_COMP_AS_SRC:src/%.asm=build/obj/mc-comp/%.o)
 MC_COMP_DUMP_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-dump.o)
 MC_COMP_DUMPFULL_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-dumpfull.o)
+MC_COMP_XEXTEST_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-xextest.o)
 MC_TOKEN_OBJS=build/gen/atari-int/mc-tokens.o
 MC_RULE_OBJS=build/gen/atari-int/mc-rules.o
 # Objects that may be present from an FB_MC_SHIM build or a previous MC

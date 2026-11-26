@@ -132,6 +132,10 @@ check-mc-peep-simple: build/bin/fbcimc.xex build/bin/fbcimc-dump.xex
 check-mc-for: build/bin/fbcimc-dumpfull.xex build/bin/fastbasic build/tests/mc-loops.atb
 	$(Q)$(SHELL) tools/check-mc-for.sh
 
+.PHONY: check-mc-xex
+check-mc-xex: build/bin/fbcimc-xextest.xex
+	$(Q)$(SHELL) tools/check-mc-xex.sh
+
 .SECONDEXPANSION:
 build/tests/%.stamp: testsuite/tests/%.chk $$(wildcard testsuite/tests/$$*.bas) \
                      $$(wildcard testsuite/tests/$$*.asm) \

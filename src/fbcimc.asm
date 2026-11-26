@@ -35,6 +35,18 @@
         .importzp       var_buf, var_ptr, label_buf, laddr_buf, mem_end, reloc_addr
         .importzp       TOK_DATA, TOK_CSTRING
         .import         mc_sort_label_order
+.ifdef MC_WRITE_XEX
+        .import         start, compiled_var_page, compiled_num_vars
+        .import         __RUNTIME_LOAD__, __RUNTIME_SIZE__
+        .import         EXE_INT_STR, EXE_PRINT_STR
+        .importzp       sptr
+        .import         mc_walk_first, mc_walk_next, mc_w_tok, mc_w_ptr
+        .importzp       TOK_END, TOK_NUM, TOK_BYTE, TOK_0, TOK_1
+        .importzp       TOK_INT_STR, TOK_PRINT_STR, TOK_BYTE_PUT
+        .importzp       TOK_CSTRING, TOK_VAR_LOAD, TOK_VAR_STORE
+        .importzp       TOK_VAR_STORE_0, TOK_VAR_USED, TOK_FOR_VAR
+        .include        "mc-walker.inc"
+.endif
         .import         mc_tok_size, mc_tok_label_offset
         .import         mc_peep_run, mc_rebuild_refs, mc_remove_unused_labels
         .import         mc_const_prop, mc_remove_saddr_saves
@@ -100,6 +112,17 @@ mc_global_labels: .res 1
 mc_dump_i:      .res    1
 mc_dump_size:   .res    1
 mc_dump_lab:    .res    1
+.ifdef MC_WRITE_XEX
+mc_xex_left:    .res    2
+mc_code_buf:    .res    256
+mc_code_len:    .res    2
+mc_gen_err:     .res    1
+mc_data_buf:    .res    256
+mc_data_len:    .res    2
+mc_str_addr:    .res    2
+mc_str_len:     .res    1
+mc_str_idx:     .res    1
+.endif
 
         .code
 ; Entry point from the MC runtime startup.  The runtime has already opened
@@ -157,6 +180,12 @@ bytecode_start:
         bcc     :+
         jmp     mc_nomem
 :       jsr     mc_remove_unused_labels
+
+.ifdef MC_WRITE_XEX
+        jsr     mc_gen_code
+        jsr     mc_write_xex
+        jmp     mc_exit
+.endif
 
 .ifdef MC_DUMP_IR
         jsr     mc_dump_items
@@ -1680,6 +1709,495 @@ mc_read_got:
         adc     ICBLH
         sta     mc_len+1
         jmp     mc_scan
+
+.ifdef MC_WRITE_XEX
+; Temporary Phase 5 bring-up: compile the small supported token subset into a
+; runnable XEX.  The runtime image is copied from the compiler at the same
+; output addresses; the program code is placed at bytecode_start.
+;
+; Supported IR: END, NUM, BYTE, 0, 1, INT_STR, PRINT_STR, BYTE_PUT.
+; Other tokens are reported as unsupported.
+
+mc_emit_code:
+        ldy     mc_code_len
+        sta     mc_code_buf,y
+        inc     mc_code_len
+        bne     :+
+        inc     mc_code_len+1
+:       lda     mc_code_len+1
+        beq     :+
+        lda     #1
+        sta     mc_gen_err
+:       rts
+
+mc_code_operand:
+        tay
+        lda     mc_w_ptr
+        sta     tmp1
+        lda     mc_w_ptr+1
+        sta     tmp1+1
+        lda     (tmp1),y
+        rts
+
+mc_gen_code:
+        lda     #0
+        sta     mc_code_len
+        sta     mc_code_len+1
+        sta     mc_gen_err
+        jsr     mc_walk_first
+mc_gen_loop:
+        cmp     #IR_END
+        bne     :+
+        jmp     mc_gen_done
+:       cmp     #IR_TOKEN
+        beq     mc_gen_token
+        jsr     mc_walk_next
+        jmp     mc_gen_loop
+mc_gen_token:
+        lda     mc_w_tok
+        cmp     #TOK_END
+        bne     :+
+        jmp     mc_gen_end
+:       cmp     #TOK_NUM
+        bne     :+
+        jmp     mc_gen_num
+:       cmp     #TOK_BYTE
+        bne     :+
+        jmp     mc_gen_byte
+:       cmp     #TOK_0
+        bne     :+
+        jmp     mc_gen_0
+:       cmp     #TOK_1
+        bne     :+
+        jmp     mc_gen_1
+:       cmp     #TOK_INT_STR
+        bne     :+
+        jmp     mc_gen_int_str
+:       cmp     #TOK_PRINT_STR
+        bne     :+
+        jmp     mc_gen_print_str
+:       cmp     #TOK_BYTE_PUT
+        bne     :+
+        jmp     mc_gen_byte_put
+:       cmp     #TOK_CSTRING
+        bne     :+
+        jmp     mc_gen_cstring
+:       cmp     #TOK_VAR_LOAD
+        bne     :+
+        jmp     mc_gen_var_load
+:       cmp     #TOK_VAR_STORE
+        bne     :+
+        jmp     mc_gen_var_store
+:       cmp     #TOK_VAR_STORE_0
+        bne     :+
+        jmp     mc_gen_var_store_0
+:       cmp     #TOK_VAR_USED
+        bne     :+
+        jmp     mc_gen_next
+:       cmp     #TOK_FOR_VAR
+        bne     :+
+        jmp     mc_gen_next
+:
+        lda     #1
+        sta     mc_gen_err
+        rts
+mc_gen_end:
+        lda     #$4C
+        jsr     mc_emit_code
+        lda     #<EXE_END
+        jsr     mc_emit_code
+        lda     #>EXE_END
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_num:
+        lda     #$A9
+        jsr     mc_emit_code
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_emit_code
+        lda     #$A2
+        jsr     mc_emit_code
+        lda     #2
+        jsr     mc_code_operand
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_byte:
+        lda     #$A9
+        jsr     mc_emit_code
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_emit_code
+        lda     #$A2
+        jsr     mc_emit_code
+        lda     #0
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_0:
+        lda     #$A9
+        jsr     mc_emit_code
+        lda     #0
+        jsr     mc_emit_code
+        lda     #$AA
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_1:
+        lda     #$A9
+        jsr     mc_emit_code
+        lda     #1
+        jsr     mc_emit_code
+        lda     #$A2
+        jsr     mc_emit_code
+        lda     #0
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_int_str:
+        lda     #$20
+        jsr     mc_emit_code
+        lda     #<EXE_INT_STR
+        jsr     mc_emit_code
+        lda     #>EXE_INT_STR
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_print_str:
+        lda     #$20
+        jsr     mc_emit_code
+        lda     #<EXE_PRINT_STR
+        jsr     mc_emit_code
+        lda     #>EXE_PRINT_STR
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_byte_put:
+        lda     #$A9
+        jsr     mc_emit_code
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_emit_code
+        lda     #$20
+        jsr     mc_emit_code
+        lda     #<putc
+        jsr     mc_emit_code
+        lda     #>putc
+        jsr     mc_emit_code
+        lda     #$A4
+        jsr     mc_emit_code
+        lda     #<sptr
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+; A = varn; set tmp1/tmp2 to $8000 + 2*varn.
+mc_var_addr:
+        asl
+        sta     tmp1
+        lda     #$80
+        adc     #0
+        sta     tmp2
+        rts
+
+; Emit an absolute opcode at tmp1/tmp2 + offset A.
+mc_emit_abs:
+        sta     tmp3
+        lda     tmp1
+        clc
+        adc     tmp3
+        sta     tmp3
+        lda     tmp2
+        adc     #0
+        sta     tmp2
+        lda     tmp3
+        sta     tmp1
+        ; fall through with address in tmp1/tmp2
+        rts
+
+mc_gen_var_load:
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        lda     #$AD
+        jsr     mc_emit_code
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        inc     tmp1
+        bne     :+
+        inc     tmp2
+:       lda     #$AE
+        jsr     mc_emit_code
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+
+mc_gen_var_store:
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        lda     #$8D
+        jsr     mc_emit_code
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        inc     tmp1
+        bne     :+
+        inc     tmp2
+:       lda     #$8E
+        jsr     mc_emit_code
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+
+mc_gen_var_store_0:
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        lda     #$A9
+        jsr     mc_emit_code
+        lda     #0
+        jsr     mc_emit_code
+        lda     #$AA
+        jsr     mc_emit_code
+        lda     #$8D
+        jsr     mc_emit_code
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        inc     tmp1
+        bne     :+
+        inc     tmp2
+:       lda     #$8E
+        jsr     mc_emit_code
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+
+mc_gen_cstring:
+        ; Address of the new string: $3000 + current data length.
+        clc
+        lda     #$00
+        adc     mc_data_len
+        sta     mc_str_addr
+        lda     #$30
+        adc     mc_data_len+1
+        sta     mc_str_addr+1
+
+        ; Destination pointer in tmp1.
+        clc
+        lda     #<mc_data_buf
+        adc     mc_data_len
+        sta     tmp1
+        lda     #>mc_data_buf
+        adc     mc_data_len+1
+        sta     tmp1+1
+        lda     mc_w_ptr
+        sta     move_source
+        lda     mc_w_ptr+1
+        sta     move_source+1
+
+        ; Copy length byte + characters.
+        ldy     #1
+        lda     (move_source),y
+        sta     mc_str_len
+        ldy     #0
+        sta     (tmp1),y
+        lda     mc_str_len
+        beq     mc_gen_cstr_done
+        lda     #1
+        sta     mc_str_idx
+mc_gen_cstr_loop:
+        ldy     mc_str_idx
+        iny
+        lda     (move_source),y
+        ldy     mc_str_idx
+        sta     (tmp1),y
+        inc     mc_str_idx
+        dec     mc_str_len
+        bne     mc_gen_cstr_loop
+mc_gen_cstr_done:
+        ; Advance data length by 1 + string length.
+        ldy     #0
+        lda     (tmp1),y
+        clc
+        adc     #1
+        adc     mc_data_len
+        sta     mc_data_len
+        bcc     :+
+        inc     mc_data_len+1
+:
+        ; Emit the string address.
+        lda     #$A9
+        jsr     mc_emit_code
+        lda     mc_str_addr
+        jsr     mc_emit_code
+        lda     #$A2
+        jsr     mc_emit_code
+        lda     mc_str_addr+1
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_next:
+        jsr     mc_walk_next
+        jmp     mc_gen_loop
+mc_gen_done:
+        rts
+
+; Return the byte at move_source with output patches applied.
+mc_xex_get_byte:
+        lda     move_source
+        cmp     #<compiled_var_page
+        bne     :+
+        lda     move_source+1
+        cmp     #>compiled_var_page
+        bne     :+
+        lda     #$80
+        rts
+:       lda     move_source
+        cmp     #<compiled_num_vars
+        bne     :+
+        lda     move_source+1
+        cmp     #>compiled_num_vars
+        bne     :+
+        lda     var_count
+        rts
+:       lda     move_source
+        cmp     #<(bytecode_start-1)
+        bne     :+
+        lda     move_source+1
+        cmp     #>(bytecode_start-1)
+        bne     :+
+        lda     #0
+        rts
+:       ldy     #0
+        lda     (move_source),y
+        rts
+
+; Write the runtime chunk and the generated code chunk.
+mc_write_xex:
+        .assert __RUNTIME_LOAD__ = $2000, error, "MC runtime must start at $2000"
+        .assert __RUNTIME_SIZE__ < bytecode_start - __RUNTIME_LOAD__, error, "MC runtime overlaps code"
+        lda     mc_gen_err
+        beq     :+
+        lda     #<xex_unsupported
+        ldy     #>xex_unsupported
+        jsr     print_str
+        lda     #$9B
+        jsr     putc
+        rts
+:
+
+        ; Data chunk at $3000 first, so the runtime chunk remains the last
+        ; loaded chunk and the loader starts at $2000.
+        lda     mc_data_len
+        ora     mc_data_len+1
+        beq     xex_no_data
+        lda     #$FF
+        jsr     putc
+        lda     #$FF
+        jsr     putc
+        lda     #$00
+        jsr     putc
+        lda     #$30
+        jsr     putc
+        clc
+        lda     #$00
+        adc     mc_data_len
+        sta     tmp1
+        lda     #$30
+        adc     mc_data_len+1
+        sta     tmp2
+        sec
+        lda     tmp1
+        sbc     #1
+        jsr     putc
+        lda     tmp2
+        sbc     #0
+        jsr     putc
+        ldy     #0
+xex_data_loop:
+        cpy     mc_data_len
+        beq     xex_no_data
+        lda     mc_data_buf,y
+        jsr     putc
+        iny
+        jmp     xex_data_loop
+xex_no_data:
+
+        ; Single chunk $2000 .. code_end.  A single chunk makes the loader
+        ; execute start at $2000; the generated code follows the runtime at
+        ; the compiler's bytecode_start address.
+        clc
+        lda     #<bytecode_start
+        adc     mc_code_len
+        sta     tmp1
+        lda     #>bytecode_start
+        adc     mc_code_len+1
+        sta     tmp2
+        sec
+        lda     tmp1
+        sbc     #1
+        sta     mc_xex_left
+        lda     tmp2
+        sbc     #0
+        sta     mc_xex_left+1
+
+        lda     #$FF
+        jsr     putc
+        lda     #$FF
+        jsr     putc
+        lda     #$00
+        jsr     putc
+        lda     #$20
+        jsr     putc
+        lda     mc_xex_left
+        jsr     putc
+        lda     mc_xex_left+1
+        jsr     putc
+
+        lda     #<__RUNTIME_LOAD__
+        sta     move_source
+        lda     #>__RUNTIME_LOAD__
+        sta     move_source+1
+        sec
+        lda     #<bytecode_start
+        sbc     #<__RUNTIME_LOAD__
+        sta     mc_xex_left
+        lda     #>bytecode_start
+        sbc     #>__RUNTIME_LOAD__
+        sta     mc_xex_left+1
+xex_copy_loop:
+        lda     mc_xex_left
+        ora     mc_xex_left+1
+        beq     xex_code_bytes
+        jsr     mc_xex_get_byte
+        jsr     putc
+        inc     move_source
+        bne     :+
+        inc     move_source+1
+:       lda     mc_xex_left
+        bne     :+
+        dec     mc_xex_left+1
+:       dec     mc_xex_left
+        jmp     xex_copy_loop
+
+xex_code_bytes:
+        ldy     #0
+xex_code_loop:
+        cpy     mc_code_len
+        beq     xex_done
+        lda     mc_code_buf,y
+        jsr     putc
+        iny
+        jmp     xex_code_loop
+xex_done:
+        rts
+
+xex_unsupported: .byte "unsupported MC token", 0
+.endif
+
 
 ; The compiler's IR/variable heap.  The parser grows it up to MEMTOP; the
 ; one reserved byte only defines __HEAP_RUN__/__HEAP_SIZE__ for the linker.

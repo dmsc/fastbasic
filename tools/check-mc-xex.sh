@@ -1,0 +1,106 @@
+#!/bin/sh
+#
+# FastBasic - Fast basic interpreter for the Atari 8-bit computers
+# Copyright (C) 2017-2026 Daniel Serpell
+#
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+
+# Phase 5 bring-up: compile a small supported program to a real XEX and run
+# it in atarisim.  The current code generator handles constants, INT_STR,
+# PRINT_STR, BYTE_PUT and END.
+
+set -eu
+
+FBCIMC=${FBCIMC:-build/bin/fbcimc-xextest.xex}
+ATARISIM=${ATARISIM:-testsuite/mini65/build/atarisim}
+
+if [ ! -f "$FBCIMC" ]; then
+    echo "check-mc-xex: $FBCIMC not found; run make first" >&2
+    exit 1
+fi
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/mc-xex.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT INT TERM
+
+checked=0
+fail=0
+
+run_case()
+{
+    name=$1
+    source=$2
+    expect=$3
+
+    printf '%s\n' "$source" | LC_ALL=C awk '{ printf "%s%c", $0, 155 }'         > "$tmp/$name.atb"
+    if ! timeout 20s "$ATARISIM" -b -o noeditor "$FBCIMC" \
+            < "$tmp/$name.atb" > "$tmp/$name.xex" 2> "$tmp/$name.gen.err"; then
+        echo "check-mc-xex: $name: compiler failed" >&2
+        cat "$tmp/$name.gen.err" >&2
+        fail=1
+        return
+    fi
+    if [ -s "$tmp/$name.gen.err" ]; then
+        echo "check-mc-xex: $name: compiler diagnostics" >&2
+        cat "$tmp/$name.gen.err" >&2
+        fail=1
+        return
+    fi
+    size=$(wc -c < "$tmp/$name.xex")
+    if [ "$size" -lt 32 ]; then
+        echo "check-mc-xex: $name: output too short ($size bytes)" >&2
+        fail=1
+        return
+    fi
+    header=$(od -An -tx1 -N6 "$tmp/$name.xex" | tr -d ' \n')
+    case $header in
+        ffff0020*|ffff0030*) ;;
+        *)
+            echo "check-mc-xex: $name: unexpected XEX header '$header'" >&2
+            fail=1
+            return
+            ;;
+    esac
+
+    if ! timeout 20s "$ATARISIM" -b -o noeditor "$tmp/$name.xex" \
+            > "$tmp/$name.out" 2> "$tmp/$name.err"; then
+        echo "check-mc-xex: $name: emitted program failed to run" >&2
+        cat "$tmp/$name.err" >&2
+        fail=1
+        return
+    fi
+    if [ -s "$tmp/$name.err" ]; then
+        echo "check-mc-xex: $name: runtime diagnostics" >&2
+        cat "$tmp/$name.err" >&2
+        fail=1
+        return
+    fi
+    got=$(od -An -tx1 "$tmp/$name.out" | tr -d ' \n')
+    if [ "$got" != "$expect" ]; then
+        echo "check-mc-xex: $name: expected output '$expect', got '$got'" >&2
+        fail=1
+        return
+    fi
+    checked=$((checked + 1))
+}
+
+run_case one '? 1' '319b'
+run_case zero '? 0' '309b'
+run_case add '? 2+3' '359b'
+run_case word '? 300' '3330309b'
+run_case shortstr '? "Hi"' '48699b'
+run_case string '? "Hey"' '4865799b'
+run_case longstr '? "Hello"' '48656c6c6f9b'
+run_case vars 'A=1
+A=2
+? A' '329b'
+run_case var300 'A=300
+? A' '3330309b'
+
+if [ "$fail" -ne 0 ]; then
+    echo "check-mc-xex: FAILED ($checked cases)" >&2
+    exit 1
+fi
+echo "check-mc-xex: $checked programs compile and run"
