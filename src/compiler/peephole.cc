@@ -1038,6 +1038,231 @@ bool capture_is_operand(char kind, char cap)
 }
 } // namespace
 
+// Emit the MC peephole rules as assembly tables for the Atari matcher.
+// This intentionally mirrors the pattern/replacement construction in
+// dump_mc_peephole(); keep the two paths in sync when rules change.
+int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
+{
+    std::vector<mc_token_entry> token_table;
+    std::string table_error;
+    if(!mc_token_table(sl, token_table, table_error))
+    {
+        std::cerr << "mc-dump-rules: " << table_error << "\n";
+        return 1;
+    }
+    std::map<std::string, int> token_ids;
+    for(const auto &t : token_table)
+        token_ids[t.name] = t.id;
+
+    std::vector<peep_rules> phases;
+    phases.emplace_back("expand-push", make_expand_push_rules());
+    phases.emplace_back("expand-number", make_expand_number_rules());
+    phases.emplace_back("mc-pre", make_mc_pre_rules(true));
+    phases.emplace_back("label-target", make_label_target_rules());
+    phases.emplace_back("iochn", make_iochn_rules());
+    phases.emplace_back("main", make_peephole_rules(true));
+    phases.emplace_back("print-char", make_print_char_rules());
+    phases.emplace_back("shorten-number", make_shorten_number_rules(true));
+    phases.emplace_back("fold-push", make_fold_push_rules());
+    phases.emplace_back("fold-saddr", make_fold_saddr_rules());
+
+    struct asm_rule
+    {
+        int first;
+        int flags;
+        int slots;
+        std::vector<int> pattern;
+        std::vector<int> replacement;
+    };
+    std::vector<asm_rule> rules;
+    std::vector<int> phase_start, phase_end;
+
+    for(auto &phase : phases)
+    {
+        phase_start.push_back((int)rules.size());
+        for(auto &rule : phase.rule_list())
+        {
+            auto items = rule.pattern.describe();
+            std::map<std::string, int> slots;
+            int slot_count = 0;
+            for(auto &i : items)
+                if(i.type != 't' && !i.name.empty() &&
+                   slots.find(i.name) == slots.end())
+                    slots[i.name] = slot_count++;
+
+            // Label/string/span captures need relocation or matching support
+            // that the Phase 2 6502 engine does not have yet.
+            bool phase2_unsupported = false;
+            for(auto &i : items)
+                if(i.type == 'l' || i.type == 'L' || i.type == 's' ||
+                   i.type == 'a' || i.type == 'e' || i.type == 'c')
+                    phase2_unsupported = true;
+
+            std::vector<int> pattern_bytes;
+            for(auto &i : items)
+            {
+                switch(i.type)
+                {
+                case 't':
+                    pattern_bytes.push_back(token_ids[i.value]);
+                    break;
+                case 'w': pattern_bytes.push_back(193); break;
+                case 'W': pattern_bytes.push_back(194); break;
+                case 'c': pattern_bytes.push_back(195); break;
+                case 'b': pattern_bytes.push_back(196); break;
+                case 'B': pattern_bytes.push_back(197); break;
+                case 'v': pattern_bytes.push_back(198); break;
+                case 'l': pattern_bytes.push_back(199); break;
+                case 'L': pattern_bytes.push_back(200); break;
+                case 's': pattern_bytes.push_back(201); break;
+                case 'a': pattern_bytes.push_back(202); break;
+                case 'e':
+                    pattern_bytes.push_back(203);
+                    pattern_bytes.push_back(token_ids[i.value]);
+                    break;
+                default:
+                    continue;
+                }
+                if(i.type != 't')
+                    pattern_bytes.push_back(slots[i.name]);
+            }
+            pattern_bytes.push_back(192); // MATCH_END
+
+            std::vector<int> replacement_bytes;
+            bool has_action = (bool)rule.action;
+            if(!has_action)
+            {
+                for(auto &r : rule.replacement)
+                {
+                    if(r.capture)
+                    {
+                        auto it = slots.find(r.value);
+                        if(it == slots.end())
+                            continue;
+                        if(r.mode == 'w')
+                        {
+                            replacement_bytes.push_back(206);
+                            replacement_bytes.push_back(it->second);
+                        }
+                        else if(r.mode == 'b')
+                        {
+                            replacement_bytes.push_back(207);
+                            replacement_bytes.push_back(it->second);
+                        }
+                        else
+                        {
+                            replacement_bytes.push_back(208);
+                            replacement_bytes.push_back(it->second);
+                        }
+                    }
+                    else
+                    {
+                        auto it = token_ids.find(r.value);
+                        if(it != token_ids.end())
+                            replacement_bytes.push_back(it->second);
+                    }
+                }
+            }
+
+            auto first = token_ids.find(rule.pattern.first());
+            int flags = (has_action ? 1 : 0) | (rule.condition ? 2 : 0) |
+                        (phase2_unsupported ? 4 : 0);
+            rules.push_back({first == token_ids.end() ? 0 : first->second,
+                             flags, slot_count, pattern_bytes,
+                             replacement_bytes});
+        }
+        phase_end.push_back((int)rules.size());
+    }
+
+    std::ofstream out(outfile);
+    if(!out)
+    {
+        std::cerr << "mc-dump-rules: cannot write '" << outfile << "'\n";
+        return 1;
+    }
+    out << "; MC peephole rule tables for the Atari compiler\n"
+        << "; generated from the host rules; do not edit\n"
+        << ".segment \"CODE\"\n"
+        << "mc_rule_count: .byte " << rules.size() << "\n"
+        << "mc_phase_count: .byte " << phases.size() << "\n";
+
+    auto emit_words = [&](const char *name, const std::vector<int> &v) {
+        out << name << ":\n\t.word ";
+        for(size_t i = 0; i < v.size(); i++)
+            out << (i ? ", " : "") << v[i];
+        out << "\n";
+    };
+    emit_words("mc_phase_start", phase_start);
+    emit_words("mc_phase_end", phase_end);
+
+    auto emit_bytes = [&](const char *name, const std::vector<int> &v) {
+        out << name << ":\n\t.byte ";
+        for(size_t i = 0; i < v.size(); i++)
+            out << (i ? ", " : "") << v[i];
+        out << "\n";
+    };
+
+    std::vector<int> firsts, flags, slot_counts, pat_lens, rep_lens;
+    for(auto &r : rules)
+    {
+        firsts.push_back(r.first);
+        flags.push_back(r.flags);
+        slot_counts.push_back(r.slots);
+        pat_lens.push_back((int)r.pattern.size());
+        rep_lens.push_back((int)r.replacement.size());
+    }
+    emit_bytes("mc_rule_first", firsts);
+    emit_bytes("mc_rule_flags", flags);
+    emit_bytes("mc_rule_slots", slot_counts);
+    emit_bytes("mc_rule_pat_len", pat_lens);
+    emit_bytes("mc_rule_rep_len", rep_lens);
+
+    out << "mc_rule_pat_lo:\n\t.byte ";
+    for(size_t i = 0; i < rules.size(); i++)
+        out << (i ? ", <" : "<")
+            << (rules[i].pattern.empty() ? "mc_rule_empty" : "mc_pat_" + std::to_string(i));
+    out << "\nmc_rule_pat_hi:\n\t.byte ";
+    for(size_t i = 0; i < rules.size(); i++)
+        out << (i ? ", >" : ">")
+            << (rules[i].pattern.empty() ? "mc_rule_empty" : "mc_pat_" + std::to_string(i));
+    out << "\nmc_rule_rep_lo:\n\t.byte ";
+    for(size_t i = 0; i < rules.size(); i++)
+        out << (i ? ", <" : "<")
+            << (rules[i].replacement.empty() ? "mc_rule_empty" : "mc_rep_" + std::to_string(i));
+    out << "\nmc_rule_rep_hi:\n\t.byte ";
+    for(size_t i = 0; i < rules.size(); i++)
+        out << (i ? ", >" : ">")
+            << (rules[i].replacement.empty() ? "mc_rule_empty" : "mc_rep_" + std::to_string(i));
+    out << "\nmc_rule_empty: .byte 0\n";
+
+    for(size_t i = 0; i < rules.size(); i++)
+    {
+        if(!rules[i].pattern.empty())
+        {
+            out << "mc_pat_" << i << ":\n\t.byte ";
+            for(size_t j = 0; j < rules[i].pattern.size(); j++)
+                out << (j ? ", " : "") << rules[i].pattern[j];
+            out << "\n";
+        }
+        if(!rules[i].replacement.empty())
+        {
+            out << "mc_rep_" << i << ":\n\t.byte ";
+            for(size_t j = 0; j < rules[i].replacement.size(); j++)
+                out << (j ? ", " : "") << rules[i].replacement[j];
+            out << "\n";
+        }
+    }
+
+    const char *exports[] = {
+        "mc_rule_count", "mc_phase_count", "mc_phase_start", "mc_phase_end",
+        "mc_rule_first", "mc_rule_flags", "mc_rule_slots", "mc_rule_pat_len",
+        "mc_rule_rep_len", "mc_rule_pat_lo", "mc_rule_pat_hi",
+        "mc_rule_rep_lo", "mc_rule_rep_hi", "mc_rule_empty"};
+    for(auto e : exports)
+        out << ".export " << e << "\n";
+    return 0;
+}
+
 int dump_mc_peephole(const std::string &outfile, const syntax::sm_list &sl)
 {
     std::vector<mc_token_entry> token_table;

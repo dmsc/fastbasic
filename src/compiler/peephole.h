@@ -39,3 +39,4 @@ void do_peephole(std::vector<codew> &code, bool mc = false, parse *s = nullptr);
 // Host-only generator for the Atari MC compiler: serialize the MC peephole
 // phases, target token IDs and validation result.  Returns 0 on success.
 int dump_mc_peephole(const std::string &outfile, const syntax::sm_list &sl);
+int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl);

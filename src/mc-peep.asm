@@ -1,0 +1,886 @@
+; FastBasic - Fast basic interpreter for the Atari 8-bit computers
+; Copyright (C) 2017-2026 Daniel Serpell
+;
+; This program is free software; you can redistribute it and/or modify
+; it under the terms of the GNU General Public License as published by
+; the Free Software Foundation; either version 2 of the License, or
+; (at your option) any later version.
+;
+; This program is distributed in the hope that it will be useful,
+; but WITHOUT ANY WARRANTY; without even the implied warranty of
+; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+; GNU General Public License for more details.
+;
+; You should have received a copy of the GNU General Public License along
+; with this program; if not, write to the Free Software Foundation, Inc.,
+; 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+;
+
+; mc-peep.asm: 6502 MC peephole matcher
+; -------------------------------------
+;
+; Phase 2 subset: token literals and MATCH_W/W_ANY, MATCH_B/B_ANY, MATCH_V,
+; MATCH_L.  Rules with guards or actions are skipped.  Replacement supports
+; literal tokens, REPL_W, REPL_B and REPL_RAW.
+;
+; The matcher restarts from the first IR item after every successful rewrite.
+; That is slower than the host engine but keeps the label/reference relocation
+; simple and converges to the same fixed point for the simple subset.
+
+        .export         mc_peep_run
+        .export         mc_m_rule, mc_cap_lo, mc_cap_hi, mc_cap_kind
+
+        .import         mc_walk_first, mc_walk_next
+        .import         mc_w_off, mc_w_ptr, mc_w_tok, mc_w_have
+        .import         mc_w_next, mc_w_label, mc_w_ir_len
+        .import         mc_ir_end, mc_target_base, mc_ref_base
+        .import         mc_label_order_base, mc_label_order_count
+        .import         mc_tables_end, mc_ref_count
+        .import         mc_rule_count, mc_rule_first, mc_rule_flags
+        .import         mc_phase_count, mc_phase_start, mc_phase_end
+        .import         mc_rule_slots, mc_rule_pat_len, mc_rule_rep_len
+        .import         mc_rule_pat_lo, mc_rule_pat_hi
+        .import         mc_rule_rep_lo, mc_rule_rep_hi
+        .importzp       label_count
+        .importzp       tmp1, tmp2, tmp3, move_source, move_dest
+        .import         move_dwn
+        .import         __HEAP_RUN__
+
+        .include        "mc-walker.inc"
+
+        .segment "BSS"
+mc_m_rule:      .res    1
+mc_m_start:     .res    2
+mc_m_end:       .res    2
+mc_m_last:      .res    2
+mc_m_caps:      .res    1
+mc_m_old_end:   .res    2
+mc_m_delta:     .res    1
+mc_m_new_len:   .res    1
+mc_m_old_len:   .res    1
+mc_m_pat:       .res    2
+mc_m_rep:       .res    2
+mc_m_op:        .res    2
+mc_m_pat_left:  .res    1
+mc_m_rep_left:  .res    1
+mc_m_tmp:       .res    1
+mc_sv_off:      .res    2
+mc_sv_ptr:      .res    2
+mc_sv_tok:      .res    1
+mc_sv_have:     .res    1
+mc_sv_next:     .res    1
+mc_sv_label:    .res    1
+mc_sv_ir_len:   .res    2
+mc_cap_kind:    .res    8
+mc_cap_lo:      .res    8
+mc_cap_hi:      .res    8
+mc_new_ir:      .res    64
+mc_phase:       .res    1
+mc_rule_start:  .res    1
+mc_rule_end:    .res    1
+
+        .code
+;----------------------------------------------------------------------
+; Run the simple-rule subset to a fixed point.
+;----------------------------------------------------------------------
+mc_peep_run:
+        lda     #0
+        sta     mc_phase
+phase_loop:
+        lda     mc_phase
+        cmp     mc_phase_count
+        bcs     peep_done
+.ifdef MC_PEEP_PHASE_LIMIT
+        cmp     #MC_PEEP_PHASE_LIMIT
+        bcs     peep_done
+.endif
+        jsr     mc_run_phase
+        inc     mc_phase
+        jmp     phase_loop
+peep_done:
+        rts
+
+; Run one phase range to a fixed point.
+mc_run_phase:
+        lda     mc_phase
+        asl
+        tay
+        lda     mc_phase_start,y
+        sta     mc_rule_start
+        lda     mc_phase_end,y
+        sta     mc_rule_end
+restart:
+        jsr     mc_walk_first
+item_loop:
+        cmp     #IR_END
+        beq     phase_done
+        cmp     #IR_TOKEN
+        bne     next_item
+        jsr     mc_save_walk
+        ldx     mc_rule_start
+try_rule:
+        cpx     mc_rule_end
+        bcs     no_match
+        jsr     mc_restore_walk
+        lda     mc_rule_flags,x
+        bne     next_rule
+        lda     mc_rule_first,x
+        cmp     mc_w_tok
+        bne     next_rule
+        stx     mc_m_rule
+        jsr     mc_match_rule
+        bcs     matched
+        ldx     mc_m_rule
+next_rule:
+        inx
+        jmp     try_rule
+no_match:
+        jsr     mc_restore_walk
+next_item:
+        jsr     mc_walk_next
+        jmp     item_loop
+
+matched:
+        jsr     mc_apply_rule
+        bcs     restart
+        jsr     mc_restore_walk
+        ldx     mc_m_rule
+        jmp     next_rule
+phase_done:
+        rts
+
+;----------------------------------------------------------------------
+; Walker state save/restore.
+;----------------------------------------------------------------------
+mc_save_walk:
+        lda     mc_w_off
+        sta     mc_sv_off
+        lda     mc_w_off+1
+        sta     mc_sv_off+1
+        lda     mc_w_ptr
+        sta     mc_sv_ptr
+        lda     mc_w_ptr+1
+        sta     mc_sv_ptr+1
+        lda     mc_w_tok
+        sta     mc_sv_tok
+        lda     mc_w_have
+        sta     mc_sv_have
+        lda     mc_w_next
+        sta     mc_sv_next
+        lda     mc_w_label
+        sta     mc_sv_label
+        lda     mc_w_ir_len
+        sta     mc_sv_ir_len
+        lda     mc_w_ir_len+1
+        sta     mc_sv_ir_len+1
+        rts
+
+mc_restore_walk:
+        lda     mc_sv_off
+        sta     mc_w_off
+        lda     mc_sv_off+1
+        sta     mc_w_off+1
+        lda     mc_sv_ptr
+        sta     mc_w_ptr
+        lda     mc_sv_ptr+1
+        sta     mc_w_ptr+1
+        lda     mc_sv_tok
+        sta     mc_w_tok
+        lda     mc_sv_have
+        sta     mc_w_have
+        lda     mc_sv_next
+        sta     mc_w_next
+        lda     mc_sv_label
+        sta     mc_w_label
+        lda     mc_sv_ir_len
+        sta     mc_w_ir_len
+        lda     mc_sv_ir_len+1
+        sta     mc_w_ir_len+1
+        rts
+
+;----------------------------------------------------------------------
+; Match one rule.  X = rule number, current walker item is IR_TOKEN.
+; Returns carry set when matched and the replacement is built.
+;----------------------------------------------------------------------
+mc_match_rule:
+        stx     mc_m_tmp
+        lda     mc_w_off
+        sta     mc_m_start
+        lda     mc_w_off+1
+        sta     mc_m_start+1
+
+        ldx     mc_m_tmp
+        lda     mc_rule_pat_lo,x
+        sta     mc_m_pat
+        lda     mc_rule_pat_hi,x
+        sta     mc_m_pat+1
+        lda     mc_rule_rep_lo,x
+        sta     mc_m_rep
+        lda     mc_rule_rep_hi,x
+        sta     mc_m_rep+1
+        lda     mc_rule_pat_len,x
+        sta     mc_m_pat_left
+        lda     mc_rule_rep_len,x
+        sta     mc_m_rep_left
+
+        ; First literal token must match the current item.
+        jsr     mc_pat_fetch
+        cmp     mc_w_tok
+        beq     :+
+        jmp     match_fail
+:
+        lda     mc_w_off
+        sta     mc_m_last
+        lda     mc_w_off+1
+        sta     mc_m_last+1
+        lda     #0
+        sta     mc_m_caps
+        clc
+        lda     mc_w_ptr
+        adc     #1
+        sta     mc_m_op
+        lda     mc_w_ptr+1
+        adc     #0
+        sta     mc_m_op+1
+
+match_loop:
+        lda     mc_m_pat_left
+        bne     :+
+        jmp     match_fail
+:       jsr     mc_pat_fetch
+        cmp     #192
+        bne     :+
+        jmp     match_end
+:       cmp     #193
+        beq     match_w
+        cmp     #194
+        beq     match_w
+        cmp     #196
+        beq     match_b
+        cmp     #197
+        beq     match_b
+        cmp     #198
+        bne     :+
+        jmp     match_v
+:       cmp     #199
+        bne     :+
+        jmp     match_l
+:       cmp     #192
+        bcc     match_literal
+        jmp     match_fail
+
+match_literal:
+        sta     mc_m_tmp
+        jsr     mc_walk_next
+        cmp     #IR_TOKEN
+        beq     :+
+        jmp     match_fail
+:       lda     mc_m_tmp
+        cmp     mc_w_tok
+        beq     :+
+        jmp     match_fail
+:
+        lda     mc_w_off
+        sta     mc_m_last
+        lda     mc_w_off+1
+        sta     mc_m_last+1
+        lda     #0
+        sta     mc_m_caps
+        clc
+        lda     mc_w_ptr
+        adc     #1
+        sta     mc_m_op
+        lda     mc_w_ptr+1
+        adc     #0
+        sta     mc_m_op+1
+        jmp     match_loop
+
+match_w:
+        lda     #1
+        sta     mc_m_caps
+        jsr     mc_pat_slot
+        jsr     mc_operand_word
+        ldx     mc_m_tmp
+        lda     #1
+        sta     mc_cap_kind,x
+        lda     tmp2
+        sta     mc_cap_lo,x
+        lda     tmp2+1
+        sta     mc_cap_hi,x
+        jmp     match_loop
+
+match_b:
+        lda     #1
+        sta     mc_m_caps
+        jsr     mc_pat_slot
+        jsr     mc_operand_byte
+        ldx     mc_m_tmp
+        lda     #2
+        sta     mc_cap_kind,x
+        lda     tmp2
+        sta     mc_cap_lo,x
+        lda     #0
+        sta     mc_cap_hi,x
+        jmp     match_loop
+
+match_v:
+        lda     #1
+        sta     mc_m_caps
+        jsr     mc_pat_slot
+        jsr     mc_operand_byte
+        ldx     mc_m_tmp
+        lda     #3
+        sta     mc_cap_kind,x
+        lda     tmp2
+        sta     mc_cap_lo,x
+        lda     #0
+        sta     mc_cap_hi,x
+        jmp     match_loop
+
+match_l:
+        lda     #1
+        sta     mc_m_caps
+        jsr     mc_pat_slot
+        jsr     mc_operand_word
+        ldx     mc_m_tmp
+        lda     #4
+        sta     mc_cap_kind,x
+        lda     tmp2
+        sta     mc_cap_lo,x
+        lda     tmp2+1
+        sta     mc_cap_hi,x
+        jmp     match_loop
+
+match_end:
+        lda     mc_m_caps
+        beq     end_token_only
+        jsr     mc_walk_next
+        lda     mc_w_off
+        sta     mc_m_end
+        lda     mc_w_off+1
+        sta     mc_m_end+1
+        jmp     end_range
+end_token_only:
+        clc
+        lda     mc_m_last
+        adc     #1
+        sta     mc_m_end
+        lda     mc_m_last+1
+        adc     #0
+        sta     mc_m_end+1
+end_range:
+        jsr     mc_build_replacement
+        bcs     match_ok
+match_fail:
+        clc
+        rts
+match_ok:
+        sec
+        rts
+
+; Fetch pattern byte and advance the pattern pointer.
+mc_pat_fetch:
+        lda     mc_m_pat
+        sta     tmp1
+        lda     mc_m_pat+1
+        sta     tmp1+1
+        ldy     #0
+        lda     (tmp1),y
+        inc     mc_m_pat
+        bne     :+
+        inc     mc_m_pat+1
+:       dec     mc_m_pat_left
+        rts
+
+; Fetch a capture slot number into mc_m_tmp.
+mc_pat_slot:
+        jsr     mc_pat_fetch
+        sta     mc_m_tmp
+        rts
+
+; Read a word operand at mc_m_op, advance by two.
+mc_operand_word:
+        lda     mc_m_op
+        sta     tmp1
+        lda     mc_m_op+1
+        sta     tmp1+1
+        ldy     #0
+        lda     (tmp1),y
+        sta     tmp2
+        iny
+        lda     (tmp1),y
+        sta     tmp2+1
+        clc
+        lda     mc_m_op
+        adc     #2
+        sta     mc_m_op
+        bcc     :+
+        inc     mc_m_op+1
+:       rts
+
+; Read a byte operand at mc_m_op, advance by one.
+mc_operand_byte:
+        lda     mc_m_op
+        sta     tmp1
+        lda     mc_m_op+1
+        sta     tmp1+1
+        ldy     #0
+        lda     (tmp1),y
+        sta     tmp2
+        clc
+        lda     mc_m_op
+        adc     #1
+        sta     mc_m_op
+        bcc     :+
+        inc     mc_m_op+1
+:       rts
+
+;----------------------------------------------------------------------
+; Build the replacement bytes into mc_new_ir.
+; Returns carry set when built, clear for unsupported opcodes.
+;----------------------------------------------------------------------
+mc_build_replacement:
+        lda     #0
+        sta     mc_m_new_len
+build_loop:
+        lda     mc_m_rep_left
+        beq     build_done
+        jsr     mc_rep_fetch
+        cmp     #192
+        bcs     build_special
+        jsr     mc_emit_byte
+        jmp     build_loop
+build_special:
+        cmp     #206
+        beq     build_w
+        cmp     #207
+        beq     build_b
+        cmp     #208
+        beq     build_raw
+        clc
+        rts
+build_w:
+        jsr     mc_rep_slot
+        ldx     mc_m_tmp
+        lda     mc_cap_lo,x
+        jsr     mc_emit_byte
+        lda     mc_cap_hi,x
+        jsr     mc_emit_byte
+        jmp     build_loop
+build_b:
+        jsr     mc_rep_slot
+        ldx     mc_m_tmp
+        lda     mc_cap_lo,x
+        jsr     mc_emit_byte
+        jmp     build_loop
+build_raw:
+        jsr     mc_rep_slot
+        ldx     mc_m_tmp
+        lda     mc_cap_kind,x
+        cmp     #1
+        beq     build_raw_word
+        cmp     #4
+        beq     build_raw_word
+        lda     mc_cap_lo,x
+        jsr     mc_emit_byte
+        jmp     build_loop
+build_raw_word:
+        lda     mc_cap_lo,x
+        jsr     mc_emit_byte
+        lda     mc_cap_hi,x
+        jsr     mc_emit_byte
+        jmp     build_loop
+build_done:
+        sec
+        rts
+
+mc_rep_fetch:
+        lda     mc_m_rep
+        sta     tmp1
+        lda     mc_m_rep+1
+        sta     tmp1+1
+        ldy     #0
+        lda     (tmp1),y
+        inc     mc_m_rep
+        bne     :+
+        inc     mc_m_rep+1
+:       dec     mc_m_rep_left
+        rts
+
+mc_rep_slot:
+        jsr     mc_rep_fetch
+        sta     mc_m_tmp
+        rts
+
+; Append A to mc_new_ir, increment mc_m_new_len.
+mc_emit_byte:
+        ldy     mc_m_new_len
+        sta     mc_new_ir,y
+        inc     mc_m_new_len
+        rts
+
+;----------------------------------------------------------------------
+; Apply the built replacement.  Returns carry set when the IR changed.
+;----------------------------------------------------------------------
+mc_apply_rule:
+        sec
+        lda     mc_m_end
+        sbc     mc_m_start
+        sta     mc_m_old_len
+        lda     mc_m_end+1
+        sbc     mc_m_start+1
+        bne     apply_noop
+        lda     mc_m_old_len
+        cmp     #32
+        bcs     apply_noop
+        lda     mc_m_new_len
+        cmp     #32
+        bcs     apply_noop
+
+        jsr     mc_calc_old_end
+
+        sec
+        lda     mc_m_new_len
+        sbc     mc_m_old_len
+        sta     mc_m_delta
+        beq     apply_same_len
+        bcs     apply_grow
+
+        ; Adjust the table contents while the base pointers still refer to
+        ; the old table positions; the following tail move carries them.
+        jsr     mc_adjust_targets
+        jsr     mc_adjust_refs
+        ; Shrink: move the tail down by the magnitude of delta.
+        lda     mc_m_delta
+        eor     #$FF
+        clc
+        adc     #1
+        sta     tmp3
+        jsr     mc_move_tail_down
+        jmp     apply_copy
+
+apply_grow:
+        jsr     mc_adjust_targets
+        jsr     mc_adjust_refs
+        jsr     mc_move_tail_up
+        jmp     apply_copy
+
+apply_same_len:
+        ; Reject an identical rewrite so the fixed-point loop terminates.
+        lda     mc_m_start
+        sta     tmp2
+        lda     mc_m_start+1
+        sta     tmp2+1
+        lda     #0
+        sta     mc_m_tmp
+apply_cmp_loop:
+        lda     mc_m_tmp
+        cmp     mc_m_new_len
+        beq     apply_noop
+        ldy     mc_m_tmp
+        lda     (tmp2),y
+        cmp     mc_new_ir,y
+        bne     apply_copy
+        inc     mc_m_tmp
+        jmp     apply_cmp_loop
+
+apply_noop:
+        clc
+        rts
+
+apply_copy:
+        clc
+        lda     mc_m_start
+        adc     #<__HEAP_RUN__
+        sta     move_dest
+        lda     mc_m_start+1
+        adc     #>__HEAP_RUN__
+        sta     move_dest+1
+        ldy     #0
+copy_new:
+        cpy     mc_m_new_len
+        beq     apply_offsets
+        lda     mc_new_ir,y
+        sta     (move_dest),y
+        iny
+        bne     copy_new
+        inc     move_dest+1
+        jmp     copy_new
+
+apply_offsets:
+        jsr     mc_shift_state
+        sec
+        rts
+
+; Compute mc_m_old_end = mc_m_start + mc_m_old_len.
+mc_calc_old_end:
+        clc
+        lda     mc_m_start
+        adc     mc_m_old_len
+        sta     mc_m_old_end
+        lda     mc_m_start+1
+        adc     #0
+        sta     mc_m_old_end+1
+        rts
+
+; Move [old_end, tables_end) up by delta.
+mc_move_tail_up:
+        jsr     mc_calc_old_end
+        ; absolute source = __HEAP_RUN__ + old_end
+        clc
+        lda     mc_m_old_end
+        adc     #<__HEAP_RUN__
+        sta     move_source
+        sta     tmp3
+        lda     mc_m_old_end+1
+        adc     #>__HEAP_RUN__
+        sta     move_source+1
+        sta     tmp3+1
+        ; dest = source + delta
+        clc
+        lda     tmp3
+        adc     mc_m_delta
+        sta     move_dest
+        lda     tmp3+1
+        adc     #0
+        sta     move_dest+1
+        ; length = tables_end - source
+        sec
+        lda     mc_tables_end
+        sbc     move_source
+        sta     tmp1
+        lda     mc_tables_end+1
+        sbc     move_source+1
+        sta     tmp2
+        lda     tmp1
+        ldx     tmp2
+        jsr     move_dwn
+        rts
+
+; Move [old_end, tables_end) down by tmp3 bytes.
+mc_move_tail_down:
+        jsr     mc_calc_old_end
+        clc
+        lda     mc_m_old_end
+        adc     #<__HEAP_RUN__
+        sta     move_source
+        sta     tmp1
+        lda     mc_m_old_end+1
+        adc     #>__HEAP_RUN__
+        sta     move_source+1
+        sta     tmp1+1
+        sec
+        lda     tmp1
+        sbc     tmp3
+        sta     move_dest
+        lda     tmp1+1
+        sbc     #0
+        sta     move_dest+1
+        sec
+        lda     mc_tables_end
+        sbc     move_source
+        sta     tmp1
+        lda     mc_tables_end+1
+        sbc     move_source+1
+        sta     tmp2
+        ldy     #0
+move_down_loop:
+        lda     tmp1
+        ora     tmp2
+        beq     move_down_done
+        lda     (move_source),y
+        sta     (move_dest),y
+        iny
+        bne     :+
+        inc     move_source+1
+        inc     move_dest+1
+:       lda     tmp1
+        bne     :+
+        dec     tmp2
+:       dec     tmp1
+        jmp     move_down_loop
+move_down_done:
+        rts
+
+; Add signed delta in mc_m_delta to tmp2.
+mc_add_delta:
+        lda     mc_m_delta
+        bmi     add_delta_neg
+        clc
+        lda     tmp2
+        adc     mc_m_delta
+        sta     tmp2
+        lda     tmp2+1
+        adc     #0
+        sta     tmp2+1
+        rts
+add_delta_neg:
+        eor     #$FF
+        clc
+        adc     #1
+        sta     mc_m_pat_left
+        sec
+        lda     tmp2
+        sbc     mc_m_pat_left
+        sta     tmp2
+        lda     tmp2+1
+        sbc     #0
+        sta     tmp2+1
+        rts
+
+; Shift target offsets at or after old_end.
+mc_adjust_targets:
+        lda     mc_target_base
+        sta     tmp1
+        lda     mc_target_base+1
+        sta     tmp1+1
+        ldx     #0
+target_loop:
+        cpx     label_count
+        beq     target_done
+        ldy     #2
+        lda     (tmp1),y
+        cmp     #$FE
+        beq     target_next
+        ldy     #0
+        lda     (tmp1),y
+        sta     tmp2
+        iny
+        lda     (tmp1),y
+        sta     tmp2+1
+        lda     tmp2
+        cmp     mc_m_old_end
+        lda     tmp2+1
+        sbc     mc_m_old_end+1
+        bcc     target_next
+        jsr     mc_add_delta
+        ldy     #0
+        lda     tmp2
+        sta     (tmp1),y
+        iny
+        lda     tmp2+1
+        sta     (tmp1),y
+target_next:
+        clc
+        lda     tmp1
+        adc     #3
+        sta     tmp1
+        bcc     :+
+        inc     tmp1+1
+:       inx
+        jmp     target_loop
+target_done:
+        rts
+
+; Shift reference patch offsets at or after old_end.
+mc_adjust_refs:
+        lda     mc_ref_base
+        sta     tmp1
+        lda     mc_ref_base+1
+        sta     tmp1+1
+        lda     mc_ref_count
+        sta     mc_m_tmp
+        lda     mc_ref_count+1
+        sta     mc_m_rep_left
+ref_loop:
+        lda     mc_m_tmp
+        ora     mc_m_rep_left
+        beq     ref_done
+        ldy     #0
+        lda     (tmp1),y
+        sta     tmp2
+        iny
+        lda     (tmp1),y
+        sta     tmp2+1
+        lda     tmp2
+        cmp     mc_m_old_end
+        lda     tmp2+1
+        sbc     mc_m_old_end+1
+        bcc     ref_next
+        jsr     mc_add_delta
+        ldy     #0
+        lda     tmp2
+        sta     (tmp1),y
+        iny
+        lda     tmp2+1
+        sta     (tmp1),y
+ref_next:
+        clc
+        lda     tmp1
+        adc     #3
+        sta     tmp1
+        bcc     :+
+        inc     tmp1+1
+:
+        lda     mc_m_tmp
+        bne     :+
+        dec     mc_m_rep_left
+:       dec     mc_m_tmp
+        jmp     ref_loop
+ref_done:
+        rts
+
+; Shift all table pointers and lengths by signed delta.
+mc_shift_state:
+        lda     mc_ir_end
+        sta     tmp2
+        lda     mc_ir_end+1
+        sta     tmp2+1
+        jsr     mc_add_delta
+        lda     tmp2
+        sta     mc_ir_end
+        lda     tmp2+1
+        sta     mc_ir_end+1
+
+        lda     mc_target_base
+        sta     tmp2
+        lda     mc_target_base+1
+        sta     tmp2+1
+        jsr     mc_add_delta
+        lda     tmp2
+        sta     mc_target_base
+        lda     tmp2+1
+        sta     mc_target_base+1
+
+        lda     mc_ref_base
+        sta     tmp2
+        lda     mc_ref_base+1
+        sta     tmp2+1
+        jsr     mc_add_delta
+        lda     tmp2
+        sta     mc_ref_base
+        lda     tmp2+1
+        sta     mc_ref_base+1
+
+        lda     mc_label_order_base
+        sta     tmp2
+        lda     mc_label_order_base+1
+        sta     tmp2+1
+        jsr     mc_add_delta
+        lda     tmp2
+        sta     mc_label_order_base
+        lda     tmp2+1
+        sta     mc_label_order_base+1
+
+        lda     mc_tables_end
+        sta     tmp2
+        lda     mc_tables_end+1
+        sta     tmp2+1
+        jsr     mc_add_delta
+        lda     tmp2
+        sta     mc_tables_end
+        lda     tmp2+1
+        sta     mc_tables_end+1
+
+        lda     mc_w_ir_len
+        sta     tmp2
+        lda     mc_w_ir_len+1
+        sta     tmp2+1
+        jsr     mc_add_delta
+        lda     tmp2
+        sta     mc_w_ir_len
+        lda     tmp2+1
+        sta     mc_w_ir_len+1
+        rts
+
+; vi:syntax=asm_ca65

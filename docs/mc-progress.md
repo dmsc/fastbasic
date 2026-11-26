@@ -1045,3 +1045,22 @@ usage) because the MC runtime removes the interpreter and jump table.
   inside the opaque block while references still patch to the data address.
 - `fbcimc.xex` heap starts at `$3C00`; `make check-mc-parse` still passes all
   136 checks.
+
+## 2026-11-26 — Atari MC simple peephole engine
+
+- Added `-mc-dump-rules:<file>` and generated `mc-rules.asm` tables for the
+  Atari compiler: rule first token, flags, slot count, pattern/replacement
+  pointers and bytes, plus phase start/end ranges.  INT rules link into
+  `fbcimc.xex`.
+- Added `src/mc-peep.asm`: literal token matching, MATCH_W/W_ANY/B/B_ANY/V/L,
+  an 8-slot capture array, REPL_W/B/RAW replacement, and IR relocation
+  (moving the tail and updating target/ref offsets, table bases and lengths).
+- Token-only patterns keep the final token's operands outside the rewrite
+  range; captured operands are replaced with the token.  The matcher restarts
+  from the first item after each rewrite and runs phases in host order.
+- Rules with guards/actions or label/string/span captures are marked and
+  skipped until the full guard/action and relocation work lands.  Host
+  `FASTBASIC_PEEPHOLE_PHASE2=1` filters to the same subset for comparison.
+- Int corpus statuses remain 81 successes/47 expected errors with no
+  timeouts; label/reference counts are unchanged.  `fbcimc.xex` heap starts
+  at `$4E00`.

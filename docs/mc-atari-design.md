@@ -507,12 +507,19 @@ before the `TOK_DATA` token, because the DATA label is a valid target for
 Generated from the cross-compiler sources:
 
 - token enum, layout table, internal tokens;
-- per phase/rule: phase, rule ID, first token, pattern bytes, replacement
-  bytes or action ID, capture slots/kinds, guard ID, source text;
-- stable guard/action IDs and a manifest mapping each ID to its 6502 routine
-  and source rule.
+- per phase/rule: phase range, rule ID, first token, pattern bytes,
+  replacement bytes or action ID, capture slot count, guard/action flags;
+- `build/gen/atari-int/mc-rules.asm` contains:
+  `mc_phase_start/end`, `mc_rule_first/flags/slots`,
+  `mc_rule_pat_len/rep_len`, byte pointer arrays `mc_rule_pat_lo/hi` and
+  `mc_rule_rep_lo/hi`, and the payload bytes;
+- `mc_rule_flags`: bit 0 = action, bit 1 = guard, bit 2 = capture kind not
+  yet supported by the Phase 2 matcher (label/string/span).  The matcher
+  skips any nonzero flag.
 
 The host checks that every nonzero guard/action ID has an implementation.
+`FASTBASIC_PEEPHOLE_PHASE2=1` filters the host to the same subset for
+conformance experiments.
 
 ### 6.2 Pattern bytecode
 
@@ -534,13 +541,14 @@ The host checks that every nonzero guard/action ID has an implementation.
 205         ACTION        + action id
 ```
 
-The matcher walks items with the callable walker.  Token-only patterns leave
-the token's operands outside the match; the rewrite primitive must not erase
-them.
-
-Capture slots store kind, start/end item positions, numeric value and the
-label flag.  `%W` is `%w` and `%B` is `%b` on the Atari: all symbols are
-resolved numbers.
+The matcher walks items with the callable walker.  A token-only pattern
+leaves the final token's operands outside the match; the rewrite primitive
+must not erase them.  If a token's operands are captured, the replacement
+range ends after the token and its operands.  The Phase 2 engine implements
+literals, `MATCH_W/W_ANY/B/B_ANY/V/L`, `MATCH_END`, and 8 capture slots
+holding kind plus a 16-bit value.  `%W` is `%w` and `%B` is `%b` on the
+Atari: all symbols are resolved numbers.  `MATCH_L_MARK/S/ANY/SPAN` remain
+for Phase 3.
 
 ### 6.3 Replacement encoding
 
@@ -552,16 +560,16 @@ resolved numbers.
 ```
 
 Simple replacements contain tokens and captures only; there are no literal
-operand values in the current rule set.  `REPL_RAW` must consult the capture
-kind:
+operand values in the current rule set.  The Phase 2 engine implements
+`REPL_W`, `REPL_B` and `REPL_RAW` for word/byte/variable captures.  Rules
+with label/string/span captures are skipped until the Phase 3 relocation
+work, so `REPL_RAW` label fixups are not yet reachable.
 
-- word/byte: emit the captured bytes;
-- label: emit a label patch and update the label table;
-- variable: emit the variable ID and record a variable fixup;
-- string/span: emit the captured bytes/items.
-
-`REPL_W`/`REPL_B` emit a new numeric operand; the relocator must not treat it
-as a label.
+When a rewrite changes the IR length, the tail and tables move by the signed
+delta, then target/reference offsets at or after the old range end are
+adjusted.  Table base pointers and `mc_ir_end`/`mc_tables_end` move with the
+tail.  Token-only patterns leave the final token's operands outside the
+range, so their patch offsets shift only if they follow the replaced bytes.
 
 ### 6.4 `%e` span checks
 

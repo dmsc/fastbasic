@@ -50,6 +50,7 @@ static int show_help()
                  " -mc\t\tcompile to machine code (XEX targets)\n"
                  " -mc-check\tverify MC operand table against the token stream\n"
                  " -mc-dump-peephole:<file>\tdump MC peephole tables for the Atari compiler\n"
+                 " -mc-dump-rules:<file>\tdump MC peephole rules as assembly tables\n"
                  " -mc-dump-tokens:<file>\tdump MC token enum for the Atari compiler\n"
                  " -c\t\tonly compile to assembler, don't produce binary\n"
                  " -keep\t\tkeep intermediate files on compilation\n"
@@ -117,6 +118,7 @@ int main(int argc, char **argv)
     std::string listing_ext = ".list";
     std::string dump_peephole_file;
     std::string dump_tokens_file;
+    std::string dump_rules_file;
     compiler comp;
     std::vector<std::string> link_opts;
     std::vector<std::string> asm_opts = {"-g"};
@@ -209,6 +211,11 @@ int main(int argc, char **argv)
                 arg.rfind("-mc-dump-tokens=", 0) == 0)
         {
             dump_tokens_file = arg.substr(16);
+        }
+        else if(arg.rfind("-mc-dump-rules:", 0) == 0 ||
+                arg.rfind("-mc-dump-rules=", 0) == 0)
+        {
+            dump_rules_file = arg.substr(15);
         }
         else if(arg == "-g")
             do_listing = true;
@@ -324,6 +331,8 @@ int main(int argc, char **argv)
         return dump_mc_peephole(dump_peephole_file, tgt.sl());
     if(!dump_tokens_file.empty())
         return dump_mc_tokens(dump_tokens_file, tgt.sl());
+    if(!dump_rules_file.empty())
+        return dump_mc_rules(dump_rules_file, tgt.sl());
     if(!bas_files.size() && !asm_files.size() && !link_files.size())
         return show_error("missing input file name");
     if(next_is_output)

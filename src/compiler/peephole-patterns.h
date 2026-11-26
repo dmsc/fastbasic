@@ -503,6 +503,19 @@ class peep_rule
     }
 };
 
+// Phase 2 6502 matcher subset: no guards/actions and only operand captures
+// that do not need label relocation or variable-size scanning.
+static inline bool mc_phase2_rule(const peep_rule &r)
+{
+    if(r.condition || r.action)
+        return false;
+    for(auto &i : r.pattern.describe())
+        if(i.type == 'l' || i.type == 'L' || i.type == 's' ||
+           i.type == 'a' || i.type == 'e' || i.type == 'c')
+            return false;
+    return true;
+}
+
 class peep_rules
 {
   private:
@@ -514,6 +527,12 @@ class peep_rules
     peep_rules(std::string n, std::vector<peep_rule> r)
         : name(std::move(n)), rules(std::move(r))
     {
+        if(std::getenv("FASTBASIC_PEEPHOLE_PHASE2"))
+            rules.erase(std::remove_if(rules.begin(), rules.end(),
+                                       [](const peep_rule &x) {
+                                           return !mc_phase2_rule(x);
+                                       }),
+                        rules.end());
         for(size_t i = 0; i < rules.size(); i++)
             by_first[rules[i].pattern.first()].push_back(i);
         if(peep_debug_enabled())

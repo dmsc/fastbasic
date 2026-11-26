@@ -37,6 +37,7 @@ fi
 FB="build/bin/fastbasic -target-path:compiler -syntax-path:src/syntax"
 $FB -t:atari-int -mc-dump-peephole:"$TMP/dump"
 $FB -t:atari-int -mc-dump-tokens:"$TMP/tokens.asm"
+$FB -t:atari-int -mc-dump-rules:"$TMP/rules.asm"
 
 grep -q '^# token-layout: id name layout origin$' "$TMP/dump"
 grep -q '^# validator-errors: 0$' "$TMP/dump"
@@ -50,6 +51,14 @@ if [ -z "$rules" ] || [ "$rules" -lt 100 ]; then
     echo "check-mc-peephole: unexpected rule count '$rules'" >&2
     exit 1
 fi
+asm_rules=$(sed -n 's/^mc_rule_count: \.byte \([0-9][0-9]*\)$/\1/p' "$TMP/rules.asm")
+if [ "$asm_rules" != "$rules" ]; then
+    echo "check-mc-peephole: asm rule count '$asm_rules' != dump '$rules'" >&2
+    exit 1
+fi
+grep -q '^mc_phase_count: \.byte 10$' "$TMP/rules.asm"
+grep -q '^mc_rule_pat_lo:$' "$TMP/rules.asm"
+grep -q '^mc_rule_rep_hi:$' "$TMP/rules.asm"
 parser_count=$(sed -n 's/^# target tokens: parser \([0-9][0-9]*\), internal \([0-9][0-9]*\)$/\1/p' "$TMP/dump")
 internal_count=$(sed -n 's/^# target tokens: parser \([0-9][0-9]*\), internal \([0-9][0-9]*\)$/\2/p' "$TMP/dump")
 if [ -z "$parser_count" ] || [ -z "$internal_count" ] || [ "$internal_count" -eq 0 ]; then
@@ -94,13 +103,14 @@ EOF
 cat > "$TMP/test.cfg" <<'EOF'
 MEMORY {
     ZP: start = $80, size = $80, type = rw, define = yes;
-    MAIN: start = $2000, size = $100, file = %O, type = rw;
+    MAIN: start = $2000, size = $4000, file = %O, type = rw;
 }
 SEGMENTS {
     CODE: load = MAIN, type = ro;
 }
 EOF
 build/bin/ca65 -t atari -I build/gen/int -o "$TMP/test.o" "$TMP/test.asm"
-build/bin/ld65 -C "$TMP/test.cfg" -o "$TMP/test.bin" "$TMP/tokens.o" "$TMP/test.o"
+build/bin/ca65 -t atari -o "$TMP/rules.o" "$TMP/rules.asm"
+build/bin/ld65 -C "$TMP/test.cfg" -o "$TMP/test.bin" "$TMP/tokens.o" "$TMP/rules.o" "$TMP/test.o"
 
 echo "MC peephole dump: $rules rules, parser $parser_count, internal $internal_count, validator clean"

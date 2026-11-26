@@ -17,7 +17,7 @@
 #
 
 # Main compilation rules
-all: $(ATR) $(COMPILER_COMMON) $(COMPILER_TARGET) $(COMPILER_MANIFESTS) $(MC_LIBS) $(MC_TOKEN_ENUMS) build/bin/fbcimc.xex
+all: $(ATR) $(COMPILER_COMMON) $(COMPILER_TARGET) $(COMPILER_MANIFESTS) $(MC_LIBS) $(MC_TOKEN_ENUMS) $(MC_RULE_ASMS) build/bin/fbcimc.xex
 
 dist: $(ATR) $(ZIPFILE)
 
@@ -36,8 +36,8 @@ clean:
 	$(Q)rm -f $(FASTBASIC_TARGET_OBJ) $(FASTBASIC_HOST_OBJ)
 	$(Q)rm -f $(SYNTAX_PARSER_OBJ) $(SYNTAX_PARSER_DEPS)
 	$(Q)rm -f $(FASTBASIC_HOST_DEPS) $(FASTBASIC_TARGET_DEPS)
-	$(Q)rm -f $(MC_TOKEN_ENUMS)
-	$(Q)rm -f $(MC_COMP_OBJS) $(MC_COMP_OBJS:.o=.lst) $(MC_TOKEN_OBJS)
+	$(Q)rm -f $(MC_TOKEN_ENUMS) $(MC_RULE_ASMS) $(MC_RULE_ASMS:.asm=.o)
+	$(Q)rm -f $(MC_COMP_OBJS) $(MC_COMP_OBJS:.o=.lst) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS)
 	$(Q)rm -f $(SAMPLE_BAS:%.bas=build/gen/%.asm)
 	$(Q)rm -f $(TESTS_XEX)
 	$(Q)rm -f $(TESTS_ROM)
@@ -220,6 +220,19 @@ build/gen/atari-int/mc-tokens.o: build/gen/atari-int/mc-tokens.asm | $(CA65_HOST
 	$(ECHO) "Assembly MC token enum"
 	$(Q)$(CA65_HOST) -t atari -o $@ $<
 
+# Generated MC peephole rule tables for the Atari compiler
+build/gen/atari-int/mc-rules.asm: $(FASTBASIC_HOST) compiler/atari-int.tgt $(SYNTAX_INT) | build/gen/atari-int
+	$(ECHO) "Creating INT MC rule tables"
+	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -mc-dump-rules:$@
+
+build/gen/atari-fp/mc-rules.asm: $(FASTBASIC_HOST) compiler/atari-fp.tgt $(SYNTAX_FP) | build/gen/atari-fp
+	$(ECHO) "Creating FP MC rule tables"
+	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -mc-dump-rules:$@
+
+build/gen/atari-int/mc-rules.o: build/gen/atari-int/mc-rules.asm | $(CA65_HOST)
+	$(ECHO) "Assembly MC rule tables"
+	$(Q)$(CA65_HOST) -t atari -o $@ $<
+
 # Sets the version inside command line compiler source
 build/gen/cmdline-vers.bas: src/cmdline.bas version.mk
 	$(Q)$(SED) 's/%VERSION%/$(VERSION)/' < $< > $@
@@ -253,7 +266,7 @@ build/bin/fbi.xex: $(IDE_OBJS_INT) $(A800_OBJS) $(IDE_BAS_OBJS_INT) | build/bin 
 	@$(SED) -n -e 's/^[^ ]* 00\([0-9A-F]*\) .*HEAP_RUN.*/\1/p' $(@:.xex=.lbl)
 	@printf "\e[0m"
 
-build/bin/fbcimc.xex: $(MC_COMP_OBJS) $(MC_TOKEN_OBJS) $(LIB_MC_INT) | build/bin $(LD65_HOST)
+build/bin/fbcimc.xex: $(MC_COMP_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) $(LIB_MC_INT) | build/bin $(LD65_HOST)
 	$(ECHO) "Linking Atari MC compiler"
 	$(Q)$(LD65_HOST) $(LD65_FLAGS) -Ln $(@:.xex=.lbl) -m $(@:.xex=.map) -o $@ $^
 	@printf "\e[1;33mMC COMPILER HEAP START: "

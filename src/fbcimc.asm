@@ -34,10 +34,12 @@
         .importzp       opos, var_count, label_count, linenum, bpos, bmax, prog_ptr
         .importzp       var_buf, var_ptr, label_buf, laddr_buf, mem_end, reloc_addr
         .import         mc_sort_label_order
+        .import         mc_peep_run
         .importzp       tmp1, tmp2, tmp3, move_source, move_dest
 .ifdef MC_LABEL_DEBUG
         .import         mc_walk_first, mc_walk_next
         .import         mc_w_tok, mc_w_label
+        .import         mc_m_rule
         .include        "mc-walker.inc"
 .endif
 
@@ -108,8 +110,10 @@ bytecode_start:
         jsr     mc_convert_labels
         bcs     mc_nomem
         jsr     mc_sort_label_order
+        jsr     mc_peep_run
 
 .ifdef MC_LABEL_DEBUG
+        jsr     mc_dump_layout
         jsr     mc_dump_tables
         jsr     mc_dump_ir
         jsr     mc_dump_walk
@@ -729,6 +733,41 @@ walk_next:
         jsr     mc_walk_next
         jmp     walk_loop
 walk_done:
+        lda     #$9B
+        jsr     putc
+        rts
+
+; Print the current table layout: ir, target, ref, order, end.
+mc_dump_layout:
+        lda     #'P'
+        jsr     putc
+        lda     mc_ir_end
+        ldx     mc_ir_end+1
+        jsr     print_hex16
+        lda     #' '
+        jsr     putc
+        lda     mc_target_base
+        ldx     mc_target_base+1
+        jsr     print_hex16
+        lda     #' '
+        jsr     putc
+        lda     mc_ref_base
+        ldx     mc_ref_base+1
+        jsr     print_hex16
+        lda     #' '
+        jsr     putc
+        lda     mc_label_order_base
+        ldx     mc_label_order_base+1
+        jsr     print_hex16
+        lda     #' '
+        jsr     putc
+        lda     mc_tables_end
+        ldx     mc_tables_end+1
+        jsr     print_hex16
+        lda     #' '
+        jsr     putc
+        lda     mc_m_rule
+        jsr     print_hex8
         lda     #$9B
         jsr     putc
         rts

@@ -426,9 +426,11 @@ MC_COMP_AS_SRC=\
     src/errors.asm\
     src/memptr.asm\
     src/vars.asm\
-    src/mc-walker.asm
+    src/mc-walker.asm\
+    src/mc-peep.asm
 MC_COMP_OBJS=$(MC_COMP_AS_SRC:src/%.asm=build/obj/mc-comp/%.o)
 MC_TOKEN_OBJS=build/gen/atari-int/mc-tokens.o
+MC_RULE_OBJS=build/gen/atari-int/mc-rules.o
 # Objects that may be present from an FB_MC_SHIM build or a previous MC
 # source list; always clean them.
 MC_SHIM_OBJS=\
@@ -718,6 +720,11 @@ SYNTAX_FP=\
 MC_TOKEN_ENUMS=\
 	build/gen/atari-int/mc-tokens.asm\
 	build/gen/atari-fp/mc-tokens.asm
+
+# Generated MC peephole rule tables
+MC_RULE_ASMS=\
+	build/gen/atari-int/mc-rules.asm\
+	build/gen/atari-fp/mc-rules.asm
 
 # Host compiler
 COMPILER_HOST=\
