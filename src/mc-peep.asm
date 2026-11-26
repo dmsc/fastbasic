@@ -39,7 +39,7 @@
         .import         mc_rule_count, mc_rule_first, mc_rule_flags
         .import         mc_phase_count, mc_phase_start, mc_phase_end
         .import         mc_rule_slots, mc_rule_pat_len, mc_rule_rep_len
-        .import         mc_rule_guard_id
+        .import         mc_rule_guard_id, mc_rule_action_id
         .import         mc_rule_pat_lo, mc_rule_pat_hi
         .import         mc_rule_rep_lo, mc_rule_rep_hi
         .import         mc_first_start, mc_first_rules
@@ -161,7 +161,7 @@ try_rule:
         tax
         jsr     mc_restore_walk
         lda     mc_rule_flags,x
-        and     #$05            ; action or unsupported capture
+        and     #$04            ; unsupported capture
         bne     next_rule
         stx     mc_m_rule
         jsr     mc_match_rule
@@ -196,6 +196,94 @@ seek:
         jmp     item_loop
 phase_done:
         rts
+
+;----------------------------------------------------------------------
+; Action dispatch for the small ported subset.  Handlers build bytes into
+; mc_new_ir and set mc_m_new_len.
+;----------------------------------------------------------------------
+mc_action_build:
+        ldy     #0
+action_lookup:
+        lda     mc_action_rules,y
+        beq     action_fail
+        cmp     mc_m_rule
+        beq     action_found
+        iny
+        iny
+        jmp     action_lookup
+action_found:
+        iny
+        lda     mc_action_rules,y
+        asl
+        tay
+        lda     mc_action_handlers,y
+        sta     tmp1
+        lda     mc_action_handlers+1,y
+        sta     tmp1+1
+        jmp     (tmp1)
+
+action_fail:
+        clc
+        rts
+
+; TOK_BYTE x -> TOK_NUM x
+action_expand_byte:
+        lda     #1
+        sta     mc_new_ir
+        lda     mc_cap_lo
+        sta     mc_new_ir+1
+        lda     #0
+        sta     mc_new_ir+2
+        lda     #3
+        sta     mc_m_new_len
+        sec
+        rts
+
+; TOK_1 -> TOK_NUM 1
+action_expand_1:
+        lda     #1
+        sta     mc_new_ir
+        sta     mc_new_ir+1
+        lda     #0
+        sta     mc_new_ir+2
+        lda     #3
+        sta     mc_m_new_len
+        sec
+        rts
+
+; TOK_0 -> TOK_NUM 0
+action_expand_0:
+        lda     #1
+        sta     mc_new_ir
+        lda     #0
+        sta     mc_new_ir+1
+        sta     mc_new_ir+2
+        lda     #3
+        sta     mc_m_new_len
+        sec
+        rts
+
+; TOK_NUM x -> TOK_BYTE x
+action_shorten_byte:
+        lda     #2
+        sta     mc_new_ir
+        lda     mc_cap_lo
+        sta     mc_new_ir+1
+        lda     #2
+        sta     mc_m_new_len
+        sec
+        rts
+
+mc_action_rules:
+        .byte 4, 1
+        .byte 5, 2
+        .byte 6, 3
+        .byte 148, 4
+        .byte 0
+
+mc_action_handlers:
+        .word action_fail, action_expand_byte, action_expand_1
+        .word action_expand_0, action_shorten_byte
 
 ;----------------------------------------------------------------------
 ; Guard dispatch.  The table maps global rule index -> handler ID; handlers
@@ -347,6 +435,7 @@ mc_guard_rules:
         .byte 120, 10
         .byte 146, 6
         .byte 147, 5
+        .byte 148, 10
         .byte 0
 
 mc_guard_handlers:
@@ -575,7 +664,13 @@ end_token_only:
         adc     #0
         sta     mc_m_end+1
 end_range:
-        jsr     mc_build_replacement
+        ldx     mc_m_rule
+        lda     mc_rule_action_id,x
+        beq     :+
+        jsr     mc_action_build
+        bcs     match_ok
+        jmp     match_fail
+:       jsr     mc_build_replacement
         bcs     match_ok
 match_fail:
         clc

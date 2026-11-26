@@ -1128,3 +1128,19 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Updated cycle counts with guards enabled: empty 14,427; `? 1` 62,738;
   100 lines 5,223,793; 1000 lines 52,784,744; 2000 lines 105,640,703;
   `pi.bas` 29,555,413.  Guards add roughly 7–22% over the no-guard engine.
+
+## 2026-11-26 — First action subset
+
+- Added `mc_action_build` and `mc_action_rules`/handlers.  Ported:
+  - `expand-number`: `BYTE`, `TOK_1`, `TOK_0` to `TOK_NUM`;
+  - `shorten-number`: `TOK_NUM` to `TOK_BYTE` for 8-bit values.
+- Host `FASTBASIC_PEEPHOLE_PHASE3=1` includes only these action rules plus the
+  guard-only subset; `make check-mc-peep-simple` now uses it.  44 label-free
+  programs match; `testloop` remains the known exception.
+- Corpus status unchanged: 81 successes, 47 expected errors, 0 timeouts.
+- Performance: the actions expose the current O(n^2) IR tail movement.
+  Measurements with actions: `? 1` 133,128; 100 lines 17.6M; 500 lines
+  196.5M; 1000 lines 663.7M; 2000 lines 2.41B; `pi.bas` 38.9M cycles.
+  PI.BAS is still under the 107M target, but the quadratic tail copies must
+  be addressed with the Phase 5 gap buffer or a batched rewrite before large
+  synthetic sources are practical.

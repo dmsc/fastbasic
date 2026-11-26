@@ -516,6 +516,20 @@ static inline bool mc_phase2_rule(const peep_rule &r)
     return true;
 }
 
+// Phase 3 subset: guard-only rules plus the expand-number/shorten-number
+// action rules ported to the 6502 engine.
+static inline bool mc_phase3_rule(const std::string &phase,
+                                  const peep_rule &r)
+{
+    for(auto &i : r.pattern.describe())
+        if(i.type == 'l' || i.type == 'L' || i.type == 's' ||
+           i.type == 'a' || i.type == 'e' || i.type == 'c')
+            return false;
+    if(r.action && phase != "expand-number" && phase != "shorten-number")
+        return false;
+    return true;
+}
+
 class peep_rules
 {
   private:
@@ -527,7 +541,13 @@ class peep_rules
     peep_rules(std::string n, std::vector<peep_rule> r)
         : name(std::move(n)), rules(std::move(r))
     {
-        if(std::getenv("FASTBASIC_PEEPHOLE_PHASE2"))
+        if(std::getenv("FASTBASIC_PEEPHOLE_PHASE3"))
+            rules.erase(std::remove_if(rules.begin(), rules.end(),
+                                       [&](const peep_rule &x) {
+                                           return !mc_phase3_rule(name, x);
+                                       }),
+                        rules.end());
+        else if(std::getenv("FASTBASIC_PEEPHOLE_PHASE2"))
             rules.erase(std::remove_if(rules.begin(), rules.end(),
                                        [](const peep_rule &x) {
                                            return !mc_phase2_rule(x);

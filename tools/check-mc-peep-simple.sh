@@ -80,7 +80,7 @@ for atb in build/tests/*.atb; do
 
     asm="$tmp/$name.asm"
     dump="$tmp/$name.host"
-    if ! FASTBASIC_PEEPHOLE_PHASE2=1 $FB \
+    if ! FASTBASIC_PEEPHOLE_PHASE3=1 $FB \
             -mc-dump-ir:"$dump" -c -o "$asm" \
             "testsuite/tests/$name.bas" >/dev/null 2>&1; then
         continue
