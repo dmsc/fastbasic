@@ -1288,3 +1288,13 @@ usage) because the MC runtime removes the interpreter and jump table.
 - The pass runs after peephole and before rebuilding references; the dump
   build keeps the peephole-only path.
 - `pi.bas` shrinks from IR 0x3E1 to 0x3DD and ~65.8M cycles.
+
+## 2026-11-26 — PROC call argument cleanup
+
+- Added the Phase 4.7 `mc_remove_proc_call_args` pass.  It detects PROC
+  prologues that start with `POP`, requires every call site to have a PUSH
+  immediately before CALL, removes one argument PUSH per call and the POP
+  at the PROC label.
+- The pass groups call sites by label number and skips a PROC if any call
+  lacks the final PUSH.  Deletions are applied from high offsets downward.
+- `pi.bas` shrinks from IR 0x3DD to 0x3D1 and ~67.1M cycles.
