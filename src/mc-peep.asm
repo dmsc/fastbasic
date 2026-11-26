@@ -45,6 +45,9 @@
         .importzp       TOK_POKE, TOK_DPOKE, TOK_PUT, TOK_END
         .importzp       TOK_BYTE_PUT, TOK_BIT_OR, TOK_COMP_0
         .importzp       TOK_LT, TOK_GT, TOK_BIT_AND, TOK_BIT_EXOR
+        .import         EXE_MUL, EXE_DIV, EXE_MOD
+        .import         stack_l, stack_h
+        .importzp       sptr
         .import         mc_rule_pat_lo, mc_rule_pat_hi
         .import         mc_rule_rep_lo, mc_rule_rep_hi
         .import         mc_first_start, mc_first_rules
@@ -75,6 +78,7 @@ mc_m_op:        .res    2
 mc_m_pat_left:  .res    1
 mc_m_rep_left:  .res    1
 mc_m_tmp:       .res    1
+mc_math_sptr:   .res    1
 mc_sv_off:      .res    2
 mc_sv_ptr:      .res    2
 mc_sv_tok:      .res    1
@@ -566,6 +570,82 @@ action_overflow_bool:
         sec
         rts
 
+; Common result writer: A/X -> NUM.
+action_store_num:
+        sta     mc_new_ir+1
+        stx     mc_new_ir+2
+        lda     #1
+        sta     mc_new_ir
+        lda     #3
+        sta     mc_m_new_len
+        sec
+        rts
+
+; Like action_store_num, but restores sptr saved by action_math_setup.
+action_restore_store:
+        sta     mc_new_ir+1
+        stx     mc_new_ir+2
+        lda     #1
+        sta     mc_new_ir
+        lda     #3
+        sta     mc_m_new_len
+        lda     mc_math_sptr
+        sta     sptr
+        sec
+        rts
+
+; Put x at stack[0], y in AX, set sptr=0, and save the old sptr in BSS.
+; Caller must restore with action_restore_store.
+action_math_setup:
+        lda     sptr
+        sta     mc_math_sptr
+        lda     #0
+        sta     sptr
+        tay
+        lda     mc_cap_lo
+        sta     stack_l
+        lda     mc_cap_hi
+        sta     stack_h
+        lda     mc_cap_lo+1
+        ldx     mc_cap_hi+1
+        rts
+
+; NUM x PUSH NUM y MUL -> NUM x*y
+action_mul:
+        jsr     action_math_setup
+        jsr     EXE_MUL
+        jmp     action_restore_store
+
+; NUM x PUSH NUM y DIV -> NUM x/y
+action_div:
+        lda     mc_cap_lo+1
+        ora     mc_cap_hi+1
+        bne     :+
+        ; host behavior for x/0: 1 when x < 0, -1 otherwise
+        lda     mc_cap_hi
+        bmi     :++
+        lda     #$FF
+        ldx     #$FF
+        jmp     action_store_num
+:       jsr     action_math_setup
+        jsr     EXE_DIV
+        jmp     action_restore_store
+:       lda     #1
+        ldx     #0
+        jmp     action_store_num
+
+; NUM x PUSH NUM y MOD -> NUM x%y
+action_mod:
+        lda     mc_cap_lo+1
+        ora     mc_cap_hi+1
+        bne     :+
+        lda     mc_cap_lo
+        ldx     mc_cap_hi
+        jmp     action_store_num
+:       jsr     action_math_setup
+        jsr     EXE_MOD
+        jmp     action_restore_store
+
 ; NUM x SADDR <span> POKE -> <span> BYTE_POKE x
 action_poke_byte_const:
         jsr     action_append_span
@@ -655,6 +735,9 @@ mc_action_rules:
         .byte 33, 15
         .byte 46, 16
         .byte 47, 17
+        .byte 43, 22
+        .byte 44, 23
+        .byte 45, 24
         .byte 48, 18
         .byte 73, 19
         .byte 98, 20
@@ -672,7 +755,8 @@ mc_action_handlers:
         .word action_poke_num, action_for_var, action_neg
         .word action_ushl, action_shl8, action_sub, action_put
         .word action_and, action_or, action_xor, action_comp0
-        .word action_gt_not, action_lt_not
+        .word action_gt_not, action_lt_not, action_mul
+        .word action_div, action_mod
 
 ;----------------------------------------------------------------------
 ; Guard dispatch.  The table maps global rule index -> handler ID; handlers

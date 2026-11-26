@@ -1186,3 +1186,13 @@ usage) because the MC runtime removes the interpreter and jump table.
   emitting only the folded `NUM`.
 - 44 label-free programs still match; `pi.bas` IR 0x3F8, ~52.2M cycles
   (~29 s).
+
+## 2026-11-26 — Runtime multiply/divide/modulus actions
+
+- Ported the `MUL`, `DIV`, and `MOD` constant folds by calling the compiled
+  program's `EXE_MUL`, `EXE_DIV`, and `EXE_MOD` handlers, avoiding duplicate
+  algorithms in the compiler.  The action helper saves/restores `sptr` in BSS
+  and sets `Y=0` for the runtime's stack-indexed operands.
+- Division/modulus by zero keep the host peephole results (signed `1`/`-1`
+  for division, the dividend for modulus).
+- 44 label-free programs still match; `pi.bas` IR 0x3F8, ~52M cycles.
