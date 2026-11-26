@@ -35,6 +35,7 @@
         .import         mc_w_next, mc_w_label, mc_w_ir_len
         .import         mc_ir_end, mc_target_base, mc_ref_base
         .import         mc_label_order_base, mc_label_order_count
+        .import         mc_rebuild_label_order
         .import         mc_tables_end, mc_ref_count, mc_ref_limit
         .import         mc_rule_count, mc_rule_first, mc_rule_flags
         .import         mc_phase_count, mc_phase_start, mc_phase_end
@@ -374,6 +375,91 @@ rebuild_ref_overflow:
         sec
         rts
 .export mc_rebuild_refs
+
+;----------------------------------------------------------------------
+; Drop code labels that no IR reference uses.  Target slots are not
+; compacted; unused entries are marked undefined ($FE), so label numbers in
+; the IR stay valid.
+;----------------------------------------------------------------------
+mc_remove_unused_labels:
+        ; Clear the used bit in every target kind.
+        ldx     #0
+unused_clear_loop:
+        cpx     label_count
+        beq     unused_clear_done
+        txa
+        jsr     mc_label_target_ptr
+        ldy     #2
+        lda     (tmp1),y
+        and     #$7F
+        sta     (tmp1),y
+        inx
+        jmp     unused_clear_loop
+unused_clear_done:
+
+        ; Mark targets referenced by the rebuilt reference table.
+        lda     mc_ref_base
+        sta     tmp1
+        lda     mc_ref_base+1
+        sta     tmp1+1
+        lda     mc_ref_count
+        sta     tmp2
+        lda     mc_ref_count+1
+        sta     tmp2+1
+unused_ref_loop:
+        lda     tmp2
+        ora     tmp2+1
+        beq     unused_ref_done
+        ldy     #2
+        lda     tmp1
+        sta     move_source
+        lda     tmp1+1
+        sta     move_source+1
+        lda     (tmp1),y
+        jsr     mc_label_target_ptr
+        ldy     #2
+        lda     (tmp1),y
+        ora     #$80
+        sta     (tmp1),y
+        clc
+        lda     move_source
+        adc     #3
+        sta     tmp1
+        lda     move_source+1
+        adc     #0
+        sta     tmp1+1
+        lda     tmp2
+        bne     :+
+        dec     tmp2+1
+:       dec     tmp2
+        jmp     unused_ref_loop
+unused_ref_done:
+
+        ; Remove unreferenced code labels; clear the used bit on the rest.
+        ldx     #0
+unused_drop_loop:
+        cpx     label_count
+        beq     unused_drop_done
+        txa
+        jsr     mc_label_target_ptr
+        ldy     #2
+        lda     (tmp1),y
+        cmp     #$80
+        bcc     :+
+        and     #$7F
+        sta     (tmp1),y
+        jmp     unused_drop_next
+:       cmp     #0
+        bne     unused_drop_next
+        lda     #$FE
+        sta     (tmp1),y
+unused_drop_next:
+        inx
+        jmp     unused_drop_loop
+unused_drop_done:
+        jsr     mc_rebuild_label_order
+        rts
+.export mc_remove_unused_labels
 
 ;----------------------------------------------------------------------
 ; Action dispatch for the small ported subset.  Handlers build bytes into

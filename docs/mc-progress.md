@@ -1256,3 +1256,12 @@ usage) because the MC runtime removes the interpreter and jump table.
   jumps to the following label.  `%L` action rules 119/120 use `action_keep`
   with label-equality guards.
 - 44 label-free programs still match; `pi.bas` ~64.5M cycles, IR 0x3E1.
+
+## 2026-11-26 — Unused code-label removal
+
+- Added the Phase 4.1 pass: after the reference table is rebuilt, mark
+  referenced targets and set unreferenced code labels to `$FE` (undefined).
+  Slots are not compacted, so IR label numbers stay valid.
+- Label order is rebuilt from the remaining targets; data labels are left
+  alone.  PROC labels reached by CALL refs are retained.
+- 44 programs match; `pi.bas` ~64.6M cycles.
