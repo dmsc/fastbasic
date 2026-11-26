@@ -113,6 +113,11 @@ check-mc-tokens:
 check-template-labels:
 	$(Q)$(SHELL) tools/check-template-labels.sh
 
+# Checks the Atari MC streaming reader/parser against native error text.
+.PHONY: check-mc-parse
+check-mc-parse: build/bin/fbcimc.xex
+	$(Q)$(SHELL) tools/check-mc-parse.sh
+
 .SECONDEXPANSION:
 build/tests/%.stamp: testsuite/tests/%.chk $$(wildcard testsuite/tests/$$*.bas) \
                      $$(wildcard testsuite/tests/$$*.asm) \

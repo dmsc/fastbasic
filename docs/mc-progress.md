@@ -1025,6 +1025,9 @@ usage) because the MC runtime removes the interpreter and jump table.
   native error tests match the exact `at line N column C` text, including
   `errlong` column 251.  The only intentional differences are cross-only
   checks and the native stack-limit test.
+- Harness: `tools/check-mc-parse.sh` (`make check-mc-parse`) feeds every
+  `.atb` through the emulator, checks reader edge cases and native error
+  text; 136 checks pass.
 - Verification: `make test`/`make test-mc` 179/179, bytecode baseline 0/568,
   MC baseline 0/222, 92 tokens, 254 operands, coverage 158/158, no local
-  template JMPs.  `fbcimc.xex` is 5,596 bytes, heap starts at `$3900`.
+  template JMPs.  `fbcimc.xex` is 5,868 bytes, heap starts at `$3900`.
