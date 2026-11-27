@@ -262,60 +262,483 @@ end
 empty DATA
 empty VAR_USED
 empty FOR_VAR
-unused SHL8
-unused NEG
+template SHL8
+    TAX
+    LDA.I   $00
+end
+template NEG
+    CLC
+    EOR.I   $FF
+    ADC.I   $01
+    PHA
+    TXA
+    EOR.I   $FF
+    ADC.I   $00
+    TAX
+    PLA
+end
 unused ABS
-unused SUB
-unused ADD_VAR
-unused BIT_AND
-unused BIT_OR
-unused BIT_EXOR
-unused PEEK
-unused DPEEK
-unused BYTE_PEEK
+template SUB
+    SEC
+    EOR.I   $FF
+    ADC.AY  lw:stack_l
+    PHA
+    TXA
+    EOR.I   $FF
+    ADC.AY  lw:stack_h
+    TAX
+    PLA
+    INY
+    STY.Z   lb:sptr
+end
+template ADD_VAR
+    CLC
+    ADC.A   var1:addr
+    PHA
+    TXA
+    ADC.A   var1:addr_p1
+    TAX
+    PLA
+end
+template BIT_AND
+    AND.AY  lw:stack_l
+    PHA
+    TXA
+    AND.AY  lw:stack_h
+    TAX
+    PLA
+    INY
+    STY.Z   lb:sptr
+end
+template BIT_OR
+    ORA.AY  lw:stack_l
+    PHA
+    TXA
+    ORA.AY  lw:stack_h
+    TAX
+    PLA
+    INY
+    STY.Z   lb:sptr
+end
+template BIT_EXOR
+    EOR.AY  lw:stack_l
+    PHA
+    TXA
+    EOR.AY  lw:stack_h
+    TAX
+    PLA
+    INY
+    STY.Z   lb:sptr
+end
+template PEEK
+    STA.Z   lb:tmp1
+    STX.Z   lb:tmp1+1
+    LDX.I   $00
+    LDA.IX  lb:tmp1
+end
+template DPEEK
+    STA.Z   lb:tmp1
+    STX.Z   lb:tmp1+1
+    LDY.I   $01
+    LDA.IY  lb:tmp1
+    TAX
+    DEY
+    LDA.IY  lb:tmp1
+    LDY.Z   lb:sptr
+end
+template BYTE_PEEK
+    LDY.I   op1:byte
+    LDA.AY  lw:$0000
+    LDX.I   $00
+    LDY.Z   lb:sptr
+end
 unused RAND
-unused L_NOT
-unused L_OR
-unused L_AND
-unused LT
-unused GT
-unused NEQ
-unused EQ
-unused COMP_0
-unused POKE
-unused DPOKE
-unused INC
-unused DEC
-unused INCVAR
-unused DECVAR
-unused BYTE_PUT
-unused CRET
-unused CNRET
-unused DIM
-unused USHL
+template L_NOT
+    EOR.I   $01
+end
+template L_OR
+    ORA.AY  lw:stack_l
+    INY
+    STY.Z   lb:sptr
+end
+template L_AND
+    AND.AY  lw:stack_l
+    INY
+    STY.Z   lb:sptr
+end
+template LT
+    CLC
+    SBC.AY  lw:stack_l
+    TXA
+    SBC.AY  lw:stack_h
+    BVC     *+6
+    BMI     *+6
+    BPL     *+10
+    BMI     *+8
+    LDA.I   $01
+    LDX.I   $00
+    BEQ     *+5
+    LDA.I   $00
+    TAX
+    INY
+    STY.Z   lb:sptr
+end
+template GT
+    CMP.AY  lw:stack_l
+    TXA
+    SBC.AY  lw:stack_h
+    BVC     *+6
+    BMI     *+6
+    BPL     *+9
+    BMI     *+7
+    LDA.I   $00
+    TAX
+    BEQ     *+6
+    LDA.I   $01
+    LDX.I   $00
+    INY
+    STY.Z   lb:sptr
+end
+template NEQ
+    CMP.AY  lw:stack_l
+    BNE     *+8
+    TXA
+    EOR.AY  lw:stack_h
+    BEQ     *+4
+    LDA.I   $01
+    LDX.I   $00
+    INY
+    STY.Z   lb:sptr
+end
+template EQ
+    CMP.AY  lw:stack_l
+    BNE     *+12
+    TXA
+    EOR.AY  lw:stack_h
+    BNE     *+6
+    LDA.I   $01
+    BNE     *+4
+    LDA.I   $00
+    LDX.I   $00
+    INY
+    STY.Z   lb:sptr
+end
+template COMP_0
+    CMP.I   $00
+    BNE     *+5
+    TXA
+    BEQ     *+6
+    LDA.I   $01
+    LDX.I   $00
+end
+template POKE
+    LDX.I   $00
+    STA.IX  lb:saddr
+end
+template DPOKE
+    LDY.I   $00
+    STA.IY  lb:saddr
+    INY
+    TXA
+    STA.IY  lb:saddr
+    LDY.Z   lb:sptr
+end
+template INC
+    STA.Z   lb:tmp1
+    STX.Z   lb:tmp1+1
+    LDY.I   $00
+    LDA.IY  lb:tmp1
+    CLC
+    ADC.I   $01
+    STA.IY  lb:tmp1
+    BCC     *+9
+    INY
+    LDA.IY  lb:tmp1
+    ADC.I   $00
+    STA.IY  lb:tmp1
+    LDY.Z   lb:sptr
+end
+template DEC
+    STA.Z   lb:tmp1
+    STX.Z   lb:tmp1+1
+    LDY.I   $00
+    LDA.IY  lb:tmp1
+    CLC
+    ADC.I   $FF
+    STA.IY  lb:tmp1
+    BCS     *+9
+    INY
+    LDA.IY  lb:tmp1
+    ADC.I   $FF
+    STA.IY  lb:tmp1
+    LDY.Z   lb:sptr
+end
+template INCVAR
+    INC.A   var1:addr
+    BNE     *+5
+    INC.A   var1:addr_p1
+end
+template DECVAR
+    LDA.A   var1:addr
+    BNE     *+5
+    DEC.A   var1:addr_p1
+    DEC.A   var1:addr
+end
+template BYTE_PUT
+    LDA.I   op1:byte
+    JSR.A   lw:putc
+    LDY.Z   lb:sptr
+end
+template CRET
+    LSR
+    BCS     *+3
+    RTS
+end
+
+template CNRET
+    LSR
+    BCC     *+3
+    RTS
+end
+template DIM
+    JSR.A   lw:alloc_array
+    LDA.Z   lb:move_dest
+    LDX.Z   lb:move_dest+1
+    STA.A   var1:addr
+    STX.A   var1:addr_p1
+    LDY.Z   lb:sptr
+end
+template USHL
+    ASL
+    STA.Z   lb:tmp1
+    TXA
+    ROL
+    TAX
+    LDA.Z   lb:tmp1
+end
 unused PAUSE
-unused USR_PARAM
-unused ADD_CONST
-unused ADD_VAR_DEC
-unused ADD_VAR_DPEEK
-unused ADD_VAR_INC
-unused ADD_VAR_PEEK
-unused ADD_VAR_SADDR
-unused ADD_VAR_STORE
-unused BRANCH_NV1
-unused CJUMP_BYTE_NZ
-unused CJUMP_BYTE_Z
-unused CJUMP_EQ_BYTE
-unused CJUMP_EQ_V
-unused CJUMP_NE_BYTE
-unused CJUMP_NE_V
-unused CJUMP_NZ
-unused CMP_GT_V
-unused CMP_GT_W
-unused CMP_LT_V
-unused CMP_LT_W
-unused CNRET_Z
-unused COMP_0_BYTE
-unused CRET_Z
-unused SUB_VAR
-unused SUB_VAR_STORE
+template USR_PARAM
+    PHA
+    TXA
+    PHA
+end
+template ADD_CONST
+    CLC
+    ADC.I   op1:lo
+    PHA
+    TXA
+    ADC.I   op1:hi
+    TAX
+    PLA
+end
+template ADD_VAR_DEC
+    CLC
+    ADC.A   var1:addr
+    STA.Z   lb:tmp1
+    TXA
+    ADC.A   var1:addr_p1
+    STA.Z   lb:tmp1+1
+    LDY.I   $00
+    LDA.IY  lb:tmp1
+    CLC
+    ADC.I   $FF
+    STA.IY  lb:tmp1
+    BCS     *+9
+    INY
+    LDA.IY  lb:tmp1
+    ADC.I   $FF
+    STA.IY  lb:tmp1
+    LDY.Z   lb:sptr
+end
+template ADD_VAR_DPEEK
+    CLC
+    ADC.A   var1:addr
+    STA.Z   lb:tmp1
+    TXA
+    ADC.A   var1:addr_p1
+    STA.Z   lb:tmp1+1
+    LDY.I   $01
+    LDA.IY  lb:tmp1
+    TAX
+    DEY
+    LDA.IY  lb:tmp1
+    LDY.Z   lb:sptr
+end
+template ADD_VAR_INC
+    CLC
+    ADC.A   var1:addr
+    STA.Z   lb:tmp1
+    TXA
+    ADC.A   var1:addr_p1
+    STA.Z   lb:tmp1+1
+    LDY.I   $00
+    LDA.IY  lb:tmp1
+    CLC
+    ADC.I   $01
+    STA.IY  lb:tmp1
+    BCC     *+9
+    INY
+    LDA.IY  lb:tmp1
+    ADC.I   $00
+    STA.IY  lb:tmp1
+    LDY.Z   lb:sptr
+end
+template ADD_VAR_PEEK
+    CLC
+    ADC.A   var1:addr
+    STA.Z   lb:tmp1
+    TXA
+    ADC.A   var1:addr_p1
+    STA.Z   lb:tmp1+1
+    LDX.I   $00
+    LDA.IX  lb:tmp1
+end
+template ADD_VAR_SADDR
+    CLC
+    ADC.A   var1:addr
+    STA.Z   lb:saddr
+    TXA
+    ADC.A   var1:addr_p1
+    STA.Z   lb:saddr+1
+    TAX
+    LDA.Z   lb:saddr
+end
+template ADD_VAR_STORE
+    CLC
+    ADC.A   var1:addr
+    STA.A   var2:addr
+    TXA
+    ADC.A   var1:addr_p1
+    STA.A   var2:addr_p1
+end
+template BRANCH_NV1
+    BVC     *+7
+    BMI     *+7
+    JMP.A   op1:label
+    BMI     *-3
+end
+template CJUMP_BYTE_NZ
+    CMP.I   $00
+    BEQ     *+5
+    JMP.A   op1:label
+end
+template CJUMP_BYTE_Z
+    CMP.I   $00
+    BNE     *+5
+    JMP.A   op1:label
+end
+template CJUMP_EQ_BYTE
+    CMP.I   op1:lo
+    BNE     *+6
+    CPX.I   $00
+    BEQ     *+5
+    JMP.A   op2:label
+end
+template CJUMP_EQ_V
+    CMP.A   var1:addr
+    BNE     *+8
+    TXA
+    CMP.A   var1:addr_p1
+    BEQ     *+5
+    JMP.A   op2:label
+end
+template CJUMP_NE_BYTE
+    CMP.I   op1:lo
+    BNE     *+9
+    CPX.I   $00
+    BNE     *+5
+    JMP.A   op2:label
+end
+template CJUMP_NE_V
+    CMP.A   var1:addr
+    BNE     *+11
+    TXA
+    CMP.A   var1:addr_p1
+    BNE     *+5
+    JMP.A   op2:label
+end
+template CJUMP_NZ
+    CMP.I   $00
+    BNE     *+5
+    TXA
+    BEQ     *+5
+    JMP.A   op1:label
+end
+template CMP_GT_V
+    STA.Z   lb:tmp1
+    STX.Z   lb:tmp1+1
+    LDA.A   var1:addr
+    LDX.A   var1:addr_p1
+    CMP.Z   lb:tmp1
+    TXA
+    SBC.Z   lb:tmp1+1
+end
+template CMP_GT_W
+    STA.Z   lb:tmp1
+    STX.Z   lb:tmp1+1
+    LDA.I   op1:lo
+    LDX.I   op1:hi
+    CMP.Z   lb:tmp1
+    TXA
+    SBC.Z   lb:tmp1+1
+end
+template CMP_LT_V
+    STA.Z   lb:tmp1
+    STX.Z   lb:tmp1+1
+    LDA.A   var1:addr
+    LDX.A   var1:addr_p1
+    CLC
+    SBC.Z   lb:tmp1
+    TXA
+    SBC.Z   lb:tmp1+1
+end
+template CMP_LT_W
+    STA.Z   lb:tmp1
+    STX.Z   lb:tmp1+1
+    LDA.I   op1:lo
+    LDX.I   op1:hi
+    CLC
+    SBC.Z   lb:tmp1
+    TXA
+    SBC.Z   lb:tmp1+1
+end
+template CNRET_Z
+    CMP.I   $00
+    BNE     *+5
+    TXA
+    BEQ     *+7
+    LDA.I   $00
+    LDX.I   $00
+    RTS
+end
+template COMP_0_BYTE
+    CMP.I   $01
+    LDA.I   $00
+    ADC.I   $00
+end
+template CRET_Z
+    CMP.I   $00
+    BNE     *+6
+    TXA
+    BNE     *+3
+    RTS
+    LDA.I   $00
+    LDX.I   $00
+end
+template SUB_VAR
+    SEC
+    SBC.A   var1:addr
+    STA.Z   lb:tmp1
+    TXA
+    SBC.A   var1:addr_p1
+    TAX
+    LDA.Z   lb:tmp1
+end
+template SUB_VAR_STORE
+    SEC
+    SBC.A   var1:addr
+    STA.A   var2:addr
+    TXA
+    SBC.A   var1:addr_p1
+    STA.A   var2:addr_p1
+end

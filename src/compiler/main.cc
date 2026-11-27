@@ -383,14 +383,17 @@ int main(int argc, char **argv)
         return dump_mc_codegen(codegen_file, codegen_asm_file, codegen_h_file,
                                tgt.sl());
     }
-    if(comp.mc && target_name.find("fp") == std::string::npos)
+    if(comp.mc)
     {
+        std::string codegen_name = target_name.find("fp") == std::string::npos
+                                       ? "mc-codegen.def"
+                                       : "mc-codegen-fp.def";
         std::string codegen_path = codegen_file;
         if(codegen_path.empty())
         {
-            codegen_path = os::search_path(target_folder, "mc-codegen.def");
+            codegen_path = os::search_path(target_folder, codegen_name);
             if(codegen_path.empty())
-                codegen_path = "compiler/mc-codegen.def";
+                codegen_path = "compiler/" + codegen_name;
         }
         std::string error;
         if(!mc_codegen.load(codegen_path, tgt.sl(), error))

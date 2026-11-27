@@ -504,9 +504,37 @@ bool parse_operand(FileContext &c, int line, const std::string &expr,
     }
     if(expr.rfind("lw:", 0) == 0)
     {
+        std::string val = expr.substr(3);
+        if(!val.empty() &&
+           (val[0] == '$' || std::isdigit((unsigned char)val[0])))
+        {
+            try
+            {
+                size_t used = 0;
+                int n;
+                if(val[0] == '$')
+                {
+                    n = std::stoi(val.substr(1), &used, 16);
+                    used += 1;
+                }
+                else
+                    n = std::stoi(val, &used, 0);
+                if(used != val.size() || n < 0 || n > 0xFFFF)
+                    return fail(c, line, "invalid word literal '" + expr + "'");
+                if(expected_width != 2)
+                    return fail(c, line, "word literal has wrong width");
+                items.push_back({ItemKind::LIT, n & 0xFF, "", 0, 0});
+                items.push_back({ItemKind::LIT, (n >> 8) & 0xFF, "", 0, 0});
+                return true;
+            }
+            catch(...)
+            {
+                return fail(c, line, "invalid word literal '" + expr + "'");
+            }
+        }
         std::string sym;
         int off;
-        if(!parse_symbol_expr(expr.substr(3), sym, off))
+        if(!parse_symbol_expr(val, sym, off))
             return fail(c, line, "invalid symbol expression '" + expr + "'");
         if(expected_width != 2)
             return fail(c, line, "word symbol operand has wrong width");
