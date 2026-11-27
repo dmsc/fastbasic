@@ -86,7 +86,7 @@ RUNTEST_OBJS=build/obj/tests/fbtest.o $(MINI65_SRC:%.c=build/obj/tests/%.o)
 
 # Runs the test suite
 .PHONY: test
-test: $(TESTS_STAMP) $(RUNTEST)
+test: $(TESTS_STAMP) $(RUNTEST) test-native
 
 # Runs the test suite with machine-code output (XEX only)
 .PHONY: test-mc
@@ -115,30 +115,39 @@ check-template-labels:
 
 # Checks the Atari MC streaming reader/parser against native error text.
 .PHONY: check-mc-parse
-check-mc-parse: build/bin/fbcimc.xex
+check-mc-parse: build/bin/fbcimc-parse.xex
 	$(Q)$(SHELL) tools/check-mc-parse.sh
 
 # Measures Atari MC parser/peephole cycles on simple programs.
 .PHONY: bench-mc-parse
-bench-mc-parse: build/bin/fbcimc.xex
+bench-mc-parse: build/bin/fbcimc-parse.xex
 	$(Q)$(SHELL) tools/bench-mc-parse.sh
 
 # Compares the Atari simple-peephole token stream with the host subset.
 .PHONY: check-mc-peep-simple
-check-mc-peep-simple: build/bin/fbcimc.xex build/bin/fbcimc-dump.xex
+check-mc-peep-simple: build/bin/fbcimc-parse.xex build/bin/fbcimc-dump.xex
 	$(Q)$(SHELL) tools/check-mc-peep-simple.sh
 
 .PHONY: check-mc-for
 check-mc-for: build/bin/fbcimc-dumpfull.xex build/bin/fastbasic build/tests/mc-loops.atb
 	$(Q)$(SHELL) tools/check-mc-for.sh
 
+.PHONY: test-native
+MC_NATIVE_CHECKS := $(sort $(wildcard testsuite/tests/*.chk))
+test-native: build/bin/fbcimc.xex testsuite/mini65/build/atarisim \
+             $(MC_NATIVE_CHECKS:testsuite/tests/%.chk=build/tests/%.stamp)
+	$(Q)$(SHELL) tools/check-mc-native.sh
+
+testsuite/mini65/build/atarisim: | testsuite/mini65/src
+	$(Q)$(MAKE) -C testsuite/mini65
+
 .PHONY: check-mc-xex
-check-mc-xex: build/bin/fbcimc-xextest.xex
+check-mc-xex: build/bin/fbcimc.xex
 	$(Q)$(SHELL) tools/check-mc-xex.sh
 
 MC_XEX_CORPUS=mc-loops mc-cmp-var mc-cmp-const mc-vars200 mc-recursion mc-proc-args mc-byte-cond mc-array-mod mc-strings-data mc-usr3 mc-arrays mc-for-return mc-for-const mc-for-var
 .PHONY: check-mc-corpus
-check-mc-corpus: build/bin/fbcimc-xextest.xex \
+check-mc-corpus: build/bin/fbcimc.xex \
                  $(MC_XEX_CORPUS:%=build/tests/%.stamp)
 	$(Q)$(SHELL) tools/check-mc-corpus.sh
 

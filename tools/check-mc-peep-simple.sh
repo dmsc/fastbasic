@@ -23,7 +23,7 @@
 
 set -eu
 
-FBCIMC=${FBCIMC:-build/bin/fbcimc.xex}
+FBCIMC=${FBCIMC:-build/bin/fbcimc-parse.xex}
 FBCIMC_DUMP=${FBCIMC_DUMP:-build/bin/fbcimc-dump.xex}
 ATARISIM=${ATARISIM:-testsuite/mini65/build/atarisim}
 FB="build/bin/fastbasic -target-path:compiler -syntax-path:src/syntax -t:atari-int -mc"

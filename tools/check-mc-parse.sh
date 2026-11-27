@@ -19,13 +19,13 @@
 #
 # Phase 1 MC parser-front-end check.
 #
-# Runs fbcimc.xex on the .atb source files produced by "make test" and
+# Runs fbcimc-parse.xex on the .atb source files produced by "make test" and
 # checks native error text plus a few reader edge cases.  This is a smoke
 # test for the streaming reader/parser state, not the full MC compiler.
 
 set -eu
 
-FBCIMC=${FBCIMC:-build/bin/fbcimc.xex}
+FBCIMC=${FBCIMC:-build/bin/fbcimc-parse.xex}
 ATARISIM=${ATARISIM:-testsuite/mini65/build/atarisim}
 TIMEOUT=${TIMEOUT:-5}
 

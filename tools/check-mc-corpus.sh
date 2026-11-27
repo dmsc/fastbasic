@@ -14,7 +14,7 @@
 
 set -eu
 
-FBCIMC=${FBCIMC:-build/bin/fbcimc-xextest.xex}
+FBCIMC=${FBCIMC:-build/bin/fbcimc.xex}
 ATARISIM=${ATARISIM:-testsuite/mini65/build/atarisim}
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/mc-corpus.XXXXXX")

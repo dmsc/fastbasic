@@ -1593,7 +1593,7 @@ Added the remaining runtime calls needed by the samples (`TIME`, `MOVE`,
 and fixed the `SUB` template: it must negate AX before adding the stack
 value.
 
-Measurements with `build/bin/fbcimc-xextest.xex` and `atarisim -d`:
+Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
 
 | Program | Native compile | Native XEX | Native run | Host MC XEX | Host MC run | Bytecode run |
 |:--------|---------------:|-----------:|-----------:|------------:|------------:|-------------:|
@@ -1606,3 +1606,18 @@ Measurements with `build/bin/fbcimc-xextest.xex` and `atarisim -d`:
   3,354 bytes, close to the temporary 4 KB limit.
 - Native vs bytecode speed: PI 1.98x, SIEVE 2.79x. Native vs host MC:
   PI 1.01x slower, SIEVE 1.86x slower; XEX sizes are 1.25x and 2.12x.
+
+
+## 2026-11-27 — Native tests in make test
+
+- `build/bin/fbcimc.xex` is now the real XEX-emitting compiler; the
+  parse/dump tooling uses a separate `fbcimc-parse.xex`.
+- `make test` now depends on `test-native`, which compiles every
+  `run-cross` integer test with `fbcimc.xex`, runs the emitted XEX and
+  compares it with the `.chk` output.  This currently covers 15 programs.
+- The five remaining `run-cross` tests are skipped with explicit reasons:
+  they use host-only `DATA bytefile`/`wordfile`, ROM segments or symbolic
+  `@@` addresses.  FP and editor tests still require their own native
+  backends.
+- Added `mc-sub-array` as a regression for mixed word/byte array
+  subtraction.

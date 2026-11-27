@@ -17,7 +17,7 @@
 # with this program; if not, write to the Free Software Foundation, Inc.,
 # 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 #
-# Measure fbcimc.xex parser/peephole cycles on simple programs.
+# Measure fbcimc-parse.xex parser/peephole cycles on simple programs.
 #
 # Usage: tools/bench-mc-parse.sh [line-count ...]
 # Default counts: 0 1 10 100 500 1000 2000.
@@ -25,7 +25,7 @@
 
 set -eu
 
-FBCIMC=${FBCIMC:-build/bin/fbcimc.xex}
+FBCIMC=${FBCIMC:-build/bin/fbcimc-parse.xex}
 ATARISIM=${ATARISIM:-testsuite/mini65/build/atarisim}
 TIMEOUT=${TIMEOUT:-120}
 

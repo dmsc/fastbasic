@@ -1,0 +1,5 @@
+Name: MC mixed word/byte array subtraction
+Test: run-cross
+Output:
+20
+36
