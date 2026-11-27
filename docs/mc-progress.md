@@ -1401,3 +1401,14 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Variables use heap page $80 and direct absolute addressing.
 - `make check-mc-xex` compiles and runs 9 programs in atarisim, verifying
   their output.
+
+## 2026-11-27 — Loops and labels in the XEX code generator
+
+- Added code emission for `JUMP`, `BRANCH_NV0`/`BRANCH_NV1`,
+  `CMP_GT_W`/`CMP_LT_W`, `INCVAR`, `DECVAR`, `PRINT_TAB` and `PRINT_RTAB`.
+- Added label fixups and code-address resolution.  Label order is re-sorted
+  after the unused-label pass, because the walker requires offset order.
+- Fixed `DECVAR` for variables at a page boundary: the low byte is kept in
+  `tmp3` instead of borrowing back from zero.
+- `make check-mc-xex` now covers positive, negative and nested FOR loops
+  (11 programs).

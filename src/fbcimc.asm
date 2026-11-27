@@ -39,12 +39,17 @@
         .import         start, compiled_var_page, compiled_num_vars
         .import         __RUNTIME_LOAD__, __RUNTIME_SIZE__
         .import         EXE_INT_STR, EXE_PRINT_STR
+        .import         EXE_PRINT_TAB, EXE_PRINT_RTAB
         .importzp       sptr
         .import         mc_walk_first, mc_walk_next, mc_w_tok, mc_w_ptr
+        .import         mc_w_label
         .importzp       TOK_END, TOK_NUM, TOK_BYTE, TOK_0, TOK_1
         .importzp       TOK_INT_STR, TOK_PRINT_STR, TOK_BYTE_PUT
+        .importzp       TOK_PRINT_TAB, TOK_PRINT_RTAB
         .importzp       TOK_CSTRING, TOK_VAR_LOAD, TOK_VAR_STORE
         .importzp       TOK_VAR_STORE_0, TOK_VAR_USED, TOK_FOR_VAR
+        .importzp       TOK_JUMP, TOK_BRANCH_NV0, TOK_BRANCH_NV1
+        .importzp       TOK_CMP_GT_W, TOK_CMP_LT_W, TOK_INCVAR, TOK_DECVAR
         .include        "mc-walker.inc"
 .endif
         .import         mc_tok_size, mc_tok_label_offset
@@ -122,6 +127,11 @@ mc_data_len:    .res    2
 mc_str_addr:    .res    2
 mc_str_len:     .res    1
 mc_str_idx:     .res    1
+mc_label_code:  .res    512
+mc_fix_list:    .res    128
+mc_fix_count:   .res    1
+mc_fix_label:   .res    1
+mc_fix_off:     .res    1
 .endif
 
         .code
@@ -966,7 +976,10 @@ rebuild_order_next:
         inx
         jmp     rebuild_order_loop
 rebuild_order_done:
-        rts
+        ; The walker consumes targets in offset order, so keep the order
+        ; list sorted after every rebuild.  Label numbers themselves stay
+        ; unchanged.
+        jmp     mc_sort_label_order
 .export mc_rebuild_label_order
 
 ; Convert parser-patched absolute control-flow targets into local label
@@ -1744,6 +1757,8 @@ mc_gen_code:
         sta     mc_code_len
         sta     mc_code_len+1
         sta     mc_gen_err
+        sta     mc_fix_count
+        jsr     mc_gen_init_labels
         jsr     mc_walk_first
 mc_gen_loop:
         cmp     #IR_END
@@ -1751,7 +1766,10 @@ mc_gen_loop:
         jmp     mc_gen_done
 :       cmp     #IR_TOKEN
         beq     mc_gen_token
-        jsr     mc_walk_next
+        cmp     #IR_LABEL
+        bne     :+
+        jmp     mc_gen_label
+:       jsr     mc_walk_next
         jmp     mc_gen_loop
 mc_gen_token:
         lda     mc_w_tok
@@ -1797,6 +1815,33 @@ mc_gen_token:
 :       cmp     #TOK_FOR_VAR
         bne     :+
         jmp     mc_gen_next
+:       cmp     #TOK_JUMP
+        bne     :+
+        jmp     mc_gen_jump
+:       cmp     #TOK_BRANCH_NV0
+        bne     :+
+        jmp     mc_gen_branch_nv0
+:       cmp     #TOK_BRANCH_NV1
+        bne     :+
+        jmp     mc_gen_branch_nv1
+:       cmp     #TOK_CMP_GT_W
+        bne     :+
+        jmp     mc_gen_cmp_gt_w
+:       cmp     #TOK_CMP_LT_W
+        bne     :+
+        jmp     mc_gen_cmp_lt_w
+:       cmp     #TOK_INCVAR
+        bne     :+
+        jmp     mc_gen_incvar
+:       cmp     #TOK_DECVAR
+        bne     :+
+        jmp     mc_gen_decvar
+:       cmp     #TOK_PRINT_TAB
+        bne     :+
+        jmp     mc_gen_print_tab
+:       cmp     #TOK_PRINT_RTAB
+        bne     :+
+        jmp     mc_gen_print_rtab
 :
         lda     #1
         sta     mc_gen_err
@@ -1881,6 +1926,22 @@ mc_gen_byte_put:
         lda     #$A4
         jsr     mc_emit_code
         lda     #<sptr
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_print_tab:
+        lda     #$20
+        jsr     mc_emit_code
+        lda     #<EXE_PRINT_TAB
+        jsr     mc_emit_code
+        lda     #>EXE_PRINT_TAB
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_print_rtab:
+        lda     #$20
+        jsr     mc_emit_code
+        lda     #<EXE_PRINT_RTAB
+        jsr     mc_emit_code
+        lda     #>EXE_PRINT_RTAB
         jsr     mc_emit_code
         jmp     mc_gen_next
 ; A = varn; set tmp1/tmp2 to $8000 + 2*varn.
@@ -1976,6 +2037,286 @@ mc_gen_var_store_0:
         jsr     mc_emit_code
         jmp     mc_gen_next
 
+; Read a label-number operand (word at +1/+2) and emit a fixup.
+mc_gen_fix_label:
+        lda     #1
+        jsr     mc_code_operand
+        sta     mc_fix_label
+        lda     #2
+        jsr     mc_code_operand
+        bne     mc_fix_bad_high
+        lda     mc_fix_label
+        jsr     mc_add_fix
+        rts
+mc_fix_bad_high:
+        lda     #1
+        sta     mc_gen_err
+        rts
+
+; A = label; record a 2-byte fixup at current code length and emit zeros.
+mc_add_fix:
+        sta     mc_fix_label
+        lda     mc_fix_count
+        cmp     #64
+        bcs     mc_fix_overflow
+        asl
+        tay
+        lda     mc_code_len+1
+        bne     mc_fix_overflow
+        lda     mc_code_len
+        sta     mc_fix_list,y
+        lda     mc_fix_label
+        sta     mc_fix_list+1,y
+        inc     mc_fix_count
+        lda     #0
+        jsr     mc_emit_code
+        lda     #0
+        jsr     mc_emit_code
+        rts
+mc_fix_overflow:
+        lda     #1
+        sta     mc_gen_err
+        rts
+
+mc_gen_jump:
+        lda     #$4C
+        jsr     mc_emit_code
+        jsr     mc_gen_fix_label
+        jmp     mc_gen_next
+
+mc_gen_branch_nv0:
+        lda     #$50
+        jsr     mc_emit_code
+        lda     #$05
+        jsr     mc_emit_code
+        lda     #$10
+        jsr     mc_emit_code
+        lda     #$05
+        jsr     mc_emit_code
+        lda     #$4C
+        jsr     mc_emit_code
+        jsr     mc_gen_fix_label
+        lda     #$10
+        jsr     mc_emit_code
+        lda     #$FB
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+
+mc_gen_branch_nv1:
+        lda     #$50
+        jsr     mc_emit_code
+        lda     #$05
+        jsr     mc_emit_code
+        lda     #$30
+        jsr     mc_emit_code
+        lda     #$05
+        jsr     mc_emit_code
+        lda     #$4C
+        jsr     mc_emit_code
+        jsr     mc_gen_fix_label
+        lda     #$30
+        jsr     mc_emit_code
+        lda     #$FB
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+
+mc_gen_cmp_gt_w:
+        lda     #$85
+        jsr     mc_emit_code
+        lda     #<tmp1
+        jsr     mc_emit_code
+        lda     #$86
+        jsr     mc_emit_code
+        lda     #<(tmp1+1)
+        jsr     mc_emit_code
+        lda     #$A9
+        jsr     mc_emit_code
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_emit_code
+        lda     #$A2
+        jsr     mc_emit_code
+        lda     #2
+        jsr     mc_code_operand
+        jsr     mc_emit_code
+        lda     #$C5
+        jsr     mc_emit_code
+        lda     #<tmp1
+        jsr     mc_emit_code
+        lda     #$8A
+        jsr     mc_emit_code
+        lda     #$E5
+        jsr     mc_emit_code
+        lda     #<(tmp1+1)
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+
+mc_gen_cmp_lt_w:
+        lda     #$85
+        jsr     mc_emit_code
+        lda     #<tmp1
+        jsr     mc_emit_code
+        lda     #$86
+        jsr     mc_emit_code
+        lda     #<(tmp1+1)
+        jsr     mc_emit_code
+        lda     #$A9
+        jsr     mc_emit_code
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_emit_code
+        lda     #$A2
+        jsr     mc_emit_code
+        lda     #2
+        jsr     mc_code_operand
+        jsr     mc_emit_code
+        lda     #$18
+        jsr     mc_emit_code
+        lda     #$E5
+        jsr     mc_emit_code
+        lda     #<tmp1
+        jsr     mc_emit_code
+        lda     #$8A
+        jsr     mc_emit_code
+        lda     #$E5
+        jsr     mc_emit_code
+        lda     #<(tmp1+1)
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+
+mc_gen_incvar:
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        lda     #$EE
+        jsr     mc_emit_code
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     #$D0
+        jsr     mc_emit_code
+        lda     #$03
+        jsr     mc_emit_code
+        inc     tmp1
+        bne     :+
+        inc     tmp2
+:       lda     #$EE
+        jsr     mc_emit_code
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+
+mc_gen_decvar:
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        ; Keep the low byte in tmp1 and compute low+1 in tmp3, so no
+        ; compile-time borrow is needed to recover it.
+        lda     tmp1
+        sta     tmp3
+        inc     tmp3
+        bne     :+
+        inc     tmp2
+:       lda     #$AD
+        jsr     mc_emit_code
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     #$D0
+        jsr     mc_emit_code
+        lda     #$03
+        jsr     mc_emit_code
+        lda     #$CE
+        jsr     mc_emit_code
+        lda     tmp3
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     #$CE
+        jsr     mc_emit_code
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+
+; Initialize label code offsets to $FFFF, then resolve fixups at done.
+mc_gen_init_labels:
+        ldx     #0
+        lda     #$FF
+mc_gen_init_loop:
+        cpx     label_count
+        beq     mc_gen_init_done
+        txa
+        asl
+        tay
+        lda     #$FF
+        sta     mc_label_code,y
+        sta     mc_label_code+1,y
+        inx
+        jmp     mc_gen_init_loop
+mc_gen_init_done:
+        rts
+
+mc_gen_label:
+        lda     mc_code_len+1
+        bne     mc_gen_label_bad
+        lda     mc_w_label
+        asl
+        tay
+        lda     mc_code_len
+        sta     mc_label_code,y
+        lda     #0
+        sta     mc_label_code+1,y
+        jmp     mc_gen_next
+mc_gen_label_bad:
+        lda     #1
+        sta     mc_gen_err
+        rts
+
+mc_gen_resolve:
+        ldx     #0
+mc_gen_res_loop:
+        cpx     mc_fix_count
+        beq     mc_gen_res_done
+        txa
+        asl
+        tay
+        lda     mc_fix_list,y
+        sta     mc_fix_off
+        lda     mc_fix_list+1,y
+        asl
+        tay
+        lda     mc_label_code+1,y
+        cmp     #$FF
+        bne     :+
+        lda     mc_label_code,y
+        cmp     #$FF
+        beq     mc_gen_res_bad
+:       clc
+        lda     mc_label_code,y
+        adc     #<bytecode_start
+        sta     tmp1
+        lda     mc_label_code+1,y
+        adc     #>bytecode_start
+        sta     tmp2
+        ldy     mc_fix_off
+        lda     tmp1
+        sta     mc_code_buf,y
+        lda     tmp2
+        sta     mc_code_buf+1,y
+        inx
+        jmp     mc_gen_res_loop
+mc_gen_res_bad:
+        lda     #1
+        sta     mc_gen_err
+mc_gen_res_done:
+        rts
+
 mc_gen_cstring:
         ; Address of the new string: $3000 + current data length.
         clc
@@ -2043,6 +2384,7 @@ mc_gen_next:
         jsr     mc_walk_next
         jmp     mc_gen_loop
 mc_gen_done:
+        jsr     mc_gen_resolve
         rts
 
 ; Return the byte at move_source with output patches applied.

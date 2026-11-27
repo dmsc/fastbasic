@@ -98,6 +98,14 @@ A=2
 ? A' '329b'
 run_case var300 'A=300
 ? A' '3330309b'
+run_case negloop 'FOR I=3 TO 1 STEP -1
+? I
+NEXT' '339b329b319b'
+run_case nested 'FOR I=1 TO 2
+ FOR J=1 TO 2
+  ? I,J
+ NEXT
+NEXT' '3120202020202020319b3120202020202020329b3220202020202020319b3220202020202020329b'
 
 if [ "$fail" -ne 0 ]; then
     echo "check-mc-xex: FAILED ($checked cases)" >&2
