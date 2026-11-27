@@ -2058,7 +2058,7 @@ mc_data_lookup_loop:
         adc     #$00
         sta     tmp2
         lda     tmp3
-        adc     #$30
+        adc     #$50
         sta     tmp3
         rts
 mc_data_lookup_next:
@@ -3145,9 +3145,7 @@ mc_gen_vfc_common:
         jsr     mc_emit_code
         lda     mc_vfc_step_hi
         jsr     mc_emit_code
-        lda     #<tpl_vfc_bmi_neg
-        ldx     #>tpl_vfc_bmi_neg
-        jsr     mc_emit_block
+        jsr     mc_vfc_emit_bmi_neg
         jsr     mc_vfc_emit_lim_lo
         jsr     mc_vfc_emit_lim_hi
         lda     #<tpl_vfc_cmp
@@ -3170,9 +3168,7 @@ mc_gen_vfc_common:
         lda     #<tpl_vfc_bvc
         ldx     #>tpl_vfc_bvc
         jsr     mc_emit_block
-        lda     #<tpl_vfc_bmi_body
-        ldx     #>tpl_vfc_bmi_body
-        jsr     mc_emit_block
+        jsr     mc_vfc_emit_bmi_body
         lda     #<tpl_vfc_jmp
         ldx     #>tpl_vfc_jmp
         jsr     mc_emit_block
@@ -3181,9 +3177,7 @@ mc_gen_vfc_common:
         lda     #<tpl_vfc_bmi_back
         ldx     #>tpl_vfc_bmi_back
         jsr     mc_emit_block
-        lda     #<tpl_vfc_bpl_body
-        ldx     #>tpl_vfc_bpl_body
-        jsr     mc_emit_block
+        jsr     mc_vfc_emit_bpl_body
         jsr     mc_vfc_emit_lim_lo
         jsr     mc_vfc_emit_lim_hi
         lda     #<tpl_vfc_clc
@@ -3223,26 +3217,73 @@ mc_gen_vfc_common:
         jmp     mc_gen_next
 mc_vfc_emit_lim_lo:
         lda     mc_vfc_lim_kind
-        bne     :+
+        bne     mc_vfc_lim_lo_abs
         lda     #<tpl_vfc_a9
         ldx     #>tpl_vfc_a9
-        jmp     :++
-:       lda     #<tpl_vfc_ad
-        ldx     #>tpl_vfc_ad
-:       jsr     mc_emit_block
+        jsr     mc_emit_block
         lda     mc_vfc_lim_lo
+        jmp     mc_emit_code
+mc_vfc_lim_lo_abs:
+        lda     #<tpl_vfc_ad
+        ldx     #>tpl_vfc_ad
+        jsr     mc_emit_block
+        lda     mc_vfc_lim_lo
+        jsr     mc_emit_code
+        lda     mc_vfc_lim_hi
         jmp     mc_emit_code
 mc_vfc_emit_lim_hi:
         lda     mc_vfc_lim_kind
-        bne     :+
+        bne     mc_vfc_lim_hi_abs
         lda     #<tpl_vfc_a2
         ldx     #>tpl_vfc_a2
-        jmp     :++
-:       lda     #<tpl_vfc_ae
-        ldx     #>tpl_vfc_ae
-:       jsr     mc_emit_block
+        jsr     mc_emit_block
         lda     mc_vfc_lim_hi
         jmp     mc_emit_code
+mc_vfc_lim_hi_abs:
+        lda     #<tpl_vfc_ae
+        ldx     #>tpl_vfc_ae
+        jsr     mc_emit_block
+        clc
+        lda     mc_vfc_lim_lo
+        adc     #1
+        sta     mc_src_lo
+        lda     mc_vfc_lim_hi
+        adc     #0
+        sta     mc_src_hi
+        lda     mc_src_lo
+        jsr     mc_emit_code
+        lda     mc_src_hi
+        jmp     mc_emit_code
+mc_vfc_emit_bmi_neg:
+        lda     mc_vfc_lim_kind
+        bne     :+
+        lda     #<tpl_vfc_bmi_neg
+        ldx     #>tpl_vfc_bmi_neg
+        jmp     :++
+:       lda     #<tpl_vfc_bmi_neg_v
+        ldx     #>tpl_vfc_bmi_neg_v
+:       jsr     mc_emit_block
+        rts
+mc_vfc_emit_bmi_body:
+        lda     mc_vfc_lim_kind
+        bne     :+
+        lda     #<tpl_vfc_bmi_body
+        ldx     #>tpl_vfc_bmi_body
+        jmp     :++
+:       lda     #<tpl_vfc_bmi_body_v
+        ldx     #>tpl_vfc_bmi_body_v
+:       jsr     mc_emit_block
+        rts
+mc_vfc_emit_bpl_body:
+        lda     mc_vfc_lim_kind
+        bne     :+
+        lda     #<tpl_vfc_bpl_body
+        ldx     #>tpl_vfc_bpl_body
+        jmp     :++
+:       lda     #<tpl_vfc_bpl_body_v
+        ldx     #>tpl_vfc_bpl_body_v
+:       jsr     mc_emit_block
+        rts
 mc_gen_add_var_store:
         lda     #1
         jsr     mc_code_operand
@@ -3946,12 +3987,12 @@ mc_gen_res_done:
         rts
 
 mc_gen_cstring:
-        ; Address of the new string: $3000 + current data length.
+        ; Address of the new string: $5000 + current data length.
         clc
         lda     #$00
         adc     mc_data_len
         sta     mc_str_addr
-        lda     #$30
+        lda     #$50
         adc     mc_data_len+1
         sta     mc_str_addr+1
 
@@ -4134,13 +4175,13 @@ xex_write_start:
         jsr     putc
         lda     #$00
         jsr     putc
-        lda     #$30
+        lda     #$50
         jsr     putc
         clc
         lda     #$00
         adc     mc_data_len
         sta     tmp1
-        lda     #$30
+        lda     #$50
         adc     mc_data_len+1
         sta     tmp2
         sec
@@ -4319,6 +4360,7 @@ tpl_svs_mid:     .byte 2, $8A, $ED
 tpl_avs_head:    .byte 2, $18, $6D
 tpl_vfc_ad1:     .byte 1, $AD
 tpl_vfc_bmi_neg: .byte 2, $30, $16
+tpl_vfc_bmi_neg_v: .byte 2, $30, $18
 tpl_vfc_a9:      .byte 1, $A9
 tpl_vfc_a2:      .byte 1, $A2
 tpl_vfc_ad:      .byte 1, $AD
@@ -4328,9 +4370,11 @@ tpl_vfc_txa:     .byte 1, $8A
 tpl_vfc_sbc:     .byte 1, $ED
 tpl_vfc_bvc:     .byte 2, $50, $05
 tpl_vfc_bmi_body: .byte 2, $30, $1C
+tpl_vfc_bmi_body_v: .byte 2, $30, $1E
 tpl_vfc_jmp:     .byte 1, $4C
 tpl_vfc_bmi_back: .byte 2, $30, $FB
 tpl_vfc_bpl_body: .byte 2, $10, $15
+tpl_vfc_bpl_body_v: .byte 2, $10, $17
 tpl_vfc_clc:     .byte 1, $18
 tpl_vfc_bpl_ndone: .byte 2, $10, $05
 tpl_vfc_bpl_back: .byte 2, $10, $FB

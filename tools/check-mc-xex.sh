@@ -56,7 +56,7 @@ run_case()
     fi
     header=$(od -An -tx1 -N6 "$tmp/$name.xex" | tr -d ' \n')
     case $header in
-        ffff0020*|ffff0030*|ffff8000*) ;;
+        ffff0020*|ffff0050*|ffff8000*) ;;
         *)
             echo "check-mc-xex: $name: unexpected XEX header '$header'" >&2
             fail=1
@@ -179,6 +179,13 @@ S$(1)="hi"
 run_case chr '? CHR$(72);CHR$(105)' '48699b'
 run_case data 'DATA D() BYTE = 65,66,67
 ? CHR$(D(0));CHR$(D(1));CHR$(D(2))' '4142439b'
+run_case varlimstep 'A=5
+S=1
+A=A
+S=S
+FOR I=0 TO A STEP S
+ ? I
+NEXT' '309b319b329b339b349b359b'
 run_case corpus 'A=0
 FOR I=1 TO 5
   IF I=3

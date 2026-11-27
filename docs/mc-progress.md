@@ -1552,3 +1552,15 @@ usage) because the MC runtime removes the interpreter and jump table.
   captures the limit at FOR entry; rewriting them changed the loop bounds.
 - `mc-for-return` now matches the host output and is in
   `make check-mc-corpus` (12 programs).
+
+## 2026-11-27 — Variable limit+step loops and data placement
+
+- Fixed the `VAR_FOR_CMP_V` path: variable limits now emit full `LDA`/`LDX`
+  address loads, and the branch displacements use the longer V form.
+- The generated data area moved from $3000 to $5000 so a large code image
+  no longer overlaps it (the loader writes data before the main chunk).
+- The FOR rewrite also refuses loops whose limit is written through
+  `ADD_VAR_STORE`/`SUB_VAR_STORE`, not just plain stores/INCVAR/DECVAR.
+- Added a variable-limit/variable-step case to `make check-mc-xex`
+  (32 programs).  `mc-for-var` and `mc-for-const` still differ on more
+  complex FOR semantics and remain outside the corpus gate.
