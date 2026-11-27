@@ -1683,3 +1683,26 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
 - Added `mc-for-init-expr` as a regression.  `make test` and `make test-mc`
   are 181/181; XEX 33, corpus 14; bytecode and host MC baselines 0
   differences after adding the new test outputs.
+
+## 2026-11-27 — PI runtime page-crossing fix
+
+- Investigated PI native (70.26M) vs host MC (69.17M).  Native startup was
+  already faster (2,302 vs 2,398 cycles), so library initialization was not
+  the cause.
+- Disabling the missing host rules (dead code, label retarget, constant SUB)
+  did not change host PI cycles.  Enabling
+  `mc_remove_proc_call_args` reduced PI size but not runtime and broke the
+  PROC-args test, so it stays disabled.
+- Cycle profiling showed native PI spent about 946K extra cycles in the
+  `EXE_MUL` hot loop: two backward branches crossed a page boundary in the
+  full native runtime image, while the selective cross link kept them in one
+  page.
+- Align `EXE_MUL` to a 64-byte boundary for MC builds (`FB_MC` only);
+  bytecode output is unaffected.  The loop now stays within a page.
+- PI: native 70,256,394 -> 69,310,721 cycles; host MC 69,173,113; native
+  ratio 1.002x.  SIEVE: native 25,297,527 -> 25,447,517; host MC 25,297,572;
+  ratio 1.006x.  Both are within the 1.02 gate; the previous SIEVE advantage
+  was also a layout artifact.
+- `make test` and `make test-mc` 181/181; XEX 33, corpus 14; bytecode
+  baseline 0 differences; host MC baseline changes are the expected
+  `EXE_MUL` address/alignment updates.

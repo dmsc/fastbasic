@@ -33,6 +33,9 @@
 
         .segment        "RUNTIME"
 
+.ifdef FB_MC
+        .align  64
+.endif
 .proc   EXE_MUL  ; AX = (SP+) * AX
         ; Store A
         sta     tmp3
