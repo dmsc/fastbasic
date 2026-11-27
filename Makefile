@@ -438,6 +438,7 @@ MC_TOKEN_DEFS=build/gen/atari-int/mc-tokens.def
 MC_CODEGEN_DEF=compiler/mc-codegen.def
 MC_CODEGEN_ASM=build/gen/atari-int/mc-codegen.asm
 MC_CODEGEN_H=build/gen/atari-int/mc-codegen.h
+MC_CODEGEN_OBJ=build/gen/atari-int/mc-codegen.o
 MC_RULE_OBJS=build/gen/atari-int/mc-rules.o
 # Objects that may be present from an FB_MC_SHIM build or a previous MC
 # source list; always clean them.
