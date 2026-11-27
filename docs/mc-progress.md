@@ -1426,3 +1426,12 @@ usage) because the MC runtime removes the interpreter and jump table.
   after the walk.
 - `make check-mc-xex` covers conditions, arithmetic, variable arithmetic and
   a 40-statement program (18 programs).
+
+## 2026-11-27 — Variable limits and steps
+
+- Added `CMP_GT_V`/`CMP_LT_V`, `ADD_VAR_STORE`, and the
+  `VAR_FOR_CMP_V`/`VAR_FOR_CMP_W` loop-test templates.
+- FOR loops with variable limits and variable positive/negative steps now
+  compile and run; the generated test follows the host branch layout.
+- `make check-mc-xex` covers a variable limit and both step signs
+  (21 programs).

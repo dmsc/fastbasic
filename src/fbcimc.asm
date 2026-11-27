@@ -52,6 +52,7 @@
         .importzp       TOK_VAR_STORE_0, TOK_VAR_USED, TOK_FOR_VAR
         .importzp       TOK_JUMP, TOK_BRANCH_NV0, TOK_BRANCH_NV1
         .importzp       TOK_CMP_GT_W, TOK_CMP_LT_W, TOK_INCVAR, TOK_DECVAR
+        .importzp       TOK_CMP_GT_V, TOK_CMP_LT_V
         .importzp       TOK_CJUMP, TOK_CNJUMP, TOK_CJUMP_Z, TOK_CJUMP_NZ
         .importzp       TOK_CJUMP_BYTE_Z, TOK_CJUMP_BYTE_NZ
         .importzp       TOK_CJUMP_EQ_BYTE, TOK_CJUMP_NE_BYTE
@@ -60,6 +61,7 @@
         .importzp       TOK_PUSH_NUM, TOK_POP, TOK_PUSH_VAR_LOAD
         .importzp       TOK_ADD, TOK_SUB, TOK_ADD_CONST, TOK_ADD_VAR
         .importzp       TOK_SUB_VAR, TOK_USHL, TOK_NEG, TOK_MUL, TOK_DIV, TOK_MOD
+        .importzp       TOK_ADD_VAR_STORE, TOK_VAR_FOR_CMP_V, TOK_VAR_FOR_CMP_W
         .include        "mc-walker.inc"
 .endif
         .import         mc_tok_size, mc_tok_label_offset
@@ -146,6 +148,18 @@ mc_fix_arg:     .res    1
 mc_block_len:   .res    1
 mc_block_idx:   .res    1
 mc_emit_byte:   .res    1
+mc_src_lo:      .res    1
+mc_src_hi:      .res    1
+mc_vfc_step_lo: .res    1
+mc_vfc_step_hi: .res    1
+mc_vfc_var_lo:  .res    1
+mc_vfc_var_hi:  .res    1
+mc_vfc_var1_lo: .res    1
+mc_vfc_var1_hi: .res    1
+mc_vfc_lim_lo:  .res    1
+mc_vfc_lim_hi:  .res    1
+mc_vfc_lim_kind: .res   1
+mc_vfc_label_arg: .res  1
 .endif
 
         .code
@@ -1887,6 +1901,12 @@ mc_gen_token:
 :       cmp     #TOK_CMP_LT_W
         bne     :+
         jmp     mc_gen_cmp_lt_w
+:       cmp     #TOK_CMP_GT_V
+        bne     :+
+        jmp     mc_gen_cmp_gt_v
+:       cmp     #TOK_CMP_LT_V
+        bne     :+
+        jmp     mc_gen_cmp_lt_v
 :       cmp     #TOK_INCVAR
         bne     :+
         jmp     mc_gen_incvar
@@ -1959,6 +1979,15 @@ mc_gen_token:
 :       cmp     #TOK_SUB_VAR
         bne     :+
         jmp     mc_gen_sub_var
+:       cmp     #TOK_ADD_VAR_STORE
+        bne     :+
+        jmp     mc_gen_add_var_store
+:       cmp     #TOK_VAR_FOR_CMP_W
+        bne     :+
+        jmp     mc_gen_var_for_cmp_w
+:       cmp     #TOK_VAR_FOR_CMP_V
+        bne     :+
+        jmp     mc_gen_var_for_cmp_v
 :       cmp     #TOK_USHL
         bne     :+
         jmp     mc_gen_ushl
@@ -2244,6 +2273,227 @@ mc_gen_sub_var:
         lda     #<tpl_sub_var_tail
         ldx     #>tpl_sub_var_tail
         jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_gen_var_for_cmp_w:
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        clc
+        lda     tmp1
+        adc     #1
+        sta     mc_vfc_step_lo
+        lda     tmp2
+        adc     #0
+        sta     mc_vfc_step_hi
+        lda     #2
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        jsr     mc_vfc_save_var
+        lda     #3
+        jsr     mc_code_operand
+        sta     mc_vfc_lim_lo
+        lda     #4
+        jsr     mc_code_operand
+        sta     mc_vfc_lim_hi
+        lda     #0
+        sta     mc_vfc_lim_kind
+        lda     #5
+        sta     mc_vfc_label_arg
+        jmp     mc_gen_vfc_common
+mc_gen_var_for_cmp_v:
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        clc
+        lda     tmp1
+        adc     #1
+        sta     mc_vfc_step_lo
+        lda     tmp2
+        adc     #0
+        sta     mc_vfc_step_hi
+        lda     #2
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        jsr     mc_vfc_save_var
+        lda     #3
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        lda     tmp1
+        sta     mc_vfc_lim_lo
+        lda     tmp2
+        sta     mc_vfc_lim_hi
+        lda     #1
+        sta     mc_vfc_lim_kind
+        lda     #4
+        sta     mc_vfc_label_arg
+        jmp     mc_gen_vfc_common
+; Save loop variable address from tmp1/tmp2 and compute +1.
+mc_vfc_save_var:
+        lda     tmp1
+        sta     mc_vfc_var_lo
+        lda     tmp2
+        sta     mc_vfc_var_hi
+        clc
+        lda     tmp1
+        adc     #1
+        sta     mc_vfc_var1_lo
+        lda     tmp2
+        adc     #0
+        sta     mc_vfc_var1_hi
+        rts
+mc_gen_vfc_common:
+        lda     #<tpl_vfc_ad1
+        ldx     #>tpl_vfc_ad1
+        jsr     mc_emit_block
+        lda     mc_vfc_step_lo
+        jsr     mc_emit_code
+        lda     mc_vfc_step_hi
+        jsr     mc_emit_code
+        lda     #<tpl_vfc_bmi_neg
+        ldx     #>tpl_vfc_bmi_neg
+        jsr     mc_emit_block
+        jsr     mc_vfc_emit_lim_lo
+        jsr     mc_vfc_emit_lim_hi
+        lda     #<tpl_vfc_cmp
+        ldx     #>tpl_vfc_cmp
+        jsr     mc_emit_block
+        lda     mc_vfc_var_lo
+        jsr     mc_emit_code
+        lda     mc_vfc_var_hi
+        jsr     mc_emit_code
+        lda     #<tpl_vfc_txa
+        ldx     #>tpl_vfc_txa
+        jsr     mc_emit_block
+        lda     #<tpl_vfc_sbc
+        ldx     #>tpl_vfc_sbc
+        jsr     mc_emit_block
+        lda     mc_vfc_var1_lo
+        jsr     mc_emit_code
+        lda     mc_vfc_var1_hi
+        jsr     mc_emit_code
+        lda     #<tpl_vfc_bvc
+        ldx     #>tpl_vfc_bvc
+        jsr     mc_emit_block
+        lda     #<tpl_vfc_bmi_body
+        ldx     #>tpl_vfc_bmi_body
+        jsr     mc_emit_block
+        lda     #<tpl_vfc_jmp
+        ldx     #>tpl_vfc_jmp
+        jsr     mc_emit_block
+        lda     mc_vfc_label_arg
+        jsr     mc_gen_fix_label_at
+        lda     #<tpl_vfc_bmi_back
+        ldx     #>tpl_vfc_bmi_back
+        jsr     mc_emit_block
+        lda     #<tpl_vfc_bpl_body
+        ldx     #>tpl_vfc_bpl_body
+        jsr     mc_emit_block
+        jsr     mc_vfc_emit_lim_lo
+        jsr     mc_vfc_emit_lim_hi
+        lda     #<tpl_vfc_clc
+        ldx     #>tpl_vfc_clc
+        jsr     mc_emit_block
+        lda     #<tpl_vfc_sbc
+        ldx     #>tpl_vfc_sbc
+        jsr     mc_emit_block
+        lda     mc_vfc_var_lo
+        jsr     mc_emit_code
+        lda     mc_vfc_var_hi
+        jsr     mc_emit_code
+        lda     #<tpl_vfc_txa
+        ldx     #>tpl_vfc_txa
+        jsr     mc_emit_block
+        lda     #<tpl_vfc_sbc
+        ldx     #>tpl_vfc_sbc
+        jsr     mc_emit_block
+        lda     mc_vfc_var1_lo
+        jsr     mc_emit_code
+        lda     mc_vfc_var1_hi
+        jsr     mc_emit_code
+        lda     #<tpl_vfc_bvc
+        ldx     #>tpl_vfc_bvc
+        jsr     mc_emit_block
+        lda     #<tpl_vfc_bpl_ndone
+        ldx     #>tpl_vfc_bpl_ndone
+        jsr     mc_emit_block
+        lda     #<tpl_vfc_jmp
+        ldx     #>tpl_vfc_jmp
+        jsr     mc_emit_block
+        lda     mc_vfc_label_arg
+        jsr     mc_gen_fix_label_at
+        lda     #<tpl_vfc_bpl_back
+        ldx     #>tpl_vfc_bpl_back
+        jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_vfc_emit_lim_lo:
+        lda     mc_vfc_lim_kind
+        bne     :+
+        lda     #<tpl_vfc_a9
+        ldx     #>tpl_vfc_a9
+        jmp     :++
+:       lda     #<tpl_vfc_ad
+        ldx     #>tpl_vfc_ad
+:       jsr     mc_emit_block
+        lda     mc_vfc_lim_lo
+        jmp     mc_emit_code
+mc_vfc_emit_lim_hi:
+        lda     mc_vfc_lim_kind
+        bne     :+
+        lda     #<tpl_vfc_a2
+        ldx     #>tpl_vfc_a2
+        jmp     :++
+:       lda     #<tpl_vfc_ae
+        ldx     #>tpl_vfc_ae
+:       jsr     mc_emit_block
+        lda     mc_vfc_lim_hi
+        jmp     mc_emit_code
+mc_gen_add_var_store:
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        lda     #<tpl_avs_head
+        ldx     #>tpl_avs_head
+        jsr     mc_emit_block
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        clc
+        lda     tmp1
+        adc     #1
+        sta     mc_src_lo
+        lda     tmp2
+        adc     #0
+        sta     mc_src_hi
+        lda     #2
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        lda     #<tpl_avs_sta
+        ldx     #>tpl_avs_sta
+        jsr     mc_emit_block
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     #<tpl_avs_mid
+        ldx     #>tpl_avs_mid
+        jsr     mc_emit_block
+        lda     mc_src_lo
+        jsr     mc_emit_code
+        lda     mc_src_hi
+        jsr     mc_emit_code
+        lda     tmp1
+        sta     tmp3
+        inc     tmp3
+        bne     :+
+        inc     tmp2
+:       lda     #<tpl_avs_sta
+        ldx     #>tpl_avs_sta
+        jsr     mc_emit_block
+        lda     tmp3
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
         jmp     mc_gen_next
 mc_gen_ushl:
         lda     #<tpl_ushl
@@ -2668,6 +2918,66 @@ mc_gen_cmp_lt_w:
         jsr     mc_emit_code
         jmp     mc_gen_next
 
+mc_gen_cmp_gt_v:
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        lda     #<tpl_cmpv_save
+        ldx     #>tpl_cmpv_save
+        jsr     mc_emit_block
+        lda     #<tpl_cmpv_load
+        ldx     #>tpl_cmpv_load
+        jsr     mc_emit_block
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     tmp1
+        sta     tmp3
+        inc     tmp3
+        bne     :+
+        inc     tmp2
+:       lda     #<tpl_cmpv_loadx
+        ldx     #>tpl_cmpv_loadx
+        jsr     mc_emit_block
+        lda     tmp3
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     #<tpl_cmpv_gt_tail
+        ldx     #>tpl_cmpv_gt_tail
+        jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_gen_cmp_lt_v:
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        lda     #<tpl_cmpv_save
+        ldx     #>tpl_cmpv_save
+        jsr     mc_emit_block
+        lda     #<tpl_cmpv_load
+        ldx     #>tpl_cmpv_load
+        jsr     mc_emit_block
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     tmp1
+        sta     tmp3
+        inc     tmp3
+        bne     :+
+        inc     tmp2
+:       lda     #<tpl_cmpv_loadx
+        ldx     #>tpl_cmpv_loadx
+        jsr     mc_emit_block
+        lda     tmp3
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     #<tpl_cmpv_lt_tail
+        ldx     #>tpl_cmpv_lt_tail
+        jsr     mc_emit_block
+        jmp     mc_gen_next
 mc_gen_incvar:
         lda     #1
         jsr     mc_code_operand
@@ -3067,6 +3377,31 @@ tpl_sub_var_mid:  .byte 4, $85, .lobyte(tmp3), $8A, $ED
 tpl_sub_var_tail: .byte 3, $AA, $A5, .lobyte(tmp3)
 tpl_ushl:        .byte 8, $0A, $85, .lobyte(tmp1), $8A, $2A, $AA, $A5, .lobyte(tmp1)
 tpl_neg:         .byte 13, $18, $49, $FF, $69, $01, $48, $8A, $49, $FF, $69, $00, $AA, $68
+tpl_avs_head:    .byte 2, $18, $6D
+tpl_vfc_ad1:     .byte 1, $AD
+tpl_vfc_bmi_neg: .byte 2, $30, $16
+tpl_vfc_a9:      .byte 1, $A9
+tpl_vfc_a2:      .byte 1, $A2
+tpl_vfc_ad:      .byte 1, $AD
+tpl_vfc_ae:      .byte 1, $AE
+tpl_vfc_cmp:     .byte 1, $CD
+tpl_vfc_txa:     .byte 1, $8A
+tpl_vfc_sbc:     .byte 1, $ED
+tpl_vfc_bvc:     .byte 2, $50, $05
+tpl_vfc_bmi_body: .byte 2, $30, $1C
+tpl_vfc_jmp:     .byte 1, $4C
+tpl_vfc_bmi_back: .byte 2, $30, $FB
+tpl_vfc_bpl_body: .byte 2, $10, $15
+tpl_vfc_clc:     .byte 1, $18
+tpl_vfc_bpl_ndone: .byte 2, $10, $05
+tpl_vfc_bpl_back: .byte 2, $10, $FB
+tpl_avs_sta:     .byte 1, $8D
+tpl_avs_mid:     .byte 2, $8A, $6D
+tpl_cmpv_save:   .byte 4, $85, .lobyte(tmp1), $86, .lobyte(tmp1)+1
+tpl_cmpv_load:   .byte 1, $AD
+tpl_cmpv_loadx:  .byte 1, $AE
+tpl_cmpv_gt_tail: .byte 5, $C5, .lobyte(tmp1), $8A, $E5, .lobyte(tmp1)+1
+tpl_cmpv_lt_tail: .byte 6, $18, $E5, .lobyte(tmp1), $8A, $E5, .lobyte(tmp1)+1
 tpl_cjump:       .byte 4, $4A, $B0, $03, $4C
 tpl_cnjump:      .byte 4, $4A, $90, $03, $4C
 tpl_cjump_z:     .byte 8, $C9, $00, $D0, $06, $8A, $D0, $03, $4C

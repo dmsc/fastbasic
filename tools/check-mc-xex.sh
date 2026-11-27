@@ -126,6 +126,21 @@ B=B
 run_case divide 'A=8
 B=2
 ? A/B' '349b'
+run_case varlimit 'A=4
+A=A
+FOR I=1 TO A
+ ? I
+NEXT' '319b329b339b349b'
+run_case varstep 'S=2
+S=S
+FOR I=0 TO 6 STEP S
+ ? I
+NEXT' '309b329b349b369b'
+run_case varstepneg 'S=-2
+S=S
+FOR I=6 TO 0 STEP S
+ ? I
+NEXT' '369b349b329b309b'
 
 many_src=
 many_expect=
