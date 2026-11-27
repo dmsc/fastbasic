@@ -1564,3 +1564,13 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Added a variable-limit/variable-step case to `make check-mc-xex`
   (32 programs).  `mc-for-var` and `mc-for-const` still differ on more
   complex FOR semantics and remain outside the corpus gate.
+
+## 2026-11-27 — Word FOR limits
+
+- Fixed a fall-through in the FOR rewrite: after reading a word limit it
+  continued into the variable-limit branch, so loops ending at 256..65535
+  were rewritten with a bogus variable limit.
+- `mc-for-const` now matches its full expected output and is in
+  `make check-mc-corpus` (13 programs).
+- `mc-for-var` still differs on its addstore/substore cases; the limit-store
+  detection needs to cover those exact token/operand forms.

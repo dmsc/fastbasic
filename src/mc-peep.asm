@@ -874,6 +874,7 @@ for_lim_word:
         sta     mc_for_limit
         lda     tmp3
         sta     mc_for_limit+1
+        jmp     for_lim_done
 for_lim_var:
         jsr     mc_for_varn0
         cmp     mc_for_var
