@@ -291,7 +291,7 @@ void emit_mc(parse &s, std::ostream &ofile, const compiler &comp)
     int line = -1;
     bool data_mode = false;
     std::vector<int> usr_stack;
-    int str_num = 0, usr_num = 0, eq_num = 0, tmp_id = 0;
+    int str_num = 0, usr_num = 0, tmp_id = 0;
 
     size_t i = 0;
     while(i < code.size())
@@ -414,25 +414,6 @@ void emit_mc(parse &s, std::ostream &ofile, const compiler &comp)
         {
             body << "\tjsr\tmc_fp_const\n" << code[i + 1].to_asm() << "\n";
             imports.insert("mc_fp_const");
-            i += 2;
-            continue;
-        }
-
-        // AX == immediate byte, result normalized to 0/1 in AX.
-        if(name == "EQ_BYTE")
-        {
-            std::string op = template_operand(code[i + 1], 'b');
-            int n = eq_num++;
-            body << "\tcmp\t#" << op << "\n"
-                 << "\tbne\t@mc_eq_false_" << n << "\n"
-                 << "\tcpx\t#0\n"
-                 << "\tbeq\t@mc_eq_true_" << n << "\n"
-                 << "@mc_eq_false_" << n << ":\n"
-                 << "\tlda\t#0\n\ttax\n"
-                 << "\tbeq\t@mc_eq_done_" << n << "\n"
-                 << "@mc_eq_true_" << n << ":\n"
-                 << "\tlda\t#1\n\tldx\t#0\n"
-                 << "@mc_eq_done_" << n << ":\n";
             i += 2;
             continue;
         }
