@@ -515,7 +515,9 @@ int dump_mc_tokens(const std::string &outfile, const syntax::sm_list &sl)
         }
     }
 
-    out << "\n.segment \"CODE\"\n"
+    // Keep the token tables out of MCBUF: the code generator writes its
+    // output buffer at $6000-$6FFF, which can overlap compiler code/data.
+    out << "\n.segment \"MCTOK\"\n"
         << "mc_tok_size:\n";
     for(int i = 0; i < table_size; i++)
     {
