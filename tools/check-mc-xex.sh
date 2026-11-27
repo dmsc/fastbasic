@@ -162,6 +162,12 @@ B=PEEK(81)
 ? A=B
 ? A<>B
 IF A+0>B THEN ? 2' '319b309b309b319b329b'
+run_case array 'DIM A(4)
+FOR I=0 TO 4
+ A(I)=I
+NEXT
+? A(0)
+? A(4)' '309b349b'
 run_case corpus 'A=0
 FOR I=1 TO 5
   IF I=3

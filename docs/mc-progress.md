@@ -1492,3 +1492,15 @@ usage) because the MC runtime removes the interpreter and jump table.
   `make check-mc-corpus` (7 programs).
 - Added a runtime-value comparison case to `make check-mc-xex`
   (25 programs).
+
+## 2026-11-27 — Array addressing and array corpus
+
+- Variable addressing now uses the compiler's `__HEAP_RUN__` page, so the
+  runtime's `clear_data` reserves variable space and arrays allocate after
+  it instead of overlapping the variables.
+- Added `ADD_VAR_INC`, `ADD_VAR_DEC` and `ADD_VAR_DPEEK`, plus inline
+  `GT`/`LT`/`EQ`/`NEQ` templates.
+- Fixed the template stores of the high address byte (`STA`, not `STX`) and
+  the `ADD_VAR_DPEEK` tail.
+- `mc-array-mod` passes and is part of `make check-mc-corpus` (8 programs);
+  a small DIM/array case is in `make check-mc-xex` (26 programs).

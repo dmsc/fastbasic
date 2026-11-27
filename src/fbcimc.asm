@@ -67,6 +67,7 @@
         .importzp       TOK_ADD_VAR_PEEK, TOK_ADD_VAR_SADDR, TOK_DIM
         .importzp       TOK_DPEEK, TOK_DPOKE, TOK_VAR_ADDR, TOK_VAR_SADDR
         .importzp       TOK_GT, TOK_LT, TOK_EQ, TOK_NEQ, TOK_SUB_VAR_STORE
+        .importzp       TOK_ADD_VAR_INC, TOK_ADD_VAR_DEC, TOK_ADD_VAR_DPEEK
         .importzp       TOK_ADD_VAR_STORE, TOK_VAR_FOR_CMP_V, TOK_VAR_FOR_CMP_W
         .include        "mc-walker.inc"
 .endif
@@ -2093,6 +2094,15 @@ mc_gen_token:
 :       cmp     #TOK_SUB_VAR_STORE
         bne     :+
         jmp     mc_gen_sub_var_store
+:       cmp     #TOK_ADD_VAR_INC
+        bne     :+
+        jmp     mc_gen_add_var_inc
+:       cmp     #TOK_ADD_VAR_DEC
+        bne     :+
+        jmp     mc_gen_add_var_dec
+:       cmp     #TOK_ADD_VAR_DPEEK
+        bne     :+
+        jmp     mc_gen_add_var_dpeek
 :       cmp     #TOK_PRINT_TAB
         bne     :+
         jmp     mc_gen_print_tab
@@ -2366,6 +2376,52 @@ mc_gen_byte_poke:
         jsr     mc_emit_code
         lda     tmp3
         jsr     mc_emit_code
+        jmp     mc_gen_next
+; Common setup for ADD_VAR_*: var address in tmp1/tmp2 and var+1 in
+; mc_src_lo/mc_src_hi; emits the add and leaves tmp1 pointing at the address.
+mc_add_var_setup:
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        lda     #<tpl_avp_head
+        ldx     #>tpl_avp_head
+        jsr     mc_emit_block
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        clc
+        lda     tmp1
+        adc     #1
+        sta     mc_src_lo
+        lda     tmp2
+        adc     #0
+        sta     mc_src_hi
+        lda     #<tpl_avp_mid
+        ldx     #>tpl_avp_mid
+        jsr     mc_emit_block
+        lda     mc_src_lo
+        jsr     mc_emit_code
+        lda     mc_src_hi
+        jsr     mc_emit_code
+        rts
+mc_gen_add_var_dpeek:
+        jsr     mc_add_var_setup
+        lda     #<tpl_avdp_tail
+        ldx     #>tpl_avdp_tail
+        jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_gen_add_var_inc:
+        jsr     mc_add_var_setup
+        lda     #<tpl_avi_tail
+        ldx     #>tpl_avi_tail
+        jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_gen_add_var_dec:
+        jsr     mc_add_var_setup
+        lda     #<tpl_avd_tail
+        ldx     #>tpl_avd_tail
+        jsr     mc_emit_block
         jmp     mc_gen_next
 mc_gen_add_var_peek:
         lda     #1
@@ -2999,11 +3055,11 @@ mc_gen_print_rtab:
         lda     #>EXE_PRINT_RTAB
         jsr     mc_emit_code
         jmp     mc_gen_next
-; A = varn; set tmp1/tmp2 to $8000 + 2*varn.
+; A = varn; set tmp1/tmp2 to __HEAP_RUN__ + 2*varn.
 mc_var_addr:
         asl
         sta     tmp1
-        lda     #$80
+        lda     #>__HEAP_RUN__
         adc     #0
         sta     tmp2
         rts
@@ -3562,7 +3618,7 @@ mc_xex_get_byte:
         lda     move_source+1
         cmp     #>compiled_var_page
         bne     :+
-        lda     #$80
+        lda     #>__HEAP_RUN__
         rts
 :       lda     move_source
         cmp     #<compiled_num_vars
@@ -3771,7 +3827,7 @@ xex_done:
         rts
 
 ; Code-generation templates.  The first byte is the emitted length.
-tpl_dpeek:       .byte 13, $85, .lobyte(tmp1), $86, .lobyte(tmp1)+1, $A0, $01, $B1, .lobyte(tmp1), $AA, $88, $B1, .lobyte(tmp1), $A4, .lobyte(sptr)
+tpl_dpeek:       .byte 14, $85, .lobyte(tmp1), $86, .lobyte(tmp1)+1, $A0, $01, $B1, .lobyte(tmp1), $AA, $88, $B1, .lobyte(tmp1), $A4, .lobyte(sptr)
 tpl_dpoke:       .byte 10, $A0, $00, $91, .lobyte(saddr), $C8, $8A, $91, .lobyte(saddr), $A4, .lobyte(sptr)
 tpl_dim_call:    .byte 1, $20
 tpl_dim_load:    .byte 4, $A5, .lobyte(move_dest), $A6, .lobyte(move_dest)+1
@@ -3782,10 +3838,13 @@ tpl_poke:        .byte 4, $A2, $00, $81, .lobyte(saddr)
 tpl_byte_peek_rest: .byte 7, $B9, $00, $00, $A2, $00, $A4, .lobyte(sptr)
 tpl_avp_head:    .byte 2, $18, $6D
 tpl_avp_mid:     .byte 4, $85, .lobyte(tmp1), $8A, $6D
-tpl_avp_tail:    .byte 6, $86, .lobyte(tmp1)+1, $A2, $00, $A1, .lobyte(tmp1)
+tpl_avdp_tail:   .byte 12, $85, .lobyte(tmp1)+1, $A0, $01, $B1, .lobyte(tmp1), $AA, $88, $B1, .lobyte(tmp1), $A4, .lobyte(sptr)
+tpl_avi_tail:    .byte 22, $85, .lobyte(tmp1)+1, $A0, $00, $B1, .lobyte(tmp1), $18, $69, $01, $91, .lobyte(tmp1), $90, $07, $C8, $B1, .lobyte(tmp1), $69, $00, $91, .lobyte(tmp1), $A4, .lobyte(sptr)
+tpl_avd_tail:    .byte 22, $85, .lobyte(tmp1)+1, $A0, $00, $B1, .lobyte(tmp1), $18, $69, $FF, $91, .lobyte(tmp1), $B0, $07, $C8, $B1, .lobyte(tmp1), $69, $FF, $91, .lobyte(tmp1), $A4, .lobyte(sptr)
+tpl_avp_tail:    .byte 6, $85, .lobyte(tmp1)+1, $A2, $00, $A1, .lobyte(tmp1)
 tpl_avsaddr_head: .byte 2, $18, $6D
 tpl_avsaddr_mid: .byte 4, $85, .lobyte(saddr), $8A, $6D
-tpl_avsaddr_tail: .byte 5, $86, .lobyte(saddr)+1, $AA, $A5, .lobyte(saddr)
+tpl_avsaddr_tail: .byte 5, $85, .lobyte(saddr)+1, $AA, $A5, .lobyte(saddr)
 tpl_push:        .byte 10, $88, $99, .lobyte(stack_l), .hibyte(stack_l), $8A, $99, .lobyte(stack_h), .hibyte(stack_h), $84, .lobyte(sptr)
 tpl_pop:         .byte 9, $B9, .lobyte(stack_l), .hibyte(stack_l), $BE, .lobyte(stack_h), .hibyte(stack_h), $C8, $84, .lobyte(sptr)
 tpl_add:         .byte 14, $18, $79, .lobyte(stack_l), .hibyte(stack_l), $48, $8A, $79, .lobyte(stack_h), .hibyte(stack_h), $AA, $68, $C8, $84, .lobyte(sptr)
