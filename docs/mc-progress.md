@@ -1514,3 +1514,14 @@ usage) because the MC runtime removes the interpreter and jump table.
   `PUT`.
 - String variables, concatenation, string arrays and `CHR$` now run.
 - Added string cases to `make check-mc-xex` (30 programs).
+
+## 2026-11-27 — DATA blocks
+
+- Added a DATA extraction pass right after label conversion.  It copies
+  non-marker DATA blocks into the generated data area and records the
+  original absolute address, destination offset and length.
+- `NUM` word operands that point into a DATA block are relocated to the
+  generated data address, including offsets inside the block.
+- Added a DATA/CHR$ case to `make check-mc-xex` (31 programs) and
+  `mc-strings-data` to `make check-mc-corpus` (9 programs).
+- Temporary limit: the generated data area is 256 bytes.

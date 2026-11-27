@@ -84,6 +84,7 @@ run_case mc-recursion '3231309b379b'
 run_case mc-proc-args '3435369b369b319b31359b3132339b'
 run_case mc-byte-cond '309b319b319b309b309b319b319b309b'
 run_case mc-array-mod '339b339b'
+run_case mc-strings-data '6162636465669b4122429b48699b'
 
 if [ "$fail" -ne 0 ]; then
     echo "check-mc-corpus: FAILED ($checked cases)" >&2

@@ -177,6 +177,8 @@ run_case strarr 'DIM S$(2)
 S$(1)="hi"
 ? S$(1)' '68699b'
 run_case chr '? CHR$(72);CHR$(105)' '48699b'
+run_case data 'DATA D() BYTE = 65,66,67
+? CHR$(D(0));CHR$(D(1));CHR$(D(2))' '4142439b'
 run_case corpus 'A=0
 FOR I=1 TO 5
   IF I=3

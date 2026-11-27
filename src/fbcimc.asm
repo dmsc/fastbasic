@@ -49,6 +49,7 @@
         .importzp       sptr, saddr, move_dest
         .import         mc_walk_first, mc_walk_next, mc_w_tok, mc_w_ptr
         .import         mc_w_label
+        .import         mc_w_off
         .importzp       TOK_END, TOK_NUM, TOK_BYTE, TOK_0, TOK_1
         .importzp       TOK_INT_STR, TOK_PRINT_STR, TOK_BYTE_PUT
         .importzp       TOK_PRINT_TAB, TOK_PRINT_RTAB
@@ -148,6 +149,15 @@ mc_code_len:    .res    2
 mc_gen_err:     .res    1
 mc_data_buf:    .res    256
 mc_data_len:    .res    2
+mc_data_map_count: .res 1
+mc_data_src_lo: .res    64
+mc_data_src_hi: .res    64
+mc_data_dst_lo: .res    64
+mc_data_dst_hi: .res    64
+mc_data_len_lo: .res    64
+mc_data_len_hi: .res    64
+mc_data_copy_len: .res  2
+mc_data_orig_len: .res  2
 mc_str_addr:    .res    2
 mc_str_len:     .res    1
 mc_str_idx:     .res    1
@@ -222,6 +232,9 @@ bytecode_start:
         bcc     :+
         jmp     mc_nomem
 :       jsr     mc_sort_label_order
+.ifdef MC_WRITE_XEX
+        jsr     mc_extract_data
+.endif
 .ifdef MC_RUN_PASSES
         jsr     mc_const_prop
 .endif
@@ -1856,6 +1869,202 @@ mc_emit_block_loop:
 mc_emit_block_done:
         rts
 
+; Extract DATA blocks into the generated data area and record source/dest
+; offsets.  DATA tokens with length $FFFF are code markers and produce no
+; bytes.
+mc_extract_data:
+        lda     #0
+        sta     mc_data_len
+        sta     mc_data_len+1
+        sta     mc_data_map_count
+        jsr     mc_walk_first
+mc_data_scan:
+        cmp     #IR_END
+        bne     :+
+        jmp     mc_data_scan_done
+:       cmp     #IR_TOKEN
+        beq     :+
+        jmp     mc_data_scan_next
+:       lda     mc_w_tok
+        cmp     #TOK_DATA
+        beq     :+
+        jmp     mc_data_scan_next
+:
+        ; Length at mc_w_ptr+1/+2.
+        lda     mc_w_ptr
+        sta     tmp1
+        lda     mc_w_ptr+1
+        sta     tmp1+1
+        ldy     #1
+        lda     (tmp1),y
+        sta     mc_data_copy_len
+        iny
+        lda     (tmp1),y
+        sta     mc_data_copy_len+1
+        cmp     #$FF
+        bne     mc_data_real
+        lda     mc_data_copy_len
+        cmp     #$FF
+        bne     :+
+        jmp     mc_data_scan_next
+:
+mc_data_real:
+        lda     mc_data_copy_len
+        sta     mc_data_orig_len
+        lda     mc_data_copy_len+1
+        sta     mc_data_orig_len+1
+        ; Bounds: data buffer is 256 bytes.
+        clc
+        lda     mc_data_len
+        adc     mc_data_copy_len
+        lda     mc_data_len+1
+        adc     mc_data_copy_len+1
+        beq     mc_data_fits
+        jmp     mc_data_overflow
+mc_data_fits:
+        lda     mc_data_map_count
+        cmp     #64
+        bcc     :+
+        jmp     mc_data_overflow
+:
+        ; Record the absolute address of the data bytes.  NUM operands keep
+        ; these addresses even when a later pass moves the IR block.
+        clc
+        lda     mc_w_ptr
+        adc     #3
+        sta     tmp2
+        lda     mc_w_ptr+1
+        adc     #0
+        sta     tmp3
+        ldx     mc_data_map_count
+        lda     tmp2
+        sta     mc_data_src_lo,x
+        lda     tmp3
+        sta     mc_data_src_hi,x
+        lda     mc_data_len
+        sta     mc_data_dst_lo,x
+        lda     mc_data_len+1
+        sta     mc_data_dst_hi,x
+        lda     mc_data_copy_len
+        sta     mc_data_len_lo,x
+        lda     mc_data_copy_len+1
+        sta     mc_data_len_hi,x
+        inc     mc_data_map_count
+
+        ; Source pointer = mc_w_ptr + 3.
+        lda     mc_w_ptr
+        sta     tmp3
+        lda     mc_w_ptr+1
+        sta     tmp3+1
+        lda     tmp3
+        clc
+        adc     #3
+        sta     tmp3
+        bcc     :+
+        inc     tmp3+1
+:
+        ; Destination pointer = mc_data_buf + mc_data_len.
+        clc
+        lda     #<mc_data_buf
+        adc     mc_data_len
+        sta     move_dest
+        lda     #>mc_data_buf
+        adc     mc_data_len+1
+        sta     move_dest+1
+        ldy     #0
+mc_data_copy_loop:
+        lda     mc_data_copy_len
+        ora     mc_data_copy_len+1
+        beq     mc_data_copy_done
+        lda     (tmp3),y
+        sta     (move_dest),y
+        inc     tmp3
+        bne     :+
+        inc     tmp3+1
+:       inc     move_dest
+        bne     :+
+        inc     move_dest+1
+:       lda     mc_data_copy_len
+        bne     :+
+        dec     mc_data_copy_len+1
+:       dec     mc_data_copy_len
+        jmp     mc_data_copy_loop
+mc_data_copy_done:
+        clc
+        lda     mc_data_len
+        adc     mc_data_orig_len
+        sta     mc_data_len
+        lda     mc_data_len+1
+        adc     mc_data_orig_len+1
+        sta     mc_data_len+1
+        jmp     mc_data_scan_next
+mc_data_overflow:
+        lda     #1
+        sta     mc_gen_err
+        lda     #7
+        sta     mc_err_kind
+        rts
+mc_data_scan_next:
+        jsr     mc_walk_next
+        jmp     mc_data_scan
+mc_data_scan_done:
+        rts
+
+; Relocate tmp2/tmp3 if they point at a DATA block.
+mc_data_lookup:
+        lda     mc_data_map_count
+        beq     mc_data_lookup_ret
+        lda     tmp2
+        sta     mc_src_lo
+        lda     tmp3
+        sta     mc_src_hi
+        ldx     #0
+mc_data_lookup_loop:
+        cpx     mc_data_map_count
+        beq     mc_data_lookup_ret
+        ; Candidate must be at or above the block start.
+        lda     tmp3
+        cmp     mc_data_src_hi,x
+        bcc     mc_data_lookup_next
+        bne     :+
+        lda     tmp2
+        cmp     mc_data_src_lo,x
+        bcc     mc_data_lookup_next
+:       ; delta = candidate - block start
+        sec
+        lda     tmp2
+        sbc     mc_data_src_lo,x
+        sta     mc_data_copy_len
+        lda     tmp3
+        sbc     mc_data_src_hi,x
+        sta     mc_data_orig_len
+        ; delta must be below the block length.
+        lda     mc_data_copy_len
+        cmp     mc_data_len_lo,x
+        lda     mc_data_orig_len
+        sbc     mc_data_len_hi,x
+        bcs     mc_data_lookup_next
+        clc
+        lda     mc_data_dst_lo,x
+        adc     mc_data_copy_len
+        sta     tmp2
+        lda     mc_data_dst_hi,x
+        adc     mc_data_orig_len
+        sta     tmp3
+        clc
+        lda     tmp2
+        adc     #$00
+        sta     tmp2
+        lda     tmp3
+        adc     #$30
+        sta     tmp3
+        rts
+mc_data_lookup_next:
+        inx
+        jmp     mc_data_lookup_loop
+mc_data_lookup_ret:
+        rts
+
 mc_gen_code:
         lda     #0
         sta     mc_code_len
@@ -2149,15 +2358,20 @@ mc_gen_end:
         jsr     mc_emit_code
         jmp     mc_gen_next
 mc_gen_num:
-        lda     #$A9
-        jsr     mc_emit_code
         lda     #1
         jsr     mc_code_operand
+        sta     tmp2
+        lda     #2
+        jsr     mc_code_operand
+        sta     tmp3
+        jsr     mc_data_lookup
+        lda     #$A9
+        jsr     mc_emit_code
+        lda     tmp2
         jsr     mc_emit_code
         lda     #$A2
         jsr     mc_emit_code
-        lda     #2
-        jsr     mc_code_operand
+        lda     tmp3
         jsr     mc_emit_code
         jmp     mc_gen_next
 mc_gen_byte:
@@ -3709,7 +3923,9 @@ mc_write_xex:
         .assert __RUNTIME_LOAD__ = $2000, error, "MC runtime must start at $2000"
         .assert __RUNTIME_SIZE__ < bytecode_start - __RUNTIME_LOAD__, error, "MC runtime overlaps code"
         lda     mc_gen_err
-        beq     :+
+        bne     :+
+        jmp     xex_write_start
+:
         lda     mc_err_kind
         cmp     #1
         beq     xex_error_token
@@ -3719,6 +3935,8 @@ mc_write_xex:
         beq     xex_error_fixfull
         cmp     #6
         beq     xex_error_undef
+        cmp     #7
+        beq     xex_error_data
         lda     #<xex_too_large
         ldy     #>xex_too_large
         jmp     xex_error_msg
@@ -3750,6 +3968,10 @@ xex_error_undef:
         lda     #$9B
         jsr     putc
         rts
+xex_error_data:
+        lda     #<xex_data_full
+        ldy     #>xex_data_full
+        jmp     xex_error_msg
 xex_error_token:
         lda     #<xex_bad_token
         ldy     #>xex_bad_token
@@ -3767,7 +3989,7 @@ xex_error_msg:
         lda     #$9B
         jsr     putc
         rts
-:
+xex_write_start:
 
         ; Data chunk at $3000 first, so the runtime chunk remains the last
         ; loaded chunk and the loader starts at $2000.
@@ -4006,6 +4228,7 @@ xex_bad_token:   .byte "unsupported MC token $", 0
 xex_bad_label:   .byte "bad label operand on token $", 0
 xex_fix_full:    .byte "too many branch fixups", 0
 xex_undef_label: .byte "undefined code label $", 0
+xex_data_full:   .byte "program data too large", 0
 .endif
 
 
