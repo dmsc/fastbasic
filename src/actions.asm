@@ -387,18 +387,46 @@ xit:    rts
         ; start, three bytes after the DATA marker.  Change the marker from
         ; "code" ($FFFF) to a DATA block with a zero length;
         ; E_POP_PROC_DATA fills the length.
+        ;
+        ; A continuation line ("data byte = ...") also calls this routine,
+        ; but there is no new marker: codep follows the previous block's
+        ; data.  Only touch the two length bytes when a real marker is
+        ; present, otherwise the last two data bytes are zeroed.
         jsr     get_codep
-        sec
-        sbc     #2
         sta     tmp1
-        txa
+        stx     tmp1+1
+        sec
+        lda     tmp1
+        sbc     #3
+        sta     tmp2
+        lda     tmp1+1
         sbc     #0
-        sta     tmp1+1
+        sta     tmp2+1
         ldy     #0
-        lda     #0
-        sta     (tmp1), y
+        lda     (tmp2), y
+        cmp     #TOK_DATA
+        bne     no_marker
         iny
-        sta     (tmp1), y
+        lda     (tmp2), y
+        cmp     #$FF
+        bne     no_marker
+        iny
+        lda     (tmp2), y
+        cmp     #$FF
+        bne     no_marker
+        sec
+        lda     tmp1
+        sbc     #2
+        sta     tmp2
+        lda     tmp1+1
+        sbc     #0
+        sta     tmp2+1
+        lda     #0
+        ldy     #0
+        sta     (tmp2), y
+        iny
+        sta     (tmp2), y
+no_marker:
         clc
 .endif
         ; clc                   ; Already clear

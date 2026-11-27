@@ -298,12 +298,7 @@ try_rule:
         stx     mc_m_rule
         jsr     mc_match_rule
         bcc     next_rule
-        ldx     mc_m_rule
-        lda     mc_rule_guard_id,x
-        beq     :+
-        jsr     mc_guard_check
-        bcc     next_rule
-:       jmp     matched
+        jmp     matched
 no_match:
         jsr     mc_restore_walk
 next_item:
@@ -4089,6 +4084,14 @@ end_token_only:
         adc     #0
         sta     mc_m_end+1
 end_range:
+        ; Guards must run before actions: action handlers update the color and
+        ; channel state, and a guard failure must not leave those updates.
+        ldx     mc_m_rule
+        lda     mc_rule_guard_id,x
+        beq     :+
+        jsr     mc_guard_check
+        bcc     match_fail
+:
         ldx     mc_m_rule
         lda     mc_rule_action_id,x
         beq     :+

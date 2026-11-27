@@ -56,7 +56,7 @@ run_case()
     fi
     header=$(od -An -tx1 -N6 "$tmp/$name.xex" | tr -d ' \n')
     case $header in
-        ffff0020*|ffff0050*|ffff8000*) ;;
+        ffff0020*|ffff0038*|ffff0050*|ffff8000*) ;;
         *)
             echo "check-mc-xex: $name: unexpected XEX header '$header'" >&2
             fail=1
