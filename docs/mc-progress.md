@@ -1534,3 +1534,13 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Added `USR_ADDR` (save vector and push the trampoline), `USR_PARAM`
   (push AX) and `USR_CALL` (patch the continuation and jump indirect).
 - `mc-usr3` passes and is in `make check-mc-corpus` (10 programs).
+
+## 2026-11-27 — Generic FOR fallback and array corpus
+
+- Added calls to the exported `EXE_FOR`/`EXE_FOR_NEXT` routines and an
+  inline `FOR_EXIT` template for loops the whole-program rewrite leaves
+  generic.
+- `mc-arrays` now matches the host output (including the array-lvalue FOR)
+  and is in `make check-mc-corpus` (11 programs).
+- Known limitation: `mc-for-const`/`mc-for-var` still expose wrong output
+  on some unrewritten loops; these are not in the corpus check yet.

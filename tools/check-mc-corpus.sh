@@ -86,6 +86,7 @@ run_case mc-byte-cond '309b319b319b309b309b319b319b309b'
 run_case mc-array-mod '339b339b'
 run_case mc-strings-data '6162636465669b4122429b48699b'
 run_case mc-usr3 '31319b34349b'
+run_case mc-arrays '32359b31359b6162636465669b319b329b339b349b'
 
 if [ "$fail" -ne 0 ]; then
     echo "check-mc-corpus: FAILED ($checked cases)" >&2

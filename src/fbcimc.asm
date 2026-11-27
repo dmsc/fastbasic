@@ -43,6 +43,7 @@
         .import         EXE_PRINT_TAB, EXE_PRINT_RTAB
         .import         EXE_MUL, EXE_DIV, EXE_MOD
         .import         EXE_COPY_STR, EXE_CAT_STR, EXE_CHR, EXE_CMP_STR, EXE_STR_IDX
+        .import         EXE_FOR, EXE_FOR_NEXT
         .import         EXE_PUT
         .import         alloc_array
         .import         stack_l, stack_h
@@ -73,6 +74,7 @@
         .importzp       TOK_GT, TOK_LT, TOK_EQ, TOK_NEQ, TOK_SUB_VAR_STORE
         .importzp       TOK_COPY_STR, TOK_CAT_STR, TOK_CHR, TOK_CMP_STR, TOK_STR_IDX
         .importzp       TOK_PUT, TOK_USR_ADDR, TOK_USR_PARAM, TOK_USR_CALL
+        .importzp       TOK_FOR, TOK_FOR_NEXT, TOK_FOR_EXIT
         .importzp       TOK_ADD_VAR_INC, TOK_ADD_VAR_DEC, TOK_ADD_VAR_DPEEK
         .importzp       TOK_ADD_VAR_STORE, TOK_VAR_FOR_CMP_V, TOK_VAR_FOR_CMP_W
         .include        "mc-walker.inc"
@@ -2367,6 +2369,15 @@ mc_gen_token:
 :       cmp     #TOK_USR_CALL
         bne     :+
         jmp     mc_gen_usr_call
+:       cmp     #TOK_FOR
+        bne     :+
+        jmp     mc_gen_exe_for
+:       cmp     #TOK_FOR_NEXT
+        bne     :+
+        jmp     mc_gen_exe_for_next
+:       cmp     #TOK_FOR_EXIT
+        bne     :+
+        jmp     mc_gen_exe_for_exit
 :       cmp     #TOK_PRINT_TAB
         bne     :+
         jmp     mc_gen_print_tab
@@ -2709,6 +2720,21 @@ mc_gen_str_idx:
         lda     #<EXE_STR_IDX
         ldx     #>EXE_STR_IDX
         jsr     mc_emit_jsr_ax
+        jmp     mc_gen_next
+mc_gen_exe_for:
+        lda     #<EXE_FOR
+        ldx     #>EXE_FOR
+        jsr     mc_emit_jsr_ax
+        jmp     mc_gen_next
+mc_gen_exe_for_next:
+        lda     #<EXE_FOR_NEXT
+        ldx     #>EXE_FOR_NEXT
+        jsr     mc_emit_jsr_ax
+        jmp     mc_gen_next
+mc_gen_exe_for_exit:
+        lda     #<tpl_for_exit
+        ldx     #>tpl_for_exit
+        jsr     mc_emit_block
         jmp     mc_gen_next
 mc_gen_usr_addr:
         lda     #$8D
@@ -4283,6 +4309,7 @@ tpl_sub_var_tail: .byte 3, $AA, $A5, .lobyte(tmp3)
 tpl_ushl:        .byte 8, $0A, $85, .lobyte(tmp1), $8A, $2A, $AA, $A5, .lobyte(tmp1)
 tpl_neg:         .byte 13, $18, $49, $FF, $69, $01, $48, $8A, $49, $FF, $69, $00, $AA, $68
 tpl_usr_param:   .byte 3, $48, $8A, $48
+tpl_for_exit:    .byte 8, $E6, .lobyte(sptr), $E6, .lobyte(sptr), $E6, .lobyte(sptr), $A4, .lobyte(sptr)
 tpl_gt:          .byte 27, $D9, .lobyte(stack_l), .hibyte(stack_l), $8A, $F9, .lobyte(stack_h), .hibyte(stack_h), $50, $04, $30, $04, $10, $07, $30, $05, $A9, $00, $AA, $F0, $04, $A9, $01, $A2, $00, $C8, $84, .lobyte(sptr)
 tpl_lt:          .byte 28, $18, $F9, .lobyte(stack_l), .hibyte(stack_l), $8A, $F9, .lobyte(stack_h), .hibyte(stack_h), $50, $04, $30, $04, $10, $08, $30, $06, $A9, $01, $A2, $00, $F0, $03, $A9, $00, $AA, $C8, $84, .lobyte(sptr)
 tpl_eq:          .byte 22, $D9, .lobyte(stack_l), .hibyte(stack_l), $D0, $0A, $8A, $59, .lobyte(stack_h), .hibyte(stack_h), $D0, $04, $A9, $01, $D0, $02, $A9, $00, $A2, $00, $C8, $84, .lobyte(sptr)
