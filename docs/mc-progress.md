@@ -1412,3 +1412,17 @@ usage) because the MC runtime removes the interpreter and jump table.
   `tmp3` instead of borrowing back from zero.
 - `make check-mc-xex` now covers positive, negative and nested FOR loops
   (11 programs).
+
+## 2026-11-27 — Conditions, arithmetic and a 1 KB code buffer
+
+- Added `CJUMP`/`CNJUMP` and the fused byte/zero/variable branch forms.
+- Added stack operations (`PUSH`, `PUSH_0/1`, `PUSH_BYTE`, `PUSH_NUM`,
+  `PUSH_VAR_LOAD`, `POP`), `ADD`, `SUB`, `ADD_CONST`, `ADD_VAR`,
+  `SUB_VAR`, `USHL`, `NEG`, and `MUL`/`DIV`/`MOD` via the runtime helpers.
+- Code generation now uses a 1024-byte buffer with 16-bit fixup offsets and
+  16-bit code-address lookup through zero-page pointers.  Programs of a few
+  hundred bytes (for example 40 print lines) run correctly.
+- Templates use a length-prefixed byte table; labels are emitted and patched
+  after the walk.
+- `make check-mc-xex` covers conditions, arithmetic, variable arithmetic and
+  a 40-statement program (18 programs).

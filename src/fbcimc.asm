@@ -40,6 +40,8 @@
         .import         __RUNTIME_LOAD__, __RUNTIME_SIZE__
         .import         EXE_INT_STR, EXE_PRINT_STR
         .import         EXE_PRINT_TAB, EXE_PRINT_RTAB
+        .import         EXE_MUL, EXE_DIV, EXE_MOD
+        .import         stack_l, stack_h
         .importzp       sptr
         .import         mc_walk_first, mc_walk_next, mc_w_tok, mc_w_ptr
         .import         mc_w_label
@@ -50,6 +52,14 @@
         .importzp       TOK_VAR_STORE_0, TOK_VAR_USED, TOK_FOR_VAR
         .importzp       TOK_JUMP, TOK_BRANCH_NV0, TOK_BRANCH_NV1
         .importzp       TOK_CMP_GT_W, TOK_CMP_LT_W, TOK_INCVAR, TOK_DECVAR
+        .importzp       TOK_CJUMP, TOK_CNJUMP, TOK_CJUMP_Z, TOK_CJUMP_NZ
+        .importzp       TOK_CJUMP_BYTE_Z, TOK_CJUMP_BYTE_NZ
+        .importzp       TOK_CJUMP_EQ_BYTE, TOK_CJUMP_NE_BYTE
+        .importzp       TOK_CJUMP_EQ_V, TOK_CJUMP_NE_V
+        .importzp       TOK_PUSH, TOK_PUSH_0, TOK_PUSH_1, TOK_PUSH_BYTE
+        .importzp       TOK_PUSH_NUM, TOK_POP, TOK_PUSH_VAR_LOAD
+        .importzp       TOK_ADD, TOK_SUB, TOK_ADD_CONST, TOK_ADD_VAR
+        .importzp       TOK_SUB_VAR, TOK_USHL, TOK_NEG, TOK_MUL, TOK_DIV, TOK_MOD
         .include        "mc-walker.inc"
 .endif
         .import         mc_tok_size, mc_tok_label_offset
@@ -119,7 +129,7 @@ mc_dump_size:   .res    1
 mc_dump_lab:    .res    1
 .ifdef MC_WRITE_XEX
 mc_xex_left:    .res    2
-mc_code_buf:    .res    256
+mc_code_buf:    .res    1024
 mc_code_len:    .res    2
 mc_gen_err:     .res    1
 mc_data_buf:    .res    256
@@ -128,10 +138,14 @@ mc_str_addr:    .res    2
 mc_str_len:     .res    1
 mc_str_idx:     .res    1
 mc_label_code:  .res    512
-mc_fix_list:    .res    128
+mc_fix_list:    .res    192
 mc_fix_count:   .res    1
 mc_fix_label:   .res    1
-mc_fix_off:     .res    1
+mc_fix_off:     .res    2
+mc_fix_arg:     .res    1
+mc_block_len:   .res    1
+mc_block_idx:   .res    1
+mc_emit_byte:   .res    1
 .endif
 
         .code
@@ -1732,16 +1746,38 @@ mc_read_got:
 ; Other tokens are reported as unsupported.
 
 mc_emit_code:
-        ldy     mc_code_len
-        sta     mc_code_buf,y
+        sta     mc_emit_byte
+        lda     #<mc_code_buf
+        clc
+        adc     mc_code_len
+        sta     move_dest
+        lda     #>mc_code_buf
+        adc     mc_code_len+1
+        sta     move_dest+1
+        ldy     #0
+        lda     mc_emit_byte
+        sta     (move_dest),y
         inc     mc_code_len
         bne     :+
         inc     mc_code_len+1
-:       lda     mc_code_len+1
-        beq     :+
-        lda     #1
-        sta     mc_gen_err
 :       rts
+
+; A = label number; tmp1 = address of its 2-byte code offset.
+mc_label_code_ptr:
+        sta     tmp3
+        asl
+        sta     tmp1
+        lda     #0
+        rol
+        sta     tmp2
+        clc
+        lda     #<mc_label_code
+        adc     tmp1
+        sta     tmp1
+        lda     #>mc_label_code
+        adc     tmp2
+        sta     tmp1+1
+        rts
 
 mc_code_operand:
         tay
@@ -1750,6 +1786,27 @@ mc_code_operand:
         lda     mc_w_ptr+1
         sta     tmp1+1
         lda     (tmp1),y
+        rts
+
+; Emit a template.  A/X = address; the first byte is the data length and the
+; following bytes are emitted in order.
+mc_emit_block:
+        sta     move_source
+        stx     move_source+1
+        ldy     #0
+        lda     (move_source),y
+        sta     mc_block_len
+        beq     mc_emit_block_done
+        lda     #1
+        sta     mc_block_idx
+mc_emit_block_loop:
+        ldy     mc_block_idx
+        lda     (move_source),y
+        jsr     mc_emit_code
+        inc     mc_block_idx
+        dec     mc_block_len
+        bne     mc_emit_block_loop
+mc_emit_block_done:
         rts
 
 mc_gen_code:
@@ -1836,6 +1893,87 @@ mc_gen_token:
 :       cmp     #TOK_DECVAR
         bne     :+
         jmp     mc_gen_decvar
+:       cmp     #TOK_CJUMP
+        bne     :+
+        jmp     mc_gen_cjump
+:       cmp     #TOK_CNJUMP
+        bne     :+
+        jmp     mc_gen_cnjump
+:       cmp     #TOK_CJUMP_Z
+        bne     :+
+        jmp     mc_gen_cjump_z
+:       cmp     #TOK_CJUMP_NZ
+        bne     :+
+        jmp     mc_gen_cjump_nz
+:       cmp     #TOK_CJUMP_BYTE_Z
+        bne     :+
+        jmp     mc_gen_cjump_byte_z
+:       cmp     #TOK_CJUMP_BYTE_NZ
+        bne     :+
+        jmp     mc_gen_cjump_byte_nz
+:       cmp     #TOK_CJUMP_EQ_BYTE
+        bne     :+
+        jmp     mc_gen_cjump_eq_byte
+:       cmp     #TOK_CJUMP_NE_BYTE
+        bne     :+
+        jmp     mc_gen_cjump_ne_byte
+:       cmp     #TOK_CJUMP_EQ_V
+        bne     :+
+        jmp     mc_gen_cjump_eq_v
+:       cmp     #TOK_CJUMP_NE_V
+        bne     :+
+        jmp     mc_gen_cjump_ne_v
+:       cmp     #TOK_PUSH
+        bne     :+
+        jmp     mc_gen_push
+:       cmp     #TOK_PUSH_0
+        bne     :+
+        jmp     mc_gen_push_0
+:       cmp     #TOK_PUSH_1
+        bne     :+
+        jmp     mc_gen_push_1
+:       cmp     #TOK_PUSH_BYTE
+        bne     :+
+        jmp     mc_gen_push_byte
+:       cmp     #TOK_PUSH_NUM
+        bne     :+
+        jmp     mc_gen_push_num
+:       cmp     #TOK_PUSH_VAR_LOAD
+        bne     :+
+        jmp     mc_gen_push_var_load
+:       cmp     #TOK_POP
+        bne     :+
+        jmp     mc_gen_pop
+:       cmp     #TOK_ADD
+        bne     :+
+        jmp     mc_gen_add
+:       cmp     #TOK_SUB
+        bne     :+
+        jmp     mc_gen_sub
+:       cmp     #TOK_ADD_CONST
+        bne     :+
+        jmp     mc_gen_add_const
+:       cmp     #TOK_ADD_VAR
+        bne     :+
+        jmp     mc_gen_add_var
+:       cmp     #TOK_SUB_VAR
+        bne     :+
+        jmp     mc_gen_sub_var
+:       cmp     #TOK_USHL
+        bne     :+
+        jmp     mc_gen_ushl
+:       cmp     #TOK_NEG
+        bne     :+
+        jmp     mc_gen_neg
+:       cmp     #TOK_MUL
+        bne     :+
+        jmp     mc_gen_exe_mul
+:       cmp     #TOK_DIV
+        bne     :+
+        jmp     mc_gen_exe_div
+:       cmp     #TOK_MOD
+        bne     :+
+        jmp     mc_gen_exe_mod
 :       cmp     #TOK_PRINT_TAB
         bne     :+
         jmp     mc_gen_print_tab
@@ -1927,6 +2065,343 @@ mc_gen_byte_put:
         jsr     mc_emit_code
         lda     #<sptr
         jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_push:
+        lda     #<tpl_push
+        ldx     #>tpl_push
+        jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_gen_push_0:
+        lda     #<tpl_push
+        ldx     #>tpl_push
+        jsr     mc_emit_block
+        lda     #$A9
+        jsr     mc_emit_code
+        lda     #0
+        jsr     mc_emit_code
+        lda     #$AA
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_push_1:
+        lda     #<tpl_push
+        ldx     #>tpl_push
+        jsr     mc_emit_block
+        lda     #$A9
+        jsr     mc_emit_code
+        lda     #1
+        jsr     mc_emit_code
+        lda     #$A2
+        jsr     mc_emit_code
+        lda     #0
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_push_byte:
+        lda     #<tpl_push
+        ldx     #>tpl_push
+        jsr     mc_emit_block
+        lda     #1
+        jsr     mc_code_operand
+        sta     tmp3
+        lda     #$A9
+        jsr     mc_emit_code
+        lda     tmp3
+        jsr     mc_emit_code
+        lda     #$A2
+        jsr     mc_emit_code
+        lda     #0
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_push_num:
+        lda     #<tpl_push
+        ldx     #>tpl_push
+        jsr     mc_emit_block
+        lda     #1
+        jsr     mc_code_operand
+        sta     tmp3
+        lda     #2
+        jsr     mc_code_operand
+        sta     tmp2
+        lda     #$A9
+        jsr     mc_emit_code
+        lda     tmp3
+        jsr     mc_emit_code
+        lda     #$A2
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_push_var_load:
+        lda     #<tpl_push
+        ldx     #>tpl_push
+        jsr     mc_emit_block
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        lda     #$AD
+        jsr     mc_emit_code
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     tmp1
+        sta     tmp3
+        inc     tmp3
+        bne     :+
+        inc     tmp2
+:       lda     #$AE
+        jsr     mc_emit_code
+        lda     tmp3
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_pop:
+        lda     #<tpl_pop
+        ldx     #>tpl_pop
+        jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_gen_add:
+        lda     #<tpl_add
+        ldx     #>tpl_add
+        jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_gen_sub:
+        lda     #<tpl_sub
+        ldx     #>tpl_sub
+        jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_gen_add_const:
+        lda     #1
+        jsr     mc_code_operand
+        sta     tmp3
+        lda     #2
+        jsr     mc_code_operand
+        sta     tmp2
+        lda     #<tpl_add_const_head
+        ldx     #>tpl_add_const_head
+        jsr     mc_emit_block
+        lda     tmp3
+        jsr     mc_emit_code
+        lda     #<tpl_add_const_mid
+        ldx     #>tpl_add_const_mid
+        jsr     mc_emit_block
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     #<tpl_add_const_tail
+        ldx     #>tpl_add_const_tail
+        jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_gen_add_var:
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        lda     #<tpl_add_var_head
+        ldx     #>tpl_add_var_head
+        jsr     mc_emit_block
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     tmp1
+        sta     tmp3
+        inc     tmp3
+        bne     :+
+        inc     tmp2
+:       lda     #<tpl_add_var_mid
+        ldx     #>tpl_add_var_mid
+        jsr     mc_emit_block
+        lda     tmp3
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     #<tpl_add_const_tail
+        ldx     #>tpl_add_const_tail
+        jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_gen_sub_var:
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        lda     #<tpl_sub_var_head
+        ldx     #>tpl_sub_var_head
+        jsr     mc_emit_block
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     tmp1
+        sta     tmp3
+        inc     tmp3
+        bne     :+
+        inc     tmp2
+:       lda     #<tpl_sub_var_mid
+        ldx     #>tpl_sub_var_mid
+        jsr     mc_emit_block
+        lda     tmp3
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     #<tpl_sub_var_tail
+        ldx     #>tpl_sub_var_tail
+        jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_gen_ushl:
+        lda     #<tpl_ushl
+        ldx     #>tpl_ushl
+        jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_gen_neg:
+        lda     #<tpl_neg
+        ldx     #>tpl_neg
+        jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_gen_exe_mul:
+        lda     #$20
+        jsr     mc_emit_code
+        lda     #<EXE_MUL
+        jsr     mc_emit_code
+        lda     #>EXE_MUL
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_exe_div:
+        lda     #$20
+        jsr     mc_emit_code
+        lda     #<EXE_DIV
+        jsr     mc_emit_code
+        lda     #>EXE_DIV
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_exe_mod:
+        lda     #$20
+        jsr     mc_emit_code
+        lda     #<EXE_MOD
+        jsr     mc_emit_code
+        lda     #>EXE_MOD
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_cjump:
+        lda     #<tpl_cjump
+        ldx     #>tpl_cjump
+        jsr     mc_emit_block
+        jsr     mc_gen_fix_label
+        jmp     mc_gen_next
+mc_gen_cnjump:
+        lda     #<tpl_cnjump
+        ldx     #>tpl_cnjump
+        jsr     mc_emit_block
+        jsr     mc_gen_fix_label
+        jmp     mc_gen_next
+mc_gen_cjump_z:
+        lda     #<tpl_cjump_z
+        ldx     #>tpl_cjump_z
+        jsr     mc_emit_block
+        jsr     mc_gen_fix_label
+        jmp     mc_gen_next
+mc_gen_cjump_nz:
+        lda     #<tpl_cjump_nz
+        ldx     #>tpl_cjump_nz
+        jsr     mc_emit_block
+        jsr     mc_gen_fix_label
+        jmp     mc_gen_next
+mc_gen_cjump_byte_z:
+        lda     #<tpl_cjump_byte_z
+        ldx     #>tpl_cjump_byte_z
+        jsr     mc_emit_block
+        jsr     mc_gen_fix_label
+        jmp     mc_gen_next
+mc_gen_cjump_byte_nz:
+        lda     #<tpl_cjump_byte_nz
+        ldx     #>tpl_cjump_byte_nz
+        jsr     mc_emit_block
+        jsr     mc_gen_fix_label
+        jmp     mc_gen_next
+mc_gen_cjump_eq_byte:
+        lda     #1
+        jsr     mc_code_operand
+        sta     tmp3
+        lda     #<tpl_eq_byte_head
+        ldx     #>tpl_eq_byte_head
+        jsr     mc_emit_block
+        lda     tmp3
+        jsr     mc_emit_code
+        lda     #<tpl_eq_byte_tail
+        ldx     #>tpl_eq_byte_tail
+        jsr     mc_emit_block
+        lda     #2
+        jsr     mc_gen_fix_label_at
+        jmp     mc_gen_next
+mc_gen_cjump_ne_byte:
+        lda     #1
+        jsr     mc_code_operand
+        sta     tmp3
+        lda     #<tpl_eq_byte_head
+        ldx     #>tpl_eq_byte_head
+        jsr     mc_emit_block
+        lda     tmp3
+        jsr     mc_emit_code
+        lda     #<tpl_ne_byte_tail
+        ldx     #>tpl_ne_byte_tail
+        jsr     mc_emit_block
+        lda     #2
+        jsr     mc_gen_fix_label_at
+        jmp     mc_gen_next
+mc_gen_cjump_eq_v:
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        lda     #<tpl_eq_v_head
+        ldx     #>tpl_eq_v_head
+        jsr     mc_emit_block
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     #<tpl_eq_v_mid
+        ldx     #>tpl_eq_v_mid
+        jsr     mc_emit_block
+        lda     tmp1
+        sta     tmp3
+        inc     tmp3
+        bne     :+
+        inc     tmp2
+:       lda     tmp3
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     #<tpl_eq_v_tail
+        ldx     #>tpl_eq_v_tail
+        jsr     mc_emit_block
+        lda     #2
+        jsr     mc_gen_fix_label_at
+        jmp     mc_gen_next
+mc_gen_cjump_ne_v:
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        lda     #<tpl_eq_v_head
+        ldx     #>tpl_eq_v_head
+        jsr     mc_emit_block
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     #<tpl_ne_v_mid
+        ldx     #>tpl_ne_v_mid
+        jsr     mc_emit_block
+        lda     tmp1
+        sta     tmp3
+        inc     tmp3
+        bne     :+
+        inc     tmp2
+:       lda     tmp3
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     #<tpl_ne_v_tail
+        ldx     #>tpl_ne_v_tail
+        jsr     mc_emit_block
+        lda     #2
+        jsr     mc_gen_fix_label_at
         jmp     mc_gen_next
 mc_gen_print_tab:
         lda     #$20
@@ -2037,17 +2512,22 @@ mc_gen_var_store_0:
         jsr     mc_emit_code
         jmp     mc_gen_next
 
-; Read a label-number operand (word at +1/+2) and emit a fixup.
-mc_gen_fix_label:
-        lda     #1
+; A = operand offset; read the label word and emit a 2-byte fixup.
+mc_gen_fix_label_at:
+        sta     mc_fix_arg
         jsr     mc_code_operand
         sta     mc_fix_label
-        lda     #2
+        lda     mc_fix_arg
+        clc
+        adc     #1
         jsr     mc_code_operand
         bne     mc_fix_bad_high
         lda     mc_fix_label
         jsr     mc_add_fix
         rts
+mc_gen_fix_label:
+        lda     #1
+        jmp     mc_gen_fix_label_at
 mc_fix_bad_high:
         lda     #1
         sta     mc_gen_err
@@ -2059,14 +2539,18 @@ mc_add_fix:
         lda     mc_fix_count
         cmp     #64
         bcs     mc_fix_overflow
+        ; y = count * 3
+        sta     tmp3
         asl
+        clc
+        adc     tmp3
         tay
-        lda     mc_code_len+1
-        bne     mc_fix_overflow
         lda     mc_code_len
         sta     mc_fix_list,y
-        lda     mc_fix_label
+        lda     mc_code_len+1
         sta     mc_fix_list+1,y
+        lda     mc_fix_label
+        sta     mc_fix_list+2,y
         inc     mc_fix_count
         lda     #0
         jsr     mc_emit_code
@@ -2252,63 +2736,79 @@ mc_gen_init_loop:
         cpx     label_count
         beq     mc_gen_init_done
         txa
-        asl
-        tay
+        jsr     mc_label_code_ptr
+        ldy     #0
         lda     #$FF
-        sta     mc_label_code,y
-        sta     mc_label_code+1,y
+        sta     (tmp1),y
+        iny
+        sta     (tmp1),y
         inx
         jmp     mc_gen_init_loop
 mc_gen_init_done:
         rts
 
 mc_gen_label:
-        lda     mc_code_len+1
-        bne     mc_gen_label_bad
         lda     mc_w_label
-        asl
-        tay
+        jsr     mc_label_code_ptr
+        ldy     #0
         lda     mc_code_len
-        sta     mc_label_code,y
-        lda     #0
-        sta     mc_label_code+1,y
+        sta     (tmp1),y
+        iny
+        lda     mc_code_len+1
+        sta     (tmp1),y
         jmp     mc_gen_next
-mc_gen_label_bad:
-        lda     #1
-        sta     mc_gen_err
-        rts
 
 mc_gen_resolve:
         ldx     #0
 mc_gen_res_loop:
         cpx     mc_fix_count
         beq     mc_gen_res_done
+        ; y = index * 3
         txa
+        sta     tmp3
         asl
+        clc
+        adc     tmp3
         tay
         lda     mc_fix_list,y
         sta     mc_fix_off
-        lda     mc_fix_list+1,y
-        asl
-        tay
-        lda     mc_label_code+1,y
+        iny
+        lda     mc_fix_list,y
+        sta     mc_fix_off+1
+        iny
+        lda     mc_fix_list,y
+        jsr     mc_label_code_ptr
+        ldy     #1
+        lda     (tmp1),y
         cmp     #$FF
         bne     :+
-        lda     mc_label_code,y
+        dey
+        lda     (tmp1),y
         cmp     #$FF
         beq     mc_gen_res_bad
+        iny
 :       clc
-        lda     mc_label_code,y
+        ldy     #0
+        lda     (tmp1),y
         adc     #<bytecode_start
-        sta     tmp1
-        lda     mc_label_code+1,y
-        adc     #>bytecode_start
         sta     tmp2
-        ldy     mc_fix_off
-        lda     tmp1
-        sta     mc_code_buf,y
+        iny
+        lda     (tmp1),y
+        adc     #>bytecode_start
+        sta     tmp3
+        lda     mc_fix_off
+        clc
+        adc     #<mc_code_buf
+        sta     move_source
+        lda     mc_fix_off+1
+        adc     #>mc_code_buf
+        sta     move_source+1
+        ldy     #0
         lda     tmp2
-        sta     mc_code_buf+1,y
+        sta     (move_source),y
+        iny
+        lda     tmp3
+        sta     (move_source),y
         inx
         jmp     mc_gen_res_loop
 mc_gen_res_bad:
@@ -2526,16 +3026,61 @@ xex_copy_loop:
         jmp     xex_copy_loop
 
 xex_code_bytes:
+        lda     #<mc_code_buf
+        sta     move_source
+        lda     #>mc_code_buf
+        sta     move_source+1
+        lda     mc_code_len
+        sta     mc_xex_left
+        lda     mc_code_len+1
+        sta     mc_xex_left+1
         ldy     #0
 xex_code_loop:
-        cpy     mc_code_len
+        lda     mc_xex_left
+        ora     mc_xex_left+1
         beq     xex_done
-        lda     mc_code_buf,y
+        lda     (move_source),y
         jsr     putc
-        iny
+        inc     move_source
+        bne     :+
+        inc     move_source+1
+:       lda     mc_xex_left
+        bne     :+
+        dec     mc_xex_left+1
+:       dec     mc_xex_left
         jmp     xex_code_loop
 xex_done:
         rts
+
+; Code-generation templates.  The first byte is the emitted length.
+tpl_push:        .byte 10, $88, $99, .lobyte(stack_l), .hibyte(stack_l), $8A, $99, .lobyte(stack_h), .hibyte(stack_h), $84, .lobyte(sptr)
+tpl_pop:         .byte 9, $B9, .lobyte(stack_l), .hibyte(stack_l), $BE, .lobyte(stack_h), .hibyte(stack_h), $C8, $84, .lobyte(sptr)
+tpl_add:         .byte 14, $18, $79, .lobyte(stack_l), .hibyte(stack_l), $48, $8A, $79, .lobyte(stack_h), .hibyte(stack_h), $AA, $68, $C8, $84, .lobyte(sptr)
+tpl_sub:         .byte 16, $38, $F9, .lobyte(stack_l), .hibyte(stack_l), $85, .lobyte(tmp1), $8A, $F9, .lobyte(stack_h), .hibyte(stack_h), $AA, $A5, .lobyte(tmp1), $C8, $84, .lobyte(sptr)
+tpl_add_const_head: .byte 2, $18, $69
+tpl_add_const_mid:  .byte 3, $48, $8A, $69
+tpl_add_const_tail: .byte 2, $AA, $68
+tpl_add_var_head: .byte 2, $18, $6D
+tpl_add_var_mid:  .byte 3, $48, $8A, $6D
+tpl_sub_var_head: .byte 2, $38, $ED
+tpl_sub_var_mid:  .byte 4, $85, .lobyte(tmp3), $8A, $ED
+tpl_sub_var_tail: .byte 3, $AA, $A5, .lobyte(tmp3)
+tpl_ushl:        .byte 8, $0A, $85, .lobyte(tmp1), $8A, $2A, $AA, $A5, .lobyte(tmp1)
+tpl_neg:         .byte 13, $18, $49, $FF, $69, $01, $48, $8A, $49, $FF, $69, $00, $AA, $68
+tpl_cjump:       .byte 4, $4A, $B0, $03, $4C
+tpl_cnjump:      .byte 4, $4A, $90, $03, $4C
+tpl_cjump_z:     .byte 8, $C9, $00, $D0, $06, $8A, $D0, $03, $4C
+tpl_cjump_nz:    .byte 8, $C9, $00, $D0, $03, $8A, $F0, $03, $4C
+tpl_cjump_byte_z:  .byte 5, $C9, $00, $D0, $03, $4C
+tpl_cjump_byte_nz: .byte 5, $C9, $00, $F0, $03, $4C
+tpl_eq_byte_head: .byte 1, $C9
+tpl_eq_byte_tail: .byte 7, $D0, $04, $E0, $00, $F0, $03, $4C
+tpl_ne_byte_tail: .byte 7, $D0, $07, $E0, $00, $D0, $03, $4C
+tpl_eq_v_head:   .byte 1, $CD
+tpl_eq_v_mid:    .byte 4, $D0, $06, $8A, $CD
+tpl_eq_v_tail:   .byte 3, $F0, $03, $4C
+tpl_ne_v_mid:    .byte 4, $D0, $09, $8A, $CD
+tpl_ne_v_tail:   .byte 3, $D0, $03, $4C
 
 xex_unsupported: .byte "unsupported MC token", 0
 .endif

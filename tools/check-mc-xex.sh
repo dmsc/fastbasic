@@ -77,7 +77,7 @@ run_case()
         fail=1
         return
     fi
-    got=$(od -An -tx1 "$tmp/$name.out" | tr -d ' \n')
+    got=$(od -v -An -tx1 "$tmp/$name.out" | tr -d ' \n')
     if [ "$got" != "$expect" ]; then
         echo "check-mc-xex: $name: expected output '$expect', got '$got'" >&2
         fail=1
@@ -106,6 +106,37 @@ run_case nested 'FOR I=1 TO 2
   ? I,J
  NEXT
 NEXT' '3120202020202020319b3120202020202020329b3220202020202020319b3220202020202020329b'
+run_case iftrue 'A=2
+IF A=2 THEN ? 7
+? 8' '379b389b'
+run_case iffalse 'A=2
+IF A=1 THEN ? 7
+? 8' '389b'
+run_case ifvar 'A=0
+IF A THEN ? 1
+? 2' '329b'
+run_case arith 'A=1
+A=A+1
+? A' '329b'
+run_case expr 'A=2
+B=4
+A=A
+B=B
+? (A+3)*(B-1)' '31359b'
+run_case divide 'A=8
+B=2
+? A/B' '349b'
+
+many_src=
+many_expect=
+i=0
+while [ $i -lt 40 ]; do
+    many_src="${many_src}? 1
+"
+    many_expect="${many_expect}319b"
+    i=$((i + 1))
+done
+run_case many "$many_src" "$many_expect"
 
 if [ "$fail" -ne 0 ]; then
     echo "check-mc-xex: FAILED ($checked cases)" >&2
