@@ -1544,3 +1544,11 @@ usage) because the MC runtime removes the interpreter and jump table.
   and is in `make check-mc-corpus` (11 programs).
 - Known limitation: `mc-for-const`/`mc-for-var` still expose wrong output
   on some unrewritten loops; these are not in the corpus check yet.
+
+## 2026-11-27 — Variable-limit FOR capture
+
+- The FOR rewrite now refuses loops whose variable limit is stored inside
+  the loop body.  Those loops must use the generic runtime path, which
+  captures the limit at FOR entry; rewriting them changed the loop bounds.
+- `mc-for-return` now matches the host output and is in
+  `make check-mc-corpus` (12 programs).

@@ -353,6 +353,31 @@ mc_for_varn0:
         lda     (tmp1),y
         rts
 
+; Carry set if the current token stores to the variable limit being
+; rewritten; such loops must stay generic because the limit is captured at
+; FOR entry by the runtime.
+mc_for_check_limit_store:
+        lda     mc_for_limit_is_var
+        beq     mfcls_no
+        lda     mc_w_tok
+        cmp     #TOK_VAR_STORE
+        beq     mfcls_check
+        cmp     #TOK_VAR_STORE_0
+        beq     mfcls_check
+        cmp     #TOK_INCVAR
+        beq     mfcls_check
+        cmp     #TOK_DECVAR
+        beq     mfcls_check
+mfcls_no:
+        clc
+        rts
+mfcls_check:
+        jsr     mc_for_varn0
+        cmp     mc_for_limit_var
+        bne     mfcls_no
+        sec
+        rts
+
 ; Read operand-0 word into tmp2/tmp3.
 mc_for_word0:
         clc
@@ -964,6 +989,10 @@ for_find_next:
         cmp     #IR_TOKEN
         bne     for_find_next
         lda     mc_w_tok
+        jsr     mc_for_check_limit_store
+        bcc     :+
+        jmp     for_next
+:       lda     mc_w_tok
         cmp     #TOK_FOR
         bne     for_not_for
         jmp     for_skip_nested
