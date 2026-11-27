@@ -1472,3 +1472,23 @@ usage) because the MC runtime removes the interpreter and jump table.
   `ADD_VAR_PEEK` and `ADD_VAR_SADDR` code generation.
 - Fixed indirect PEEK to use `(tmp1,x)` with `x=0`.
 - Added POKE/PEEK cases to `make check-mc-xex` (24 programs).
+
+## 2026-11-27 — DIM, DPEEK/DPOKE and variable addresses
+
+- Added `DIM` (calls `alloc_array`), `DPEEK`, `DPOKE`, `VAR_ADDR`,
+  `VAR_SADDR`, and `SUB_VAR_STORE`.
+- Exported the runtime comparison routines (`GT`, `LT`, `EQ`, `NEQ`) in MC
+  builds so generic fallback code can call them.
+- `mc-byte-cond` (byte array conditions, POKE and PEEK) now matches the host
+  output; added to `make check-mc-corpus` (7 programs).
+
+## 2026-11-27 — DIM, DPEEK/DPOKE and comparisons
+
+- Added `DIM`, `DPEEK`, `DPOKE`, `VAR_ADDR`, `VAR_SADDR` and
+  `SUB_VAR_STORE`.
+- Added inline `GT`, `LT`, `EQ` and `NEQ` templates (using the runtime stack)
+  rather than exporting the host-inline routines.
+- `mc-byte-cond` now matches the host output and is part of
+  `make check-mc-corpus` (7 programs).
+- Added a runtime-value comparison case to `make check-mc-xex`
+  (25 programs).

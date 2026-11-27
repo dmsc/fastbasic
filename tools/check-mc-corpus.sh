@@ -82,6 +82,7 @@ run_case mc-cmp-const '309b309b319b319b319b309b309b319b309b319b319b309b309b319b3
 run_case mc-vars200 '3139399b'
 run_case mc-recursion '3231309b379b'
 run_case mc-proc-args '3435369b369b319b31359b3132339b'
+run_case mc-byte-cond '309b319b319b309b309b319b319b309b'
 
 if [ "$fail" -ne 0 ]; then
     echo "check-mc-corpus: FAILED ($checked cases)" >&2

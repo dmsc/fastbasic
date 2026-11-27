@@ -41,8 +41,9 @@
         .import         EXE_INT_STR, EXE_PRINT_STR
         .import         EXE_PRINT_TAB, EXE_PRINT_RTAB
         .import         EXE_MUL, EXE_DIV, EXE_MOD
+        .import         alloc_array
         .import         stack_l, stack_h
-        .importzp       sptr, saddr
+        .importzp       sptr, saddr, move_dest
         .import         mc_walk_first, mc_walk_next, mc_w_tok, mc_w_ptr
         .import         mc_w_label
         .importzp       TOK_END, TOK_NUM, TOK_BYTE, TOK_0, TOK_1
@@ -63,7 +64,9 @@
         .importzp       TOK_ADD, TOK_SUB, TOK_ADD_CONST, TOK_ADD_VAR
         .importzp       TOK_SUB_VAR, TOK_USHL, TOK_NEG, TOK_MUL, TOK_DIV, TOK_MOD
         .importzp       TOK_SADDR, TOK_PEEK, TOK_POKE, TOK_BYTE_PEEK, TOK_BYTE_POKE
-        .importzp       TOK_ADD_VAR_PEEK, TOK_ADD_VAR_SADDR
+        .importzp       TOK_ADD_VAR_PEEK, TOK_ADD_VAR_SADDR, TOK_DIM
+        .importzp       TOK_DPEEK, TOK_DPOKE, TOK_VAR_ADDR, TOK_VAR_SADDR
+        .importzp       TOK_GT, TOK_LT, TOK_EQ, TOK_NEQ, TOK_SUB_VAR_STORE
         .importzp       TOK_ADD_VAR_STORE, TOK_VAR_FOR_CMP_V, TOK_VAR_FOR_CMP_W
         .include        "mc-walker.inc"
 .endif
@@ -2060,6 +2063,36 @@ mc_gen_token:
 :       cmp     #TOK_ADD_VAR_SADDR
         bne     :+
         jmp     mc_gen_add_var_saddr
+:       cmp     #TOK_DIM
+        bne     :+
+        jmp     mc_gen_dim
+:       cmp     #TOK_DPEEK
+        bne     :+
+        jmp     mc_gen_dpeek
+:       cmp     #TOK_DPOKE
+        bne     :+
+        jmp     mc_gen_dpoke
+:       cmp     #TOK_VAR_ADDR
+        bne     :+
+        jmp     mc_gen_var_addr
+:       cmp     #TOK_VAR_SADDR
+        bne     :+
+        jmp     mc_gen_var_saddr
+:       cmp     #TOK_GT
+        bne     :+
+        jmp     mc_gen_exe_gt
+:       cmp     #TOK_LT
+        bne     :+
+        jmp     mc_gen_exe_lt
+:       cmp     #TOK_EQ
+        bne     :+
+        jmp     mc_gen_exe_eq
+:       cmp     #TOK_NEQ
+        bne     :+
+        jmp     mc_gen_exe_neq
+:       cmp     #TOK_SUB_VAR_STORE
+        bne     :+
+        jmp     mc_gen_sub_var_store
 :       cmp     #TOK_PRINT_TAB
         bne     :+
         jmp     mc_gen_print_tab
@@ -2155,6 +2188,148 @@ mc_gen_byte_put:
         jsr     mc_emit_code
         lda     #<sptr
         jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_exe_gt:
+        lda     #<tpl_gt
+        ldx     #>tpl_gt
+        jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_gen_exe_lt:
+        lda     #<tpl_lt
+        ldx     #>tpl_lt
+        jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_gen_exe_eq:
+        lda     #<tpl_eq
+        ldx     #>tpl_eq
+        jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_gen_exe_neq:
+        lda     #<tpl_neq
+        ldx     #>tpl_neq
+        jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_gen_sub_var_store:
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        lda     #<tpl_svs_head
+        ldx     #>tpl_svs_head
+        jsr     mc_emit_block
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        clc
+        lda     tmp1
+        adc     #1
+        sta     mc_src_lo
+        lda     tmp2
+        adc     #0
+        sta     mc_src_hi
+        lda     #2
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        lda     #<tpl_avs_sta
+        ldx     #>tpl_avs_sta
+        jsr     mc_emit_block
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     #<tpl_svs_mid
+        ldx     #>tpl_svs_mid
+        jsr     mc_emit_block
+        lda     mc_src_lo
+        jsr     mc_emit_code
+        lda     mc_src_hi
+        jsr     mc_emit_code
+        lda     tmp1
+        sta     tmp3
+        inc     tmp3
+        bne     :+
+        inc     tmp2
+:       lda     #<tpl_avs_sta
+        ldx     #>tpl_avs_sta
+        jsr     mc_emit_block
+        lda     tmp3
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_dpeek:
+        lda     #<tpl_dpeek
+        ldx     #>tpl_dpeek
+        jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_gen_dpoke:
+        lda     #<tpl_dpoke
+        ldx     #>tpl_dpoke
+        jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_gen_var_addr:
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        lda     #$A9
+        jsr     mc_emit_code
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     #$A2
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_var_saddr:
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        lda     #$A9
+        jsr     mc_emit_code
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     #$A2
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     #<tpl_saddr
+        ldx     #>tpl_saddr
+        jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_gen_dim:
+        lda     #1
+        jsr     mc_code_operand
+        jsr     mc_var_addr
+        lda     #<tpl_dim_call
+        ldx     #>tpl_dim_call
+        jsr     mc_emit_block
+        lda     #<alloc_array
+        jsr     mc_emit_code
+        lda     #>alloc_array
+        jsr     mc_emit_code
+        lda     #<tpl_dim_load
+        ldx     #>tpl_dim_load
+        jsr     mc_emit_block
+        lda     #$8D
+        jsr     mc_emit_code
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     tmp1
+        sta     tmp3
+        inc     tmp3
+        bne     :+
+        inc     tmp2
+:       lda     #$8E
+        jsr     mc_emit_code
+        lda     tmp3
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     #<tpl_dim_end
+        ldx     #>tpl_dim_end
+        jsr     mc_emit_block
         jmp     mc_gen_next
 mc_gen_saddr:
         lda     #<tpl_saddr
@@ -3596,6 +3771,11 @@ xex_done:
         rts
 
 ; Code-generation templates.  The first byte is the emitted length.
+tpl_dpeek:       .byte 13, $85, .lobyte(tmp1), $86, .lobyte(tmp1)+1, $A0, $01, $B1, .lobyte(tmp1), $AA, $88, $B1, .lobyte(tmp1), $A4, .lobyte(sptr)
+tpl_dpoke:       .byte 10, $A0, $00, $91, .lobyte(saddr), $C8, $8A, $91, .lobyte(saddr), $A4, .lobyte(sptr)
+tpl_dim_call:    .byte 1, $20
+tpl_dim_load:    .byte 4, $A5, .lobyte(move_dest), $A6, .lobyte(move_dest)+1
+tpl_dim_end:     .byte 2, $A4, .lobyte(sptr)
 tpl_saddr:       .byte 4, $85, .lobyte(saddr), $86, .lobyte(saddr)+1
 tpl_peek:        .byte 8, $85, .lobyte(tmp1), $86, .lobyte(tmp1)+1, $A2, $00, $A1, .lobyte(tmp1)
 tpl_poke:        .byte 4, $A2, $00, $81, .lobyte(saddr)
@@ -3620,6 +3800,12 @@ tpl_sub_var_mid:  .byte 4, $85, .lobyte(tmp3), $8A, $ED
 tpl_sub_var_tail: .byte 3, $AA, $A5, .lobyte(tmp3)
 tpl_ushl:        .byte 8, $0A, $85, .lobyte(tmp1), $8A, $2A, $AA, $A5, .lobyte(tmp1)
 tpl_neg:         .byte 13, $18, $49, $FF, $69, $01, $48, $8A, $49, $FF, $69, $00, $AA, $68
+tpl_gt:          .byte 27, $D9, .lobyte(stack_l), .hibyte(stack_l), $8A, $F9, .lobyte(stack_h), .hibyte(stack_h), $50, $04, $30, $04, $10, $07, $30, $05, $A9, $00, $AA, $F0, $04, $A9, $01, $A2, $00, $C8, $84, .lobyte(sptr)
+tpl_lt:          .byte 28, $18, $F9, .lobyte(stack_l), .hibyte(stack_l), $8A, $F9, .lobyte(stack_h), .hibyte(stack_h), $50, $04, $30, $04, $10, $08, $30, $06, $A9, $01, $A2, $00, $F0, $03, $A9, $00, $AA, $C8, $84, .lobyte(sptr)
+tpl_eq:          .byte 22, $D9, .lobyte(stack_l), .hibyte(stack_l), $D0, $0A, $8A, $59, .lobyte(stack_h), .hibyte(stack_h), $D0, $04, $A9, $01, $D0, $02, $A9, $00, $A2, $00, $C8, $84, .lobyte(sptr)
+tpl_neq:         .byte 18, $D9, .lobyte(stack_l), .hibyte(stack_l), $D0, $06, $8A, $59, .lobyte(stack_h), .hibyte(stack_h), $F0, $02, $A9, $01, $A2, $00, $C8, $84, .lobyte(sptr)
+tpl_svs_head:    .byte 2, $38, $ED
+tpl_svs_mid:     .byte 2, $8A, $ED
 tpl_avs_head:    .byte 2, $18, $6D
 tpl_vfc_ad1:     .byte 1, $AD
 tpl_vfc_bmi_neg: .byte 2, $30, $16

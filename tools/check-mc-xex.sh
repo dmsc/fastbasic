@@ -153,6 +153,15 @@ POKE A,5
 ? PEEK(A)
 B=PEEK(A)+1
 ? B' '359b369b'
+run_case compare 'POKE 80,3
+POKE 81,1
+A=PEEK(80)
+B=PEEK(81)
+? A>B
+? A<B
+? A=B
+? A<>B
+IF A+0>B THEN ? 2' '319b309b309b319b329b'
 run_case corpus 'A=0
 FOR I=1 TO 5
   IF I=3
