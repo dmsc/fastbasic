@@ -37,7 +37,7 @@ namespace
 {
 bool is_forbidden(const std::string &name)
 {
-    return name == "USR_ADDR" || name == "USR_CALL";
+    return name == "CSTRING" || name == "USR_ADDR" || name == "USR_CALL";
 }
 
 std::string strip_tok(const std::string &tok)
@@ -229,6 +229,69 @@ void emit_cross_template(std::ostringstream &body,
         }
     }
 }
+
+// Host-side implementations of DSL "action" targets.  The Atari compiler
+// executes these as 6502 routines; the cross compiler expands the equivalent
+// assembly directly into the output.
+struct mc_action_context
+{
+    std::ostringstream &body;
+    std::vector<codew> &code;
+    size_t index;
+    int line;
+    const std::string &segname;
+    std::set<std::string> &imports_zp;
+    int &str_num;
+    int &usr_num;
+    std::vector<int> &usr_stack;
+};
+
+void mc_gen_cstring(mc_action_context &a)
+{
+    int n = a.str_num++;
+    std::string lbl = "@mc_str_" + std::to_string(n);
+    a.body << "\tlda\t#<" << lbl << "\n\tldx\t#>" << lbl << "\n";
+    a.body << "\t.segment \"DATA\"\n";
+    a.body << lbl << ":\n" << a.code[a.index + 1].to_asm() << "\n";
+    a.body << "\t.segment \"" << a.segname << "\"\n";
+}
+
+void mc_gen_usr_addr(mc_action_context &a)
+{
+    if(!a.usr_stack.empty())
+        throw std::runtime_error("line " + std::to_string(a.line) +
+                                 ": nested USR is not supported in MC");
+    int n = a.usr_num++;
+    a.usr_stack.push_back(n);
+    a.body << "\tsta\tusr_vec\n\tstx\tusr_vec+1\n"
+           << "\tlda\t#>(@mc_usr_" << n << "-1)\n\tpha\n"
+           << "\tlda\t#<(@mc_usr_" << n << "-1)\n\tpha\n";
+    a.imports_zp.insert("usr_vec");
+}
+
+void mc_gen_usr_call(mc_action_context &a)
+{
+    if(a.usr_stack.empty())
+        throw std::runtime_error("line " + std::to_string(a.line) +
+                                 ": USR_CALL without USR_ADDR");
+    int n = a.usr_stack.back();
+    a.usr_stack.pop_back();
+    a.body << "\tjmp\t(usr_vec)\n@mc_usr_" << n << ":\n\tldy\tsptr\n";
+    a.imports_zp.insert("usr_vec");
+    a.imports_zp.insert("sptr");
+}
+
+using mc_action_fn = void (*)(mc_action_context &);
+
+const std::map<std::string, mc_action_fn> &mc_actions()
+{
+    static const std::map<std::string, mc_action_fn> actions = {
+        {"mc_gen_cstring", mc_gen_cstring},
+        {"mc_gen_usr_addr", mc_gen_usr_addr},
+        {"mc_gen_usr_call", mc_gen_usr_call},
+    };
+    return actions;
+}
 } // namespace
 
 void emit_mc(parse &s, std::ostream &ofile, const compiler &comp)
@@ -329,51 +392,20 @@ void emit_mc(parse &s, std::ostream &ofile, const compiler &comp)
                 i += consumed;
                 continue;
             }
-        }
-
-        // String constants live in the DATA segment; the code only loads the
-        // address.  This removes the inline data and the skip JMP.
-        if(name == "CSTRING")
-        {
-            int n = str_num++;
-            std::string lbl = "@mc_str_" + std::to_string(n);
-            body << "\tlda\t#<" << lbl << "\n\tldx\t#>" << lbl << "\n";
-            body << "\t.segment \"DATA\"\n";
-            body << lbl << ":\n" << code[i + 1].to_asm() << "\n";
-            body << "\t.segment \"" << comp.segname << "\"\n";
-            i += 2;
-            continue;
-        }
-
-        // USR parameter setup and call.
-        if(name == "USR_ADDR")
-        {
-            if(!usr_stack.empty())
-                throw std::runtime_error(
-                    "line " + std::to_string(c.linenum()) +
-                    ": nested USR is not supported in MC");
-            int n = usr_num++;
-            usr_stack.push_back(n);
-            body << "\tsta\tusr_vec\n\tstx\tusr_vec+1\n"
-                 << "\tlda\t#>(@mc_usr_" << n << "-1)\n\tpha\n"
-                 << "\tlda\t#<(@mc_usr_" << n << "-1)\n\tpha\n";
-            imports_zp.insert("usr_vec");
-            i++;
-            continue;
-        }
-        if(name == "USR_CALL")
-        {
-            if(usr_stack.empty())
-                throw std::runtime_error("line " +
-                                         std::to_string(c.linenum()) +
-                                         ": USR_CALL without USR_ADDR");
-            int n = usr_stack.back();
-            usr_stack.pop_back();
-            body << "\tjmp\t(usr_vec)\n@mc_usr_" << n << ":\n\tldy\tsptr\n";
-            imports_zp.insert("usr_vec");
-            imports_zp.insert("sptr");
-            i++;
-            continue;
+            if(cg->kind == mc_codegen_kind::ACTION)
+            {
+                auto it = mc_actions().find(cg->target);
+                if(it == mc_actions().end())
+                    throw std::runtime_error(
+                        "line " + std::to_string(c.linenum()) +
+                        ": unsupported MC action '" + cg->target + "'");
+                mc_action_context act{
+                    body, code, i, c.linenum(), comp.segname, imports_zp,
+                    str_num, usr_num, usr_stack};
+                it->second(act);
+                i += consumed;
+                continue;
+            }
         }
 
         // Inline FP constant: the six bytes follow the helper call.
