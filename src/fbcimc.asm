@@ -51,6 +51,7 @@
         .importzp       TOK_CSTRING, TOK_VAR_LOAD, TOK_VAR_STORE
         .importzp       TOK_VAR_STORE_0, TOK_VAR_USED, TOK_FOR_VAR
         .importzp       TOK_JUMP, TOK_BRANCH_NV0, TOK_BRANCH_NV1
+        .importzp       TOK_CALL, TOK_RET, TOK_DATA
         .importzp       TOK_CMP_GT_W, TOK_CMP_LT_W, TOK_INCVAR, TOK_DECVAR
         .importzp       TOK_CMP_GT_V, TOK_CMP_LT_V
         .importzp       TOK_CJUMP, TOK_CNJUMP, TOK_CJUMP_Z, TOK_CJUMP_NZ
@@ -149,6 +150,10 @@ mc_block_len:   .res    1
 mc_block_idx:   .res    1
 mc_emit_byte:   .res    1
 mc_code_full:   .res    1
+mc_err_kind:    .res    1
+mc_err_tok:     .res    1
+mc_err_lo:      .res    1
+mc_err_hi:      .res    1
 mc_src_lo:      .res    1
 mc_src_hi:      .res    1
 mc_vfc_step_lo: .res    1
@@ -213,7 +218,10 @@ bytecode_start:
 .ifdef MC_RUN_PASSES
         jsr     mc_remove_saddr_saves
         jsr     mc_for_rewrite
-        jsr     mc_remove_proc_call_args
+        ; The Atari PROC argument cleanup still mis-handles nested calls;
+        ; keep the PUSH/POP pairs for now.  The code generator supports
+        ; them and the host-confirmed outputs are correct.
+        ; jsr   mc_remove_proc_call_args
 .endif
         jsr     mc_rebuild_refs
         bcc     :+
@@ -1785,6 +1793,8 @@ mc_emit_full:
         lda     #1
         sta     mc_gen_err
         sta     mc_code_full
+        lda     #3
+        sta     mc_err_kind
 mc_emit_full_done:
         rts
 
@@ -1841,6 +1851,8 @@ mc_gen_code:
         sta     mc_code_len+1
         sta     mc_gen_err
         sta     mc_code_full
+        sta     mc_err_kind
+        sta     mc_err_tok
         sta     mc_fix_count
         jsr     mc_gen_init_labels
         jsr     mc_walk_first
@@ -2016,6 +2028,15 @@ mc_gen_token:
 :       cmp     #TOK_MOD
         bne     :+
         jmp     mc_gen_exe_mod
+:       cmp     #TOK_CALL
+        bne     :+
+        jmp     mc_gen_call
+:       cmp     #TOK_RET
+        bne     :+
+        jmp     mc_gen_ret
+:       cmp     #TOK_DATA
+        bne     :+
+        jmp     mc_gen_next
 :       cmp     #TOK_PRINT_TAB
         bne     :+
         jmp     mc_gen_print_tab
@@ -2023,6 +2044,10 @@ mc_gen_token:
         bne     :+
         jmp     mc_gen_print_rtab
 :
+        lda     mc_w_tok
+        sta     mc_err_tok
+        lda     #1
+        sta     mc_err_kind
         lda     #1
         sta     mc_gen_err
         rts
@@ -2792,8 +2817,16 @@ mc_gen_fix_label:
         lda     #1
         jmp     mc_gen_fix_label_at
 mc_fix_bad_high:
+        lda     mc_w_tok
+        sta     mc_err_tok
+        lda     mc_fix_label
+        sta     mc_err_lo
+        lda     mc_code_operand
+        sta     mc_err_hi
         lda     #1
         sta     mc_gen_err
+        lda     #4
+        sta     mc_err_kind
         rts
 
 ; A = label; record a 2-byte fixup at current code length and emit zeros.
@@ -2823,12 +2856,23 @@ mc_add_fix:
 mc_fix_overflow:
         lda     #1
         sta     mc_gen_err
+        lda     #5
+        sta     mc_err_kind
         rts
 
 mc_gen_jump:
         lda     #$4C
         jsr     mc_emit_code
         jsr     mc_gen_fix_label
+        jmp     mc_gen_next
+mc_gen_call:
+        lda     #$20
+        jsr     mc_emit_code
+        jsr     mc_gen_fix_label
+        jmp     mc_gen_next
+mc_gen_ret:
+        lda     #$60
+        jsr     mc_emit_code
         jmp     mc_gen_next
 
 mc_gen_branch_nv0:
@@ -3100,6 +3144,7 @@ mc_gen_res_loop:
         sta     mc_fix_off+1
         iny
         lda     mc_fix_list,y
+        sta     mc_err_tok
         jsr     mc_label_code_ptr
         ldy     #1
         lda     (tmp1),y
@@ -3137,6 +3182,8 @@ mc_gen_res_loop:
 mc_gen_res_bad:
         lda     #1
         sta     mc_gen_err
+        lda     #6
+        sta     mc_err_kind
 mc_gen_res_done:
         rts
 
@@ -3204,11 +3251,16 @@ mc_gen_cstr_done:
         jsr     mc_emit_code
         jmp     mc_gen_next
 mc_gen_next:
+        lda     mc_gen_err
+        bne     :+
         jsr     mc_walk_next
         jmp     mc_gen_loop
+:       jmp     mc_gen_done
 mc_gen_done:
+        lda     mc_gen_err
+        bne     :+
         jsr     mc_gen_resolve
-        rts
+:       rts
 
 ; Return the byte at move_source with output patches applied.
 mc_xex_get_byte:
@@ -3246,12 +3298,56 @@ mc_write_xex:
         .assert __RUNTIME_SIZE__ < bytecode_start - __RUNTIME_LOAD__, error, "MC runtime overlaps code"
         lda     mc_gen_err
         beq     :+
-        lda     mc_code_full
-        beq     xex_not_full
+        lda     mc_err_kind
+        cmp     #1
+        beq     xex_error_token
+        cmp     #4
+        beq     xex_error_badlab
+        cmp     #5
+        beq     xex_error_fixfull
+        cmp     #6
+        beq     xex_error_undef
         lda     #<xex_too_large
         ldy     #>xex_too_large
         jmp     xex_error_msg
-xex_not_full:
+xex_error_badlab:
+        lda     #<xex_bad_label
+        ldy     #>xex_bad_label
+        jsr     print_str
+        lda     mc_err_tok
+        jsr     print_hex8
+        lda     #' '
+        jsr     putc
+        lda     mc_err_hi
+        jsr     print_hex8
+        lda     mc_err_lo
+        jsr     print_hex8
+        lda     #$9B
+        jsr     putc
+        rts
+xex_error_fixfull:
+        lda     #<xex_fix_full
+        ldy     #>xex_fix_full
+        jmp     xex_error_msg
+xex_error_undef:
+        lda     #<xex_undef_label
+        ldy     #>xex_undef_label
+        jsr     print_str
+        lda     mc_err_tok
+        jsr     print_hex8
+        lda     #$9B
+        jsr     putc
+        rts
+xex_error_token:
+        lda     #<xex_bad_token
+        ldy     #>xex_bad_token
+        jsr     print_str
+        lda     mc_err_tok
+        jsr     print_hex8
+        lda     #$9B
+        jsr     putc
+        rts
+xex_error_link:
         lda     #<xex_unsupported
         ldy     #>xex_unsupported
 xex_error_msg:
@@ -3439,6 +3535,10 @@ tpl_ne_v_tail:   .byte 3, $D0, $03, $4C
 
 xex_unsupported: .byte "unsupported MC token", 0
 xex_too_large:   .byte "program too large for MC", 0
+xex_bad_token:   .byte "unsupported MC token $", 0
+xex_bad_label:   .byte "bad label operand on token $", 0
+xex_fix_full:    .byte "too many branch fixups", 0
+xex_undef_label: .byte "undefined code label $", 0
 .endif
 
 

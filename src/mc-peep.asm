@@ -1477,8 +1477,36 @@ mpp_no:
         clc
         rts
 
-; Append mc_proc_del_off to the deletion list.
+; Append mc_proc_del_off to the deletion list, ignoring duplicates.
 mc_proc_add_del:
+        ldx     #0
+        cpx     mc_proc_count
+        beq     mpd_add
+        lda     #<mc_proc_del
+        sta     tmp1
+        lda     #>mc_proc_del
+        sta     tmp1+1
+mpd_dup_loop:
+        ldy     #0
+        lda     (tmp1),y
+        cmp     mc_proc_del_off
+        bne     mpd_dup_next
+        iny
+        lda     (tmp1),y
+        cmp     mc_proc_del_off+1
+        beq     mpd_dup_done
+mpd_dup_next:
+        clc
+        lda     tmp1
+        adc     #2
+        sta     tmp1
+        lda     tmp1+1
+        adc     #0
+        sta     tmp1+1
+        inx
+        cpx     mc_proc_count
+        bne     mpd_dup_loop
+mpd_add:
         lda     mc_proc_count
         cmp     #128
         bcc     :+
@@ -1505,6 +1533,9 @@ mc_proc_add_del:
         lda     mc_proc_del_off+1
         sta     (tmp1),y
         inc     mc_proc_count
+        rts
+mpd_dup_done:
+        rts
 
 ; Delete all listed items from the end.
 mc_proc_delete_list:

@@ -1453,3 +1453,15 @@ usage) because the MC runtime removes the interpreter and jump table.
   Atari compiler and checks their output: `mc-loops`, `mc-cmp-var`,
   `mc-cmp-const` and `mc-vars200`.
 - All four corpus programs match the expected output.
+
+## 2026-11-27 — CALL/RET and procedure corpus
+
+- Added `CALL` (JSR plus label fixup), `RET` (RTS), and skip `DATA`
+  markers in the emitter.  Added detailed code-generation diagnostics for
+  unsupported tokens, bad label operands, undefined labels, fixup overflow
+  and oversized programs.
+- Deduplicated the PROC cleanup deletion list.  The Atari PROC argument
+  cleanup still mishandles nested calls, so it is temporarily disabled;
+  the PUSH/POP pairs are emitted by the code generator instead.
+- `mc-recursion` and `mc-proc-args` now compile and match the host output.
+  `make check-mc-corpus` now covers 6 programs.
