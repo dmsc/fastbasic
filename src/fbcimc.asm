@@ -214,6 +214,10 @@ bytecode_start:
         jmp     mc_nomem
 :       jsr     mc_sort_label_order
 .ifdef MC_WRITE_XEX
+        ; DATA extraction and address relocation must run before the FOR pass:
+        ; NUM operands still hold absolute IR addresses and FOR can move DATA
+        ; blocks.  CSTRING data is not extracted here; it stays in the IR for
+        ; the peephole and is copied by the code generator.
         jsr     mc_extract_data
         jsr     mc_reloc_data
 .endif
