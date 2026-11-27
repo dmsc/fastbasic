@@ -349,6 +349,20 @@ mc_for_varn0:
         lda     (tmp1),y
         rts
 
+; A = varn at operand 1 of the current token (the destination of
+; ADD_VAR_STORE/SUB_VAR_STORE).
+mc_for_varn1:
+        clc
+        lda     mc_w_ptr
+        adc     #2
+        sta     tmp1
+        lda     mc_w_ptr+1
+        adc     #0
+        sta     tmp1+1
+        ldy     #0
+        lda     (tmp1),y
+        rts
+
 ; Carry set if the current token stores to the variable limit being
 ; rewritten; such loops must stay generic because the limit is captured at
 ; FOR entry by the runtime.
@@ -835,7 +849,10 @@ for_candidate:
 :       lda     mc_w_tok
         cmp     #TOK_VAR_STORE_0
         beq     :+
-        jmp     for_next
+        ; Plain PUSH followed by a complex init expression: the PUSH is the
+        ; FOR address marker, not a value.  Keep prefix_len=5 so it is removed
+        ; with the FOR_VAR/VAR_ADDR prefix, and scan the expression.
+        jmp     for_init_complex_ready
 :       jsr     mc_for_varn0
         cmp     mc_for_var
         beq     :+
@@ -864,7 +881,9 @@ for_val_regular:
         beq     for_val_num
         cmp     #TOK_PUSH_VAR_LOAD
         beq     for_val_var
-        jmp     for_next
+        ; A more complex init expression, e.g. FOR K=I+Prime: scan for the
+        ; final store to the loop variable and keep the expression intact.
+        jmp     for_init_complex
 for_val_0:
         lda     #TOK_0
         jmp     for_val_set
@@ -890,12 +909,14 @@ for_val_set:
         lda     mc_w_tok
         cmp     #TOK_VAR_STORE
         beq     :+
-        jmp     for_next
+        ; Fused push followed by a longer init expression: keep the value
+        ; token and scan the rest of the expression for the final store.
+        jmp     for_init_complex_ready
 :
         jsr     mc_for_varn0
         cmp     mc_for_var
         beq     :+
-        jmp     for_next
+        jmp     for_init_complex_ready
 :
         clc
         lda     mc_w_off
@@ -904,6 +925,60 @@ for_val_set:
         lda     mc_w_off+1
         adc     #0
         sta     mc_for_init_end+1
+        jmp     for_init_done
+
+for_init_complex:
+        lda     #0
+        sta     mc_for_has_value
+        lda     #4
+        sta     mc_for_prefix_len
+for_init_complex_ready:
+for_init_complex_loop:
+        lda     mc_w_tok
+        cmp     #TOK_VAR_STORE
+        beq     for_init_store
+        cmp     #TOK_VAR_STORE_0
+        beq     for_init_store
+        cmp     #TOK_ADD_VAR_STORE
+        beq     for_init_addsub
+        cmp     #TOK_SUB_VAR_STORE
+        beq     for_init_addsub
+        cmp     #TOK_FOR
+        bne     :+
+        jmp     for_next
+:       jsr     mc_walk_next
+        cmp     #IR_TOKEN
+        beq     for_init_complex_loop
+        jmp     for_next
+for_init_store:
+        jsr     mc_for_varn0
+        cmp     mc_for_var
+        bne     for_init_complex_next
+        clc
+        lda     mc_w_off
+        adc     #2
+        sta     mc_for_init_end
+        lda     mc_w_off+1
+        adc     #0
+        sta     mc_for_init_end+1
+        jmp     for_init_done
+for_init_addsub:
+        jsr     mc_for_varn1
+        cmp     mc_for_var
+        bne     for_init_complex_next
+        clc
+        lda     mc_w_off
+        adc     #3
+        sta     mc_for_init_end
+        lda     mc_w_off+1
+        adc     #0
+        sta     mc_for_init_end+1
+        jmp     for_init_done
+for_init_complex_next:
+        jsr     mc_walk_next
+        cmp     #IR_TOKEN
+        beq     for_init_complex_loop
+        jmp     for_next
 for_init_done:
         ; constant or variable limit
         lda     #0

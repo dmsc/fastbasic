@@ -1,0 +1,8 @@
+Name: MC complex FOR init
+Test: run-cross mc
+Output:
+3
+6
+9
+12
+15

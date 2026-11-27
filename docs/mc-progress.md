@@ -1666,3 +1666,20 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
   2.8 KB smaller.  `make test` and `make test-mc` are all 180 tests;
   `check-mc-xex` 33, `check-mc-corpus` 14; bytecode and host MC baselines
   0 differences.
+
+## 2026-11-27 — Native complex FOR init
+
+- The native FOR rewrite now accepts a complex init expression: after
+  `FOR_VAR v; VAR_ADDR v`, a plain `PUSH` address marker or a fused
+  `PUSH_*` value may be followed by an arbitrary expression.  The rewrite
+  scans for the final `VAR_STORE`/`VAR_STORE_0`/`ADD_VAR_STORE`/
+  `SUB_VAR_STORE` to the loop variable and keeps the expression intact.
+- This optimizes the SIEVE inner loop `FOR K=I+Prime TO 8190 STEP Prime`.
+- SIEVE: compile 8,053,843 -> 8,305,371 cycles, XEX 2,379 -> 2,352 bytes,
+  run 47,421,478 -> 25,297,527 cycles.  Host MC run is 25,447,482, so
+  native SIEVE is now 0.6% faster than host MC (5.22x bytecode).
+- PI: compile 71,484,967, XEX 5,137, run 70,256,394 vs host 69,172,996
+  (1.016x, within the 1.02 target).
+- Added `mc-for-init-expr` as a regression.  `make test` and `make test-mc`
+  are 181/181; XEX 33, corpus 14; bytecode and host MC baselines 0
+  differences after adding the new test outputs.
