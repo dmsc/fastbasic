@@ -1444,3 +1444,12 @@ usage) because the MC runtime removes the interpreter and jump table.
   produces the same `25` output as the host MC build.
 - Added the same nested IF/ELSE/WHILE/REPEAT/FOR program to
   `make check-mc-xex` (22 programs).
+
+## 2026-11-27 — 4 KB code buffer and corpus checks
+
+- Enlarged the XEX code buffer to 4096 bytes and added a clean
+  "program too large for MC" error instead of overwriting compiler state.
+- Added `make check-mc-corpus`, which compiles real test sources with the
+  Atari compiler and checks their output: `mc-loops`, `mc-cmp-var`,
+  `mc-cmp-const` and `mc-vars200`.
+- All four corpus programs match the expected output.

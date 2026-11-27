@@ -131,7 +131,7 @@ mc_dump_size:   .res    1
 mc_dump_lab:    .res    1
 .ifdef MC_WRITE_XEX
 mc_xex_left:    .res    2
-mc_code_buf:    .res    1024
+mc_code_buf:    .res    4096
 mc_code_len:    .res    2
 mc_gen_err:     .res    1
 mc_data_buf:    .res    256
@@ -148,6 +148,7 @@ mc_fix_arg:     .res    1
 mc_block_len:   .res    1
 mc_block_idx:   .res    1
 mc_emit_byte:   .res    1
+mc_code_full:   .res    1
 mc_src_lo:      .res    1
 mc_src_hi:      .res    1
 mc_vfc_step_lo: .res    1
@@ -1761,6 +1762,11 @@ mc_read_got:
 
 mc_emit_code:
         sta     mc_emit_byte
+        lda     mc_code_full
+        bne     mc_emit_full_done
+        lda     mc_code_len+1
+        cmp     #$10
+        bcs     mc_emit_full
         lda     #<mc_code_buf
         clc
         adc     mc_code_len
@@ -1775,6 +1781,12 @@ mc_emit_code:
         bne     :+
         inc     mc_code_len+1
 :       rts
+mc_emit_full:
+        lda     #1
+        sta     mc_gen_err
+        sta     mc_code_full
+mc_emit_full_done:
+        rts
 
 ; A = label number; tmp1 = address of its 2-byte code offset.
 mc_label_code_ptr:
@@ -1828,6 +1840,7 @@ mc_gen_code:
         sta     mc_code_len
         sta     mc_code_len+1
         sta     mc_gen_err
+        sta     mc_code_full
         sta     mc_fix_count
         jsr     mc_gen_init_labels
         jsr     mc_walk_first
@@ -3233,8 +3246,15 @@ mc_write_xex:
         .assert __RUNTIME_SIZE__ < bytecode_start - __RUNTIME_LOAD__, error, "MC runtime overlaps code"
         lda     mc_gen_err
         beq     :+
+        lda     mc_code_full
+        beq     xex_not_full
+        lda     #<xex_too_large
+        ldy     #>xex_too_large
+        jmp     xex_error_msg
+xex_not_full:
         lda     #<xex_unsupported
         ldy     #>xex_unsupported
+xex_error_msg:
         jsr     print_str
         lda     #$9B
         jsr     putc
@@ -3418,6 +3438,7 @@ tpl_ne_v_mid:    .byte 4, $D0, $09, $8A, $CD
 tpl_ne_v_tail:   .byte 3, $D0, $03, $4C
 
 xex_unsupported: .byte "unsupported MC token", 0
+xex_too_large:   .byte "program too large for MC", 0
 .endif
 
 
