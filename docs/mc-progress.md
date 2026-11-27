@@ -1647,3 +1647,22 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
   SIEVE: compile 8,039,776 cycles, XEX 2,313, run 47,421,315 cycles.
   Native PI output matches host MC; SIEVE differs only in the elapsed-time
   line.
+
+## 2026-11-27 — 6502 template dispatch
+
+- `fbcimc.xex` now dispatches MC tokens through the generated
+  `mc_tok_kind` + `mc_tok_tab_l/h` tables instead of the linear compare
+  chain.  `RUNTIME` entries are emitted as small `JSR EXE_*` template
+  stubs, so the dispatcher only distinguishes templates from actions.
+- Implemented `mc_emit_template` and the full replacement set used by the
+  int templates: byte/lo/hi/word, reloc variants, label fixups, and the
+  variable-address replacements.  CSTRING, USR_ADDR and USR_CALL remain
+  actions; all other legacy `mc_gen_*` routines and `tpl_*` tables were
+  removed.
+- The generated token layout tables moved from `CODE` to a new `MCTOK`
+  segment.  They previously landed inside the `$6000-$6FFF` MC output
+  buffer and were overwritten during code generation.
+- Native compiler heap start is now `$A000` (baseline `$AB00`), about
+  2.8 KB smaller.  `make test` and `make test-mc` are all 180 tests;
+  `check-mc-xex` 33, `check-mc-corpus` 14; bytecode and host MC baselines
+  0 differences.
