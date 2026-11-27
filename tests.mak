@@ -42,6 +42,7 @@ TESTS_DEPS=\
 	build/bin/fbi.xex\
 	build/bin/fbc.xex\
 	build/bin/fbci.xex\
+	build/bin/fbcimc.xex\
 	build/bin/fastbasic$(HOST_EXT)\
 	build/bin/ca65$(HOST_EXT)\
 	build/bin/ld65$(HOST_EXT)\
@@ -52,6 +53,7 @@ TESTS_ROM=$(TESTS:testsuite/%.chk=build/%.rom)
 TESTS_ASM=$(TESTS:testsuite/%.chk=build/%.asm)
 TESTS_OBJ=$(TESTS:testsuite/%.chk=build/%.o)
 TESTS_ATB=$(TESTS:testsuite/%.chk=build/%.atb)
+TESTS_ATARI_MC=$(TESTS:testsuite/%.chk=build/%.mc)
 TESTS_LBL=$(TESTS:testsuite/%.chk=build/%.lbl)
 TESTS_STAMP=$(TESTS:testsuite/%.chk=build/%.stamp)
 
@@ -84,9 +86,11 @@ PEEPHOLE_COVERAGE_FILES = \
 
 RUNTEST_OBJS=build/obj/tests/fbtest.o $(MINI65_SRC:%.c=build/obj/tests/%.o)
 
-# Runs the test suite
+# Runs the test suite.  Integer tests run through both the Atari bytecode
+# compiler and the Atari MC compiler; the .chk "mc" flag selects the native
+# MC corpus.
 .PHONY: test
-test: $(TESTS_STAMP) $(RUNTEST) test-native
+test: $(TESTS_STAMP) $(RUNTEST)
 
 # Runs the test suite with machine-code output (XEX only)
 .PHONY: test-mc
@@ -131,12 +135,6 @@ check-mc-peep-simple: build/bin/fbcimc-parse.xex build/bin/fbcimc-dump.xex
 .PHONY: check-mc-for
 check-mc-for: build/bin/fbcimc-dumpfull.xex build/bin/fastbasic build/tests/mc-loops.atb
 	$(Q)$(SHELL) tools/check-mc-for.sh
-
-.PHONY: test-native
-MC_NATIVE_CHECKS := $(sort $(wildcard testsuite/tests/*.chk))
-test-native: build/bin/fbcimc.xex testsuite/mini65/build/atarisim \
-             $(MC_NATIVE_CHECKS:testsuite/tests/%.chk=build/tests/%.stamp)
-	$(Q)$(SHELL) tools/check-mc-native.sh
 
 testsuite/mini65/build/atarisim: | testsuite/mini65/src
 	$(Q)$(MAKE) -C testsuite/mini65

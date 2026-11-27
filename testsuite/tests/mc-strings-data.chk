@@ -1,5 +1,5 @@
 Name: MC strings, string arrays and DATA
-Test: run-cross
+Test: run-cross mc
 Output:
 abcdef
 A"B

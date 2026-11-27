@@ -1,5 +1,5 @@
 Name: MC array INC/DEC
-Test: run-cross
+Test: run-cross mc
 Output:
 3
 3

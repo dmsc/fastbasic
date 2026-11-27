@@ -1,4 +1,4 @@
 Name: MC nested loops
-Test: run-cross
+Test: run-cross mc
 Output:
 25

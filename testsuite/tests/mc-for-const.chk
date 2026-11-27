@@ -1,5 +1,5 @@
 Name: MC constant-limit/step FOR loops
-Test: run-cross
+Test: run-cross mc
 Output:
 pos
 1

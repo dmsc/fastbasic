@@ -43,7 +43,7 @@ clean:
 	$(Q)rm -f $(TESTS_ROM)
 	$(Q)rm -f $(TESTS_ASM)
 	$(Q)rm -f $(TESTS_OBJ)
-	$(Q)rm -f $(TESTS_ATB)
+	$(Q)rm -f $(TESTS_ATB) $(TESTS_ATARI_MC)
 	$(Q)rm -f $(TESTS_LBL)
 	$(Q)rm -f $(TESTS_STAMP)
 	$(Q)rm -f $(TESTS_MC_XEX) $(TESTS_MC_ROM) $(TESTS_MC_ASM)

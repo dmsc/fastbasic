@@ -1621,3 +1621,29 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
   backends.
 - Added `mc-sub-array` as a regression for mixed word/byte array
   subtraction.
+
+## 2026-11-27 — fbtest MC integration and final fixes
+
+- `fbtest` now runs every native integer test through both the Atari
+  bytecode compiler and `fbcimc.xex`.  A `mc` word in a `.chk` `Test:` line
+  selects additional native MC runs for the `run-cross` corpus.  There is no
+  name-based skip list; the normal test metadata selects the programs.
+- Removed `tools/check-mc-native.sh` and the `test-native` target.  The
+  normal `make test` stamp rules build and run the native MC checks.
+- Generated programs now use data at `$3800` and a shared variable/array
+  heap at `$4000`; the 2 KB DATA/CSTRING buffer is in BSS, not in the
+  scratch area that overlaps the compiler code.  This keeps large arrays
+  (and `CLR`) working while preserving host MC output.
+- Fixed DATA continuation markers, DATA-label addresses embedded in DATA,
+  `NUM_POKE`/`PUSH_NUM` address relocation, the `EQ_BYTE` branch offset,
+  and guard evaluation before peephole actions.
+- `make test`: all 180 tests pass; `make test-mc`: all 180 pass.
+  64 integer tests now run natively through MC; all 15 `mc-*` corpus tests
+  and the four native compile-error tests pass.
+- Checks: parse 137, XEX 33, corpus 14, FOR 12, simple peephole 45,
+  operands 256, peephole coverage 158/158, template labels and token
+  markings clean.  Bytecode and host MC baselines: 0 differences.
+- PI: compile 71,273,912 cycles, XEX 5,099, run 69,862,833 cycles.
+  SIEVE: compile 8,039,776 cycles, XEX 2,313, run 47,421,315 cycles.
+  Native PI output matches host MC; SIEVE differs only in the elapsed-time
+  line.

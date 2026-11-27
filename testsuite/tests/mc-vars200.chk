@@ -1,4 +1,4 @@
 Name: MC 200 variables
-Test: run-cross
+Test: run-cross mc
 Output:
 199
