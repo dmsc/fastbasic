@@ -20,9 +20,11 @@
 // mcode.cc: emit MC assembly
 #include "mcode.h"
 #include "compile.h"
+#include "mc-codegen.h"
 #include "mc-tokens.h"
 #include "parser.h"
 #include "vartype.h"
+#include <cstdio>
 #include <map>
 #include <ostream>
 #include <set>
@@ -394,6 +396,157 @@ bool emit_label(std::ostringstream &out, const std::string &segname,
     out << full_name << ":\n";
     return data;
 }
+
+std::string symbol_base(const std::string &s)
+{
+    size_t pos = s.find_first_of("+-", 1);
+    return pos == std::string::npos ? s : s.substr(0, pos);
+}
+
+std::string hex_byte(int v)
+{
+    char buf[8];
+    std::snprintf(buf, sizeof(buf), "$%02X", v & 0xFF);
+    return buf;
+}
+
+std::string byte_expr(codew &c, int line)
+{
+    if(c.is_byte())
+        return hex_byte(c.get_val());
+    if(c.is_sbyte())
+        return "<(" + c.get_str() + ")";
+    throw std::runtime_error("line " + std::to_string(line) +
+                             ": invalid byte template operand");
+}
+
+std::string word_lo_expr(codew &c, int line)
+{
+    if(c.is_word())
+        return hex_byte(c.get_val());
+    if(c.is_sword() || c.is_label())
+        return "<(" + c.get_str() + ")";
+    throw std::runtime_error("line " + std::to_string(line) +
+                             ": invalid word template operand");
+}
+
+std::string word_hi_expr(codew &c, int line)
+{
+    if(c.is_word())
+        return hex_byte(c.get_val() >> 8);
+    if(c.is_sword() || c.is_label())
+        return ">(" + c.get_str() + ")";
+    throw std::runtime_error("line " + std::to_string(line) +
+                             ": invalid word template operand");
+}
+
+void emit_word(codew &c, std::ostringstream &body, int line)
+{
+    if(c.is_word())
+        body << "\t.byte\t" << hex_byte(c.get_val()) << ", "
+             << hex_byte(c.get_val() >> 8) << "\n";
+    else if(c.is_sword() || c.is_label())
+        body << "\t.byte\t<(" << c.get_str() << "), >(" << c.get_str()
+             << ")\n";
+    else
+        throw std::runtime_error("line " + std::to_string(line) +
+                                 ": invalid word template operand");
+}
+
+std::string var_name(codew &c, int line)
+{
+    if(!c.is_varn())
+        throw std::runtime_error("line " + std::to_string(line) +
+                                 ": invalid variable template operand");
+    return "fb_var_" + c.get_varn_name();
+}
+
+void emit_cross_template(std::ostringstream &body,
+                         const mc_codegen_definition &def,
+                         std::vector<codew> &code, size_t tok_i,
+                         std::set<std::string> &imports, int line)
+{
+    for(const auto &item : def.items)
+    {
+        if(item.kind == mc_item_kind::LIT)
+        {
+            body << "\t.byte\t" << hex_byte(item.value) << "\n";
+            continue;
+        }
+        if(item.kind == mc_item_kind::LO ||
+           item.kind == mc_item_kind::HI)
+        {
+            imports.insert(symbol_base(item.symbol));
+            body << "\t.byte\t" << (item.kind == mc_item_kind::LO ? "<" : ">")
+                 << item.symbol << "\n";
+            continue;
+        }
+
+        size_t oi = tok_i + item.op_index;
+        if(item.op_index == 0 || oi >= code.size())
+            throw std::runtime_error("line " + std::to_string(line) +
+                                     ": template operand out of range");
+        codew &op = code[oi];
+        switch(item.repl)
+        {
+        case REPL_BYTE:
+            body << "\t.byte\t" << byte_expr(op, line) << "\n";
+            break;
+        case REPL_LO:
+        case REPL_LO_RELOC:
+            body << "\t.byte\t" << word_lo_expr(op, line) << "\n";
+            break;
+        case REPL_HI:
+        case REPL_HI_RELOC:
+            body << "\t.byte\t" << word_hi_expr(op, line) << "\n";
+            break;
+        case REPL_WORD:
+        case REPL_WORD_RELOC:
+            emit_word(op, body, line);
+            break;
+        case REPL_LABEL:
+            if(!(op.is_sword() || op.is_label()))
+                throw std::runtime_error("line " + std::to_string(line) +
+                                         ": invalid label template operand");
+            body << "\t.byte\t<(" << op.get_str() << "), >(" << op.get_str()
+                 << ")\n";
+            break;
+        case REPL_VAR_LO:
+        {
+            std::string n = var_name(op, line);
+            body << "\t.byte\t<(" << n << ")\n";
+            break;
+        }
+        case REPL_VAR_HI:
+        {
+            std::string n = var_name(op, line);
+            body << "\t.byte\t>(" << n << ")\n";
+            break;
+        }
+        case REPL_VAR_LO_P1:
+        {
+            std::string n = var_name(op, line);
+            body << "\t.byte\t<(" << n << "+1)\n";
+            break;
+        }
+        case REPL_VAR_ADDR:
+        {
+            std::string n = var_name(op, line);
+            body << "\t.byte\t<(" << n << "), >(" << n << ")\n";
+            break;
+        }
+        case REPL_VAR_ADDR_P1:
+        {
+            std::string n = var_name(op, line);
+            body << "\t.byte\t<(" << n << "+1), >(" << n << "+1)\n";
+            break;
+        }
+        default:
+            throw std::runtime_error("line " + std::to_string(line) +
+                                     ": unknown template replacement");
+        }
+    }
+}
 } // namespace
 
 void emit_mc(parse &s, std::ostream &ofile, const compiler &comp)
@@ -469,6 +622,32 @@ void emit_mc(parse &s, std::ostream &ofile, const compiler &comp)
             throw std::runtime_error("line " + std::to_string(c.linenum()) +
                                      ": token " + tok +
                                      " is not in the MC operand table");
+
+        const mc_codegen_definition *cg =
+            comp.mc_codegen ? comp.mc_codegen->find(name) : nullptr;
+        if(cg)
+        {
+            size_t consumed = 1 + std::string(pattern).size();
+            if(cg->kind == mc_codegen_kind::TEMPLATE)
+            {
+                emit_cross_template(body, *cg, code, i, imports, c.linenum());
+                i += consumed;
+                continue;
+            }
+            if(cg->kind == mc_codegen_kind::RUNTIME && !*pattern)
+            {
+                body << "\t.byte\t$20, <" << cg->target << ", >"
+                     << cg->target << "\n";
+                imports.insert(cg->target);
+                i += consumed;
+                continue;
+            }
+            if(cg->kind == mc_codegen_kind::EMPTY)
+            {
+                i += consumed;
+                continue;
+            }
+        }
 
         // String constants live in the DATA segment; the code only loads the
         // address.  This removes the inline data and the skip JMP.
@@ -629,6 +808,11 @@ void emit_mc(parse &s, std::ostream &ofile, const compiler &comp)
 
     if(!usr_stack.empty())
         throw std::runtime_error("USR_ADDR without a matching USR_CALL");
+
+    // A symbol may have been seen both as an absolute template symbol and as
+    // a zero-page symbol.  Zero-page wins.
+    for(auto &g : imports_zp)
+        imports.erase(g);
 
     // Header
     ofile << "; Imported symbols\n";

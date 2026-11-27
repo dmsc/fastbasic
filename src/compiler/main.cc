@@ -129,6 +129,7 @@ int main(int argc, char **argv)
     std::string codegen_file, codegen_asm_file, codegen_h_file;
     std::string dump_rules_file;
     compiler comp;
+    mc_codegen_table mc_codegen;
     std::vector<std::string> link_opts;
     std::vector<std::string> asm_opts = {"-g"};
     // BAS files, compile INPUT(BAS) to OUTPUT(ASM)
@@ -374,12 +375,28 @@ int main(int argc, char **argv)
         return dump_mc_tokens(dump_tokens_file, tgt.sl());
     if(!dump_token_def_file.empty())
         return dump_mc_token_def(dump_token_def_file, tgt.sl());
-    if(!codegen_file.empty())
+    if(!codegen_file.empty() &&
+       (!codegen_asm_file.empty() || !codegen_h_file.empty()))
     {
         if(codegen_asm_file.empty() || codegen_h_file.empty())
             return show_error("'-mc-codegen' needs -mc-codegen-asm and -mc-codegen-h");
         return dump_mc_codegen(codegen_file, codegen_asm_file, codegen_h_file,
                                tgt.sl());
+    }
+    if(comp.mc && target_name.find("fp") == std::string::npos)
+    {
+        std::string codegen_path = codegen_file;
+        if(codegen_path.empty())
+        {
+            codegen_path = os::search_path(target_folder, "mc-codegen.def");
+            if(codegen_path.empty())
+                codegen_path = "compiler/mc-codegen.def";
+        }
+        std::string error;
+        if(!mc_codegen.load(codegen_path, tgt.sl(), error))
+            return show_error("cannot load MC code generator '" + codegen_path +
+                              "': " + error);
+        comp.mc_codegen = &mc_codegen;
     }
     if(!dump_rules_file.empty())
         return dump_mc_rules(dump_rules_file, tgt.sl());

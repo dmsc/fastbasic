@@ -26,6 +26,7 @@ namespace syntax
 {
 class sm_list;
 }
+class mc_codegen_table;
 
 class compiler
 {
@@ -37,6 +38,7 @@ class compiler
     bool show_text;
     bool mc;
     bool mc_check;
+    const mc_codegen_table *mc_codegen = nullptr;
     std::string mc_dump_ir_file;
     std::string mc_dump_ir_ops_file;
     unsigned short_text;

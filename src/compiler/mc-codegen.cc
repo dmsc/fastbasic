@@ -131,24 +131,6 @@ const std::map<std::string, Opcode> &opcodes()
     return table;
 }
 
-enum ReplId
-{
-    REPL_BYTE = 1,
-    REPL_LO,
-    REPL_HI,
-    REPL_WORD,
-    REPL_LO_RELOC,
-    REPL_HI_RELOC,
-    REPL_WORD_RELOC,
-    REPL_LABEL,
-    REPL_VAR_LO,
-    REPL_VAR_HI,
-    REPL_VAR_LO_P1,
-    REPL_VAR_ADDR,
-    REPL_VAR_ADDR_P1,
-    REPL_COUNT
-};
-
 const char *repl_label(int id)
 {
     switch(id)
@@ -260,6 +242,16 @@ bool valid_symbol(const std::string &s)
     return true;
 }
 
+bool valid_token_name(const std::string &s)
+{
+    if(s.empty())
+        return false;
+    for(char c : s)
+        if(!(std::isalnum((unsigned char)c) || c == '_'))
+            return false;
+    return true;
+}
+
 std::string strip_tok(const std::string &s)
 {
     if(s.rfind("TOK_", 0) == 0)
@@ -295,48 +287,17 @@ std::vector<Operand> parse_pattern(const std::string &pat)
     return out;
 }
 
-enum class DefKind
-{
-    UNUSED,
-    EMPTY,
-    TEMPLATE,
-    ACTION,
-    RUNTIME
-};
-
-enum class ItemKind
-{
-    LIT,
-    LO,
-    HI,
-    REPL
-};
-
-struct Item
-{
-    ItemKind kind;
-    int value;
-    std::string symbol;
-    int repl;
-    int arg;
-};
-
-struct Definition
-{
-    DefKind kind = DefKind::UNUSED;
-    std::string target;
-    std::vector<Item> items;
-    int line = 0;
-};
+using DefKind = mc_codegen_kind;
+using ItemKind = mc_item_kind;
+using Item = mc_codegen_item;
+using Definition = mc_codegen_definition;
 
 struct FileContext
 {
     std::string name;
     int line = 0;
     std::istream *in = nullptr;
-    std::map<std::string, Definition> defs;
-    std::map<std::string, const mc_token_meta *> meta;
-    std::set<std::string> imports;
+    mc_codegen_table *tab = nullptr;
     std::string error;
 };
 
@@ -418,7 +379,7 @@ bool add_repl(FileContext &c, int line, const std::string &expr,
             return fail(c, line, "operand '" + expr + "' has width " +
                                      std::to_string(width) + ", expected " +
                                      std::to_string(expected_width));
-        items.push_back({ItemKind::REPL, 0, "", id, op.offset});
+        items.push_back({ItemKind::REPL, 0, "", id, op.offset, op.index, 0});
         return true;
     }
 
@@ -430,6 +391,10 @@ bool add_repl(FileContext &c, int line, const std::string &expr,
         if(off == 0xFF)
             return fail(c, line, "token has no variable operand " + head);
         off += 1; // include the token byte
+        int op_index = 0, vn = 0;
+        for(const auto &op : pat)
+            if(op.kind == 'v' && ++vn == n)
+                op_index = op.index;
         int id = 0;
         if(what == "lo")
             id = REPL_VAR_LO;
@@ -448,7 +413,7 @@ bool add_repl(FileContext &c, int line, const std::string &expr,
             return fail(c, line, "operand '" + expr + "' has width " +
                                      std::to_string(width) + ", expected " +
                                      std::to_string(expected_width));
-        items.push_back({ItemKind::REPL, 0, "", id, off});
+        items.push_back({ItemKind::REPL, 0, "", id, off, op_index, n});
         return true;
     }
 
@@ -532,7 +497,7 @@ bool parse_operand(FileContext &c, int line, const std::string &expr,
             return fail(c, line, "invalid symbol expression '" + expr + "'");
         if(expected_width != 1)
             return fail(c, line, "one-byte symbol operand has wrong width");
-        c.imports.insert(sym);
+        c.tab->imports.insert(sym);
         items.push_back({expr[0] == 'l' ? ItemKind::LO : ItemKind::HI, 0,
                          symbol_text(sym, off), 0, 0});
         return true;
@@ -545,7 +510,7 @@ bool parse_operand(FileContext &c, int line, const std::string &expr,
             return fail(c, line, "invalid symbol expression '" + expr + "'");
         if(expected_width != 2)
             return fail(c, line, "word symbol operand has wrong width");
-        c.imports.insert(sym);
+        c.tab->imports.insert(sym);
         std::string text = symbol_text(sym, off);
         items.push_back({ItemKind::LO, 0, text, 0, 0});
         items.push_back({ItemKind::HI, 0, text, 0, 0});
@@ -559,8 +524,8 @@ bool parse_operand(FileContext &c, int line, const std::string &expr,
 bool parse_template(FileContext &c, int name_line, const std::string &name,
                     Definition &def)
 {
-    auto mit = c.meta.find(name);
-    if(mit == c.meta.end())
+    auto mit = c.tab->meta.find(name);
+    if(mit == c.tab->meta.end())
         return fail(c, name_line, "unknown token '" + name + "'");
     def.kind = DefKind::TEMPLATE;
     def.line = name_line;
@@ -654,48 +619,44 @@ bool parse_dsl(FileContext &c)
         if(lkw == "template")
         {
             iss >> name;
-            if(!valid_symbol(name) && !std::all_of(name.begin(), name.end(),
-                                                   [](char ch) {
-                                                       return std::isdigit(
-                                                           (unsigned char)ch);
-                                                   }))
+            if(!valid_token_name(name))
                 return fail(c, c.line, "invalid template name");
-            if(c.defs.count(name))
+            if(c.tab->defs.count(name))
                 return fail(c, c.line, "duplicate token definition '" + name + "'");
             Definition def;
             if(!parse_template(c, c.line, name, def))
                 return false;
-            c.defs[name] = std::move(def);
+            c.tab->defs[name] = std::move(def);
         }
         else if(lkw == "action" || lkw == "runtime")
         {
             iss >> name >> target;
-            if(!valid_symbol(name) || !valid_symbol(target))
+            if(!valid_token_name(name) || !valid_symbol(target))
                 return fail(c, c.line, "invalid action/runtime definition");
             if(lkw == "action" && target.rfind("mc_gen_", 0) != 0)
                 return fail(c, c.line, "action target must start with 'mc_gen_'");
             if(lkw == "runtime" && target.rfind("EXE_", 0) != 0)
                 return fail(c, c.line, "runtime target must start with 'EXE_'");
-            if(c.defs.count(name))
+            if(c.tab->defs.count(name))
                 return fail(c, c.line, "duplicate token definition '" + name + "'");
             Definition def;
             def.kind = lkw == "action" ? DefKind::ACTION : DefKind::RUNTIME;
             def.target = target;
             def.line = c.line;
-            c.imports.insert(target);
-            c.defs[name] = std::move(def);
+            c.tab->imports.insert(target);
+            c.tab->defs[name] = std::move(def);
         }
         else if(lkw == "empty" || lkw == "unused")
         {
             iss >> name;
-            if(!valid_symbol(name))
+            if(!valid_token_name(name))
                 return fail(c, c.line, "invalid token name");
-            if(c.defs.count(name))
+            if(c.tab->defs.count(name))
                 return fail(c, c.line, "duplicate token definition '" + name + "'");
             Definition def;
             def.kind = lkw == "empty" ? DefKind::EMPTY : DefKind::UNUSED;
             def.line = c.line;
-            c.defs[name] = std::move(def);
+            c.tab->defs[name] = std::move(def);
         }
         else
             return fail(c, c.line, "unknown directive '" + kw + "'");
@@ -735,9 +696,9 @@ void emit_static_run(std::ostream &out, const std::vector<Item> &run)
                 out << buf;
             }
             else if(it.kind == ItemKind::LO)
-                out << "<" << it.symbol;
+                out << "<(" << it.symbol << ")";
             else
-                out << ">" << it.symbol;
+                out << ">(" << it.symbol << ")";
         }
         out << "\n";
         i += n;
@@ -812,66 +773,85 @@ std::string c_string(const std::string &s)
 }
 } // namespace
 
-int dump_mc_codegen(const std::string &input, const std::string &asm_out,
-                    const std::string &header_out, const syntax::sm_list &sl)
+bool mc_codegen_table::load(const std::string &input, const syntax::sm_list &sl,
+                            std::string &error)
 {
-    std::vector<mc_token_meta> metadata;
-    std::string error;
-    if(!mc_token_metadata(sl, metadata, error))
-    {
-        std::cerr << "mc-codegen: " << error << "\n";
-        return 1;
-    }
+    metadata.clear();
+    defs.clear();
+    meta.clear();
+    imports.clear();
 
+    if(!mc_token_metadata(sl, metadata, error))
+        return false;
     FileContext c;
     c.name = input;
+    c.tab = this;
     std::ifstream in(input);
     if(!in)
     {
-        std::cerr << "mc-codegen: cannot read '" << input << "'\n";
-        return 1;
+        error = "cannot read '" + input + "'";
+        return false;
     }
     c.in = &in;
     for(const auto &m : metadata)
     {
         std::string name = strip_tok(m.name);
-        if(c.meta.count(name))
+        if(meta.count(name))
         {
-            std::cerr << "mc-codegen: duplicate canonical token '" << name << "'\n";
-            return 1;
+            error = "duplicate canonical token '" + name + "'";
+            return false;
         }
-        c.meta[name] = &m;
+        meta[name] = &m;
     }
     if(!parse_dsl(c))
     {
-        std::cerr << "mc-codegen: " << c.error << "\n";
-        return 1;
+        error = c.error;
+        return false;
     }
-
-    for(const auto &d : c.defs)
-        if(!c.meta.count(d.first))
+    for(const auto &d : defs)
+        if(!meta.count(d.first))
         {
-            std::cerr << "mc-codegen: " << c.name << ":" << d.second.line
-                      << ": unknown token '" << d.first << "'\n";
-            return 1;
+            error = input + ":" + std::to_string(d.second.line) +
+                    ": unknown token '" + d.first + "'";
+            return false;
         }
     for(const auto &m : metadata)
     {
         std::string name = strip_tok(m.name);
-        if(!c.defs.count(name))
+        if(!defs.count(name))
         {
-            std::cerr << "mc-codegen: token '" << name << "' is not defined\n";
-            return 1;
+            error = "token '" + name + "' is not defined";
+            return false;
         }
+    }
+    return true;
+}
+
+const mc_codegen_definition *mc_codegen_table::find(
+    const std::string &name) const
+{
+    auto it = defs.find(name);
+    return it == defs.end() ? nullptr : &it->second;
+}
+
+int dump_mc_codegen(const std::string &input, const std::string &asm_out,
+                    const std::string &header_out, const syntax::sm_list &sl)
+{
+    mc_codegen_table table;
+    std::string error;
+    if(!table.load(input, sl, error))
+    {
+        std::cerr << "mc-codegen: " << error << "\n";
+        return 1;
     }
 
     int count = 0;
-    for(const auto &m : metadata)
+    for(const auto &m : table.metadata)
         count = std::max(count, m.id + 1);
 
     std::vector<const Definition *> by_id(count, nullptr);
     std::vector<std::string> names(count);
-    for(const auto &m : metadata)
+    for(const auto &m : table.metadata)
     {
         if(m.id < 0 || m.id >= count)
         {
@@ -880,11 +860,11 @@ int dump_mc_codegen(const std::string &input, const std::string &asm_out,
         }
         std::string name = strip_tok(m.name);
         names[m.id] = name;
-        by_id[m.id] = &c.defs[name];
+        by_id[m.id] = &table.defs[name];
     }
 
     for(int i = 1; i < REPL_COUNT; i++)
-        c.imports.insert(repl_label(i));
+        table.imports.insert(repl_label(i));
 
     std::ofstream asm_file(asm_out);
     if(!asm_file)
@@ -895,7 +875,7 @@ int dump_mc_codegen(const std::string &input, const std::string &asm_out,
 
     asm_file << "; Generated by mc-codegen.  Do not edit.\n"
              << "; Token table is sorted by canonical MC token value.\n";
-    for(const auto &imp : c.imports)
+    for(const auto &imp : table.imports)
         asm_file << ".import " << imp << "\n";
     std::vector<std::string> low, high;
     for(int i = 0; i < count; i++)

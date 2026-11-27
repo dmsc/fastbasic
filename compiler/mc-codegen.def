@@ -19,7 +19,7 @@ end
 
 template 0
     LDA.I   $00
-    LDX.I   $00
+    TAX
 end
 
 template 1
@@ -62,7 +62,7 @@ template PUSH_0
     STA.AY  lw:stack_h
     STY.Z   lb:sptr
     LDA.I   $00
-    LDX.I   $00
+    TAX
 end
 
 template PUSH_1
@@ -140,7 +140,7 @@ end
 
 template VAR_STORE_0
     LDA.I   $00
-    LDX.I   $00
+    TAX
     STA.A   var1:addr
     STX.A   var1:addr_p1
 end
@@ -154,12 +154,12 @@ template VAR_SADDR
     LDA.I   var1:lo
     LDX.I   var1:hi
     STA.Z   lb:saddr
-    STX.Z   lb:saddr
+    STX.Z   lb:saddr+1
 end
 
 template SADDR
     STA.Z   lb:saddr
-    STX.Z   lb:saddr
+    STX.Z   lb:saddr+1
 end
 
 template PUSH_SADDR
@@ -252,7 +252,12 @@ runtime DRAWTO EXE_DRAWTO
 runtime POSITION EXE_POSITION
 runtime FOR EXE_FOR
 runtime FOR_NEXT EXE_FOR_NEXT
-runtime FOR_EXIT EXE_FOR_EXIT
+template FOR_EXIT
+    INC.Z   lb:sptr
+    INC.Z   lb:sptr
+    INC.Z   lb:sptr
+    LDY.Z   lb:sptr
+end
 
 empty DATA
 empty VAR_USED
