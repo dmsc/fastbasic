@@ -65,6 +65,7 @@
         .importzp       TOK_VAR_SADDR, TOK_ADD_VAR_SADDR
         .importzp       TOK_INC, TOK_DEC, TOK_COPY_STR
         .importzp       TOK_CALL, TOK_POP, TOK_CSTRING
+        .importzp       TOK_USR_CALL
         .import         EXE_MUL, EXE_DIV, EXE_MOD
         .import         stack_l, stack_h
         .importzp       sptr
@@ -357,6 +358,11 @@ mc_for_varn0:
 ; rewritten; such loops must stay generic because the limit is captured at
 ; FOR entry by the runtime.
 mc_for_check_limit_store:
+        lda     mc_w_tok
+        cmp     #TOK_CALL
+        beq     mfcls_call
+        cmp     #TOK_USR_CALL
+        beq     mfcls_call
         lda     mc_for_limit_is_var
         beq     mfcls_no
         lda     mc_w_tok
@@ -368,6 +374,18 @@ mc_for_check_limit_store:
         beq     mfcls_check
         cmp     #TOK_DECVAR
         beq     mfcls_check
+        cmp     #TOK_ADD_VAR_STORE
+        beq     mfcls_check_dest
+        cmp     #TOK_SUB_VAR_STORE
+        beq     mfcls_check_dest
+        jmp     mfcls_no
+mfcls_call:
+        ; A call can modify a variable limit/step through the callee.
+        lda     mc_for_limit_is_var
+        ora     mc_for_step_is_var
+        beq     mfcls_no
+        sec
+        rts
 mfcls_no:
         clc
         rts
@@ -375,6 +393,68 @@ mfcls_check:
         jsr     mc_for_varn0
         cmp     mc_for_limit_var
         bne     mfcls_no
+        sec
+        rts
+mfcls_check_dest:
+        clc
+        lda     mc_w_ptr
+        adc     #2
+        sta     tmp1
+        lda     mc_w_ptr+1
+        adc     #0
+        sta     tmp1+1
+        ldy     #0
+        lda     (tmp1),y
+        cmp     mc_for_limit_var
+        bne     mfcls_no
+        sec
+        rts
+
+; Carry set if the current token can change the variable step.
+mc_for_check_step_store:
+        lda     mc_for_step_is_var
+        beq     mfcss_no
+        lda     mc_w_tok
+        cmp     #TOK_CALL
+        beq     mfcss_yes
+        cmp     #TOK_USR_CALL
+        beq     mfcss_yes
+        cmp     #TOK_VAR_STORE
+        beq     mfcss_check
+        cmp     #TOK_VAR_STORE_0
+        beq     mfcss_check
+        cmp     #TOK_INCVAR
+        beq     mfcss_check
+        cmp     #TOK_DECVAR
+        beq     mfcss_check
+        cmp     #TOK_ADD_VAR_STORE
+        beq     mfcss_check_dest
+        cmp     #TOK_SUB_VAR_STORE
+        beq     mfcss_check_dest
+mfcss_no:
+        clc
+        rts
+mfcss_yes:
+        sec
+        rts
+mfcss_check:
+        jsr     mc_for_varn0
+        cmp     mc_for_step_var
+        bne     mfcss_no
+        sec
+        rts
+mfcss_check_dest:
+        clc
+        lda     mc_w_ptr
+        adc     #2
+        sta     tmp1
+        lda     mc_w_ptr+1
+        adc     #0
+        sta     tmp1+1
+        ldy     #0
+        lda     (tmp1),y
+        cmp     mc_for_step_var
+        bne     mfcss_no
         sec
         rts
 
@@ -991,6 +1071,10 @@ for_find_next:
         bne     for_find_next
         lda     mc_w_tok
         jsr     mc_for_check_limit_store
+        bcc     :+
+        jmp     for_next
+:       lda     mc_w_tok
+        jsr     mc_for_check_step_store
         bcc     :+
         jmp     for_next
 :       lda     mc_w_tok

@@ -1574,3 +1574,13 @@ usage) because the MC runtime removes the interpreter and jump table.
   `make check-mc-corpus` (13 programs).
 - `mc-for-var` still differs on its addstore/substore cases; the limit-store
   detection needs to cover those exact token/operand forms.
+
+## 2026-11-27 — Complete MC corpus
+
+- The FOR rewrite now also refuses loops whose limit/step can change through
+  `ADD_VAR_STORE`/`SUB_VAR_STORE`, user calls, or indirect USR calls.
+- Fixed a helper fall-through that made all variable-limit loops stay
+  generic.
+- `mc-for-const` and `mc-for-var` now match their full expected output.
+- All 14 `mc-*` corpus programs pass, including arrays, strings/DATA,
+  procedures/recursion, USR, comparisons and every FOR variant.
