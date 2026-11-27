@@ -1584,3 +1584,25 @@ usage) because the MC runtime removes the interpreter and jump table.
 - `mc-for-const` and `mc-for-var` now match their full expected output.
 - All 14 `mc-*` corpus programs pass, including arrays, strings/DATA,
   procedures/recursion, USR, comparisons and every FOR variant.
+
+## 2026-11-27 — Native PI.BAS and SIEVE.BAS
+
+Added the remaining runtime calls needed by the samples (`TIME`, `MOVE`,
+`MSET`, `NMOVE`), moved the generated variable/array heap to the fixed page
+`$60` (so the 8190-byte sieve array fits), enlarged the branch-fixup table,
+and fixed the `SUB` template: it must negate AX before adding the stack
+value.
+
+Measurements with `build/bin/fbcimc-xextest.xex` and `atarisim -d`:
+
+| Program | Native compile | Native XEX | Native run | Host MC XEX | Host MC run | Bytecode run |
+|:--------|---------------:|-----------:|-----------:|------------:|------------:|-------------:|
+| `PI.BAS` | 71,220,798 | 4,873 | 69,862,704 | 3,896 | 69,172,545 | 138,578,992 |
+| `SIEVE.BAS` | 8,005,228 | 2,087 | 47,421,315 | 985 | 25,447,418 | 132,079,110 |
+
+- Native PI output matches the host MC output byte for byte; native SIEVE
+  matches except the clock-derived elapsed-time line (`Found 1899 primes.`).
+- PI compiles well under the 107M-cycle target; its generated code is
+  3,354 bytes, close to the temporary 4 KB limit.
+- Native vs bytecode speed: PI 1.98x, SIEVE 2.79x. Native vs host MC:
+  PI 1.01x slower, SIEVE 1.86x slower; XEX sizes are 1.25x and 2.12x.

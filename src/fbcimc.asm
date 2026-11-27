@@ -44,7 +44,7 @@
         .import         EXE_MUL, EXE_DIV, EXE_MOD
         .import         EXE_COPY_STR, EXE_CAT_STR, EXE_CHR, EXE_CMP_STR, EXE_STR_IDX
         .import         EXE_FOR, EXE_FOR_NEXT
-        .import         EXE_PUT
+        .import         EXE_PUT, EXE_TIME, EXE_MSET, EXE_MOVE, EXE_NMOVE
         .import         alloc_array
         .import         stack_l, stack_h
         .importzp       sptr, saddr, move_dest
@@ -74,6 +74,7 @@
         .importzp       TOK_GT, TOK_LT, TOK_EQ, TOK_NEQ, TOK_SUB_VAR_STORE
         .importzp       TOK_COPY_STR, TOK_CAT_STR, TOK_CHR, TOK_CMP_STR, TOK_STR_IDX
         .importzp       TOK_PUT, TOK_USR_ADDR, TOK_USR_PARAM, TOK_USR_CALL
+        .importzp       TOK_TIME, TOK_MSET, TOK_MOVE, TOK_NMOVE
         .importzp       TOK_FOR, TOK_FOR_NEXT, TOK_FOR_EXIT
         .importzp       TOK_ADD_VAR_INC, TOK_ADD_VAR_DEC, TOK_ADD_VAR_DPEEK
         .importzp       TOK_ADD_VAR_STORE, TOK_VAR_FOR_CMP_V, TOK_VAR_FOR_CMP_W
@@ -164,7 +165,7 @@ mc_str_addr:    .res    2
 mc_str_len:     .res    1
 mc_str_idx:     .res    1
 mc_label_code:  .res    512
-mc_fix_list:    .res    192
+mc_fix_list:    .res    768
 mc_fix_count:   .res    1
 mc_fix_label:   .res    1
 mc_fix_off:     .res    2
@@ -2360,6 +2361,18 @@ mc_gen_token:
 :       cmp     #TOK_PUT
         bne     :+
         jmp     mc_gen_put
+:       cmp     #TOK_TIME
+        bne     :+
+        jmp     mc_gen_time
+:       cmp     #TOK_MSET
+        bne     :+
+        jmp     mc_gen_mset
+:       cmp     #TOK_MOVE
+        bne     :+
+        jmp     mc_gen_move
+:       cmp     #TOK_NMOVE
+        bne     :+
+        jmp     mc_gen_nmove
 :       cmp     #TOK_USR_ADDR
         bne     :+
         jmp     mc_gen_usr_addr
@@ -2735,6 +2748,26 @@ mc_gen_exe_for_exit:
         lda     #<tpl_for_exit
         ldx     #>tpl_for_exit
         jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_gen_time:
+        lda     #<EXE_TIME
+        ldx     #>EXE_TIME
+        jsr     mc_emit_jsr_ax
+        jmp     mc_gen_next
+mc_gen_mset:
+        lda     #<EXE_MSET
+        ldx     #>EXE_MSET
+        jsr     mc_emit_jsr_ax
+        jmp     mc_gen_next
+mc_gen_move:
+        lda     #<EXE_MOVE
+        ldx     #>EXE_MOVE
+        jsr     mc_emit_jsr_ax
+        jmp     mc_gen_next
+mc_gen_nmove:
+        lda     #<EXE_NMOVE
+        ldx     #>EXE_NMOVE
+        jsr     mc_emit_jsr_ax
         jmp     mc_gen_next
 mc_gen_usr_addr:
         lda     #$8D
@@ -3510,7 +3543,7 @@ mc_gen_print_rtab:
 mc_var_addr:
         asl
         sta     tmp1
-        lda     #>__HEAP_RUN__
+        lda     #$60
         adc     #0
         sta     tmp2
         rts
@@ -3632,7 +3665,7 @@ mc_fix_bad_high:
 mc_add_fix:
         sta     mc_fix_label
         lda     mc_fix_count
-        cmp     #64
+        cmp     #192
         bcs     mc_fix_overflow
         ; y = count * 3
         sta     tmp3
@@ -4069,7 +4102,7 @@ mc_xex_get_byte:
         lda     move_source+1
         cmp     #>compiled_var_page
         bne     :+
-        lda     #>__HEAP_RUN__
+        lda     #$60
         rts
 :       lda     move_source
         cmp     #<compiled_num_vars
@@ -4338,7 +4371,7 @@ tpl_avsaddr_tail: .byte 5, $85, .lobyte(saddr)+1, $AA, $A5, .lobyte(saddr)
 tpl_push:        .byte 10, $88, $99, .lobyte(stack_l), .hibyte(stack_l), $8A, $99, .lobyte(stack_h), .hibyte(stack_h), $84, .lobyte(sptr)
 tpl_pop:         .byte 9, $B9, .lobyte(stack_l), .hibyte(stack_l), $BE, .lobyte(stack_h), .hibyte(stack_h), $C8, $84, .lobyte(sptr)
 tpl_add:         .byte 14, $18, $79, .lobyte(stack_l), .hibyte(stack_l), $48, $8A, $79, .lobyte(stack_h), .hibyte(stack_h), $AA, $68, $C8, $84, .lobyte(sptr)
-tpl_sub:         .byte 16, $38, $F9, .lobyte(stack_l), .hibyte(stack_l), $85, .lobyte(tmp1), $8A, $F9, .lobyte(stack_h), .hibyte(stack_h), $AA, $A5, .lobyte(tmp1), $C8, $84, .lobyte(sptr)
+tpl_sub:         .byte 18, $38, $49, $FF, $79, .lobyte(stack_l), .hibyte(stack_l), $48, $8A, $49, $FF, $79, .lobyte(stack_h), .hibyte(stack_h), $AA, $68, $C8, $84, .lobyte(sptr)
 tpl_add_const_head: .byte 2, $18, $69
 tpl_add_const_mid:  .byte 3, $48, $8A, $69
 tpl_add_const_tail: .byte 2, $AA, $68

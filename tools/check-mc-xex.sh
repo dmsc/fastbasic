@@ -186,6 +186,13 @@ S=S
 FOR I=0 TO A STEP S
  ? I
 NEXT' '309b319b329b339b349b359b'
+run_case subarray 'DIM P(4),T(3) BYTE
+P(0)=85:P(1)=48
+T(0)=65:T(1)=12
+S=P(0)-T(0)
+? S
+S=P(1)-T(1)
+? S' '32309b33369b'
 run_case corpus 'A=0
 FOR I=1 TO 5
   IF I=3
