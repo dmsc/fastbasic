@@ -38,9 +38,12 @@
 .ifdef MC_WRITE_XEX
         .import         start, compiled_var_page, compiled_num_vars
         .import         __RUNTIME_LOAD__, __RUNTIME_SIZE__
+        .import         __INTERP_START__, __INTERP_SIZE__
         .import         EXE_INT_STR, EXE_PRINT_STR
         .import         EXE_PRINT_TAB, EXE_PRINT_RTAB
         .import         EXE_MUL, EXE_DIV, EXE_MOD
+        .import         EXE_COPY_STR, EXE_CAT_STR, EXE_CHR, EXE_CMP_STR, EXE_STR_IDX
+        .import         EXE_PUT
         .import         alloc_array
         .import         stack_l, stack_h
         .importzp       sptr, saddr, move_dest
@@ -67,6 +70,8 @@
         .importzp       TOK_ADD_VAR_PEEK, TOK_ADD_VAR_SADDR, TOK_DIM
         .importzp       TOK_DPEEK, TOK_DPOKE, TOK_VAR_ADDR, TOK_VAR_SADDR
         .importzp       TOK_GT, TOK_LT, TOK_EQ, TOK_NEQ, TOK_SUB_VAR_STORE
+        .importzp       TOK_COPY_STR, TOK_CAT_STR, TOK_CHR, TOK_CMP_STR, TOK_STR_IDX
+        .importzp       TOK_PUT
         .importzp       TOK_ADD_VAR_INC, TOK_ADD_VAR_DEC, TOK_ADD_VAR_DPEEK
         .importzp       TOK_ADD_VAR_STORE, TOK_VAR_FOR_CMP_V, TOK_VAR_FOR_CMP_W
         .include        "mc-walker.inc"
@@ -2103,6 +2108,24 @@ mc_gen_token:
 :       cmp     #TOK_ADD_VAR_DPEEK
         bne     :+
         jmp     mc_gen_add_var_dpeek
+:       cmp     #TOK_COPY_STR
+        bne     :+
+        jmp     mc_gen_copy_str
+:       cmp     #TOK_CAT_STR
+        bne     :+
+        jmp     mc_gen_cat_str
+:       cmp     #TOK_CHR
+        bne     :+
+        jmp     mc_gen_chr
+:       cmp     #TOK_CMP_STR
+        bne     :+
+        jmp     mc_gen_cmp_str
+:       cmp     #TOK_STR_IDX
+        bne     :+
+        jmp     mc_gen_str_idx
+:       cmp     #TOK_PUT
+        bne     :+
+        jmp     mc_gen_put
 :       cmp     #TOK_PRINT_TAB
         bne     :+
         jmp     mc_gen_print_tab
@@ -2405,6 +2428,47 @@ mc_add_var_setup:
         lda     mc_src_hi
         jsr     mc_emit_code
         rts
+; A = target low, X = target high: emit JSR AX.
+mc_emit_jsr_ax:
+        sta     tmp3
+        stx     mc_src_lo
+        lda     #$20
+        jsr     mc_emit_code
+        lda     tmp3
+        jsr     mc_emit_code
+        lda     mc_src_lo
+        jsr     mc_emit_code
+        rts
+mc_gen_copy_str:
+        lda     #<EXE_COPY_STR
+        ldx     #>EXE_COPY_STR
+        jsr     mc_emit_jsr_ax
+        jmp     mc_gen_next
+mc_gen_cat_str:
+        lda     #<EXE_CAT_STR
+        ldx     #>EXE_CAT_STR
+        jsr     mc_emit_jsr_ax
+        jmp     mc_gen_next
+mc_gen_chr:
+        lda     #<EXE_CHR
+        ldx     #>EXE_CHR
+        jsr     mc_emit_jsr_ax
+        jmp     mc_gen_next
+mc_gen_cmp_str:
+        lda     #<EXE_CMP_STR
+        ldx     #>EXE_CMP_STR
+        jsr     mc_emit_jsr_ax
+        jmp     mc_gen_next
+mc_gen_str_idx:
+        lda     #<EXE_STR_IDX
+        ldx     #>EXE_STR_IDX
+        jsr     mc_emit_jsr_ax
+        jmp     mc_gen_next
+mc_gen_put:
+        lda     #<EXE_PUT
+        ldx     #>EXE_PUT
+        jsr     mc_emit_jsr_ax
+        jmp     mc_gen_next
 mc_gen_add_var_dpeek:
         jsr     mc_add_var_setup
         lda     #<tpl_avdp_tail
@@ -3741,6 +3805,37 @@ xex_data_loop:
         iny
         jmp     xex_data_loop
 xex_no_data:
+
+        ; INTERP code is linked at $0080.  Emit it before the final main
+        ; chunk so that the main chunk remains the loader's run address.
+        lda     #$FF
+        jsr     putc
+        lda     #$FF
+        jsr     putc
+        lda     #<__INTERP_START__
+        jsr     putc
+        lda     #>__INTERP_START__
+        jsr     putc
+        lda     #<(__INTERP_START__ + __INTERP_SIZE__ - 1)
+        jsr     putc
+        lda     #>(__INTERP_START__ + __INTERP_SIZE__ - 1)
+        jsr     putc
+        lda     #<__INTERP_START__
+        sta     move_source
+        lda     #>__INTERP_START__
+        sta     move_source+1
+        lda     #<__INTERP_SIZE__
+        sta     mc_xex_left
+        ldy     #0
+xex_interp_loop:
+        lda     mc_xex_left
+        beq     xex_interp_done
+        lda     (move_source),y
+        jsr     putc
+        iny
+        dec     mc_xex_left
+        jmp     xex_interp_loop
+xex_interp_done:
 
         ; Single chunk $2000 .. code_end.  A single chunk makes the loader
         ; execute start at $2000; the generated code follows the runtime at

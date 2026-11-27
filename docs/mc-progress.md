@@ -1504,3 +1504,13 @@ usage) because the MC runtime removes the interpreter and jump table.
   the `ADD_VAR_DPEEK` tail.
 - `mc-array-mod` passes and is part of `make check-mc-corpus` (8 programs);
   a small DIM/array case is in `make check-mc-xex` (26 programs).
+
+## 2026-11-27 — String runtime and zero-page INTERP chunk
+
+- The XEX writer now includes the `INTERP` segment at $0080 before the main
+  chunk.  This supplies `move_loop` and the other zero-page runtime helpers
+  used by string operations.
+- Added calls to `COPY_STR`, `CAT_STR`, `CHR`, `CMP_STR`, `STR_IDX` and
+  `PUT`.
+- String variables, concatenation, string arrays and `CHR$` now run.
+- Added string cases to `make check-mc-xex` (30 programs).

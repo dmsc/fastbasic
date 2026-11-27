@@ -56,7 +56,7 @@ run_case()
     fi
     header=$(od -An -tx1 -N6 "$tmp/$name.xex" | tr -d ' \n')
     case $header in
-        ffff0020*|ffff0030*) ;;
+        ffff0020*|ffff0030*|ffff8000*) ;;
         *)
             echo "check-mc-xex: $name: unexpected XEX header '$header'" >&2
             fail=1
@@ -168,6 +168,15 @@ FOR I=0 TO 4
 NEXT
 ? A(0)
 ? A(4)' '309b349b'
+run_case str 'T$="abc"
+? T$' '6162639b'
+run_case strcat 'T$="abc"
+T$=+"def"
+? T$' '6162636465669b'
+run_case strarr 'DIM S$(2)
+S$(1)="hi"
+? S$(1)' '68699b'
+run_case chr '? CHR$(72);CHR$(105)' '48699b'
 run_case corpus 'A=0
 FOR I=1 TO 5
   IF I=3
