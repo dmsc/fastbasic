@@ -141,6 +141,18 @@ S=S
 FOR I=6 TO 0 STEP S
  ? I
 NEXT' '369b349b329b309b'
+run_case poke 'POKE 80,5
+? PEEK(80)
+IF PEEK(80) THEN ? 1
+IF NOT PEEK(80) THEN ? 2
+POKE 80,0
+IF PEEK(80) THEN ? 3
+IF NOT PEEK(80) THEN ? 4' '359b319b349b'
+run_case pokevar 'A=80
+POKE A,5
+? PEEK(A)
+B=PEEK(A)+1
+? B' '359b369b'
 run_case corpus 'A=0
 FOR I=1 TO 5
   IF I=3

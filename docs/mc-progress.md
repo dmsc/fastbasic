@@ -1465,3 +1465,10 @@ usage) because the MC runtime removes the interpreter and jump table.
   the PUSH/POP pairs are emitted by the code generator instead.
 - `mc-recursion` and `mc-proc-args` now compile and match the host output.
   `make check-mc-corpus` now covers 6 programs.
+
+## 2026-11-27 — PEEK/POKE and address helpers
+
+- Added `SADDR`, `PEEK`, `POKE`, `BYTE_PEEK`, `BYTE_POKE`,
+  `ADD_VAR_PEEK` and `ADD_VAR_SADDR` code generation.
+- Fixed indirect PEEK to use `(tmp1,x)` with `x=0`.
+- Added POKE/PEEK cases to `make check-mc-xex` (24 programs).
