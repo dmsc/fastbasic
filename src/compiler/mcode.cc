@@ -35,11 +35,6 @@
 
 namespace
 {
-bool is_forbidden(const std::string &name)
-{
-    return name == "CSTRING" || name == "USR_ADDR" || name == "USR_CALL";
-}
-
 std::string strip_tok(const std::string &tok)
 {
     if(tok.compare(0, 4, "TOK_") == 0)
@@ -240,6 +235,7 @@ struct mc_action_context
     size_t index;
     int line;
     const std::string &segname;
+    std::set<std::string> &imports;
     std::set<std::string> &imports_zp;
     int &str_num;
     int &usr_num;
@@ -254,6 +250,12 @@ void mc_gen_cstring(mc_action_context &a)
     a.body << "\t.segment \"DATA\"\n";
     a.body << lbl << ":\n" << a.code[a.index + 1].to_asm() << "\n";
     a.body << "\t.segment \"" << a.segname << "\"\n";
+}
+
+void mc_gen_float(mc_action_context &a)
+{
+    a.body << "\tjsr\tmc_fp_const\n" << a.code[a.index + 1].to_asm() << "\n";
+    a.imports.insert("mc_fp_const");
 }
 
 void mc_gen_usr_addr(mc_action_context &a)
@@ -287,6 +289,7 @@ const std::map<std::string, mc_action_fn> &mc_actions()
 {
     static const std::map<std::string, mc_action_fn> actions = {
         {"mc_gen_cstring", mc_gen_cstring},
+        {"mc_gen_float", mc_gen_float},
         {"mc_gen_usr_addr", mc_gen_usr_addr},
         {"mc_gen_usr_call", mc_gen_usr_call},
     };
@@ -400,45 +403,17 @@ void emit_mc(parse &s, std::ostream &ofile, const compiler &comp)
                         "line " + std::to_string(c.linenum()) +
                         ": unsupported MC action '" + cg->target + "'");
                 mc_action_context act{
-                    body, code, i, c.linenum(), comp.segname, imports_zp,
-                    str_num, usr_num, usr_stack};
+                    body, code, i, c.linenum(), comp.segname, imports,
+                    imports_zp, str_num, usr_num, usr_stack};
                 it->second(act);
                 i += consumed;
                 continue;
             }
         }
 
-        // Inline FP constant: the six bytes follow the helper call.
-        if(name == "FLOAT")
-        {
-            body << "\tjsr\tmc_fp_const\n" << code[i + 1].to_asm() << "\n";
-            imports.insert("mc_fp_const");
-            i += 2;
-            continue;
-        }
-
-        if(is_forbidden(name))
-            throw std::runtime_error("line " + std::to_string(c.linenum()) +
-                                     ": token " + tok +
-                                     " needs an MC template (shim forbidden)");
-
-        if(!*pattern)
-        {
-            // No operands: call the routine directly.
-            body << "\tjsr\tEXE_" << name << "\n";
-            imports.insert("EXE_" + name);
-            i++;
-        }
-        else
-        {
-            // Generic shim: the operands stay in the instruction stream.
-            body << "\tjsr\tMC_CALL\n\t.word\tEXE_" << name << "\n";
-            imports.insert("MC_CALL");
-            imports.insert("EXE_" + name);
-            for(size_t k = 0; k < std::string(pattern).size(); k++)
-                body << code[i + 1 + k].to_asm() << "\n";
-            i += 1 + std::string(pattern).size();
-        }
+        throw std::runtime_error(
+            "line " + std::to_string(c.linenum()) + ": token " + tok +
+            " has no MC implementation in the codegen DSL");
     }
 
     if(!usr_stack.empty())

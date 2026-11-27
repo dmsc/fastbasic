@@ -299,6 +299,9 @@ runtime DRAWTO EXE_DRAWTO
 runtime POSITION EXE_POSITION
 runtime FOR EXE_FOR
 runtime FOR_NEXT EXE_FOR_NEXT
+runtime ABS EXE_ABS
+runtime RAND EXE_RAND
+runtime PAUSE EXE_PAUSE
 template FOR_EXIT
     INC.Z   lb:sptr
     INC.Z   lb:sptr
@@ -324,7 +327,6 @@ template NEG
     TAX
     PLA
 end
-unused ABS
 template SUB
     SEC
     EOR.I   $FF
@@ -399,7 +401,6 @@ template BYTE_PEEK
     LDX.I   $00
     LDY.Z   lb:sptr
 end
-unused RAND
 template L_NOT
     EOR.I   $01
 end
@@ -563,7 +564,6 @@ template USHL
     TAX
     LDA.Z   lb:tmp1
 end
-unused PAUSE
 template USR_PARAM
     PHA
     TXA

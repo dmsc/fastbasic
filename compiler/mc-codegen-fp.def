@@ -216,6 +216,7 @@ end
 action CSTRING mc_gen_cstring
 action USR_ADDR mc_gen_usr_addr
 action USR_CALL mc_gen_usr_call
+action FLOAT mc_gen_float
 template VAR_FOR_CMP_V
     LDA.A   var1:addr_p1
     BMI     *+26
@@ -299,6 +300,35 @@ runtime DRAWTO EXE_DRAWTO
 runtime POSITION EXE_POSITION
 runtime FOR EXE_FOR
 runtime FOR_NEXT EXE_FOR_NEXT
+runtime ABS EXE_ABS
+runtime RAND EXE_RAND
+runtime PAUSE EXE_PAUSE
+runtime INT_FP EXE_INT_FP
+runtime FP_VAL EXE_FP_VAL
+runtime FP_SGN EXE_FP_SGN
+runtime FP_ABS EXE_FP_ABS
+runtime FP_NEG EXE_FP_NEG
+runtime FP_DIV EXE_FP_DIV
+runtime FP_MUL EXE_FP_MUL
+runtime FP_SUB EXE_FP_SUB
+runtime FP_ADD EXE_FP_ADD
+runtime FP_STORE EXE_FP_STORE
+runtime FP_LOAD EXE_FP_LOAD
+runtime FP_EXP EXE_FP_EXP
+runtime FP_EXP10 EXE_FP_EXP10
+runtime FP_LOG EXE_FP_LOG
+runtime FP_LOG10 EXE_FP_LOG10
+runtime FP_INT EXE_FP_INT
+runtime FP_CMP EXE_FP_CMP
+runtime FP_IPOW EXE_FP_IPOW
+runtime FP_RND EXE_FP_RND
+runtime FP_SQRT EXE_FP_SQRT
+runtime FP_SIN EXE_FP_SIN
+runtime FP_COS EXE_FP_COS
+runtime FP_ATN EXE_FP_ATN
+runtime FP_STR EXE_FP_STR
+runtime FP_TIME EXE_FP_TIME
+runtime MUL6 EXE_MUL6
 template FOR_EXIT
     INC.Z   lb:sptr
     INC.Z   lb:sptr
@@ -324,7 +354,6 @@ template NEG
     TAX
     PLA
 end
-unused ABS
 template SUB
     SEC
     EOR.I   $FF
@@ -399,7 +428,6 @@ template BYTE_PEEK
     LDX.I   $00
     LDY.Z   lb:sptr
 end
-unused RAND
 template L_NOT
     EOR.I   $01
 end
@@ -563,7 +591,6 @@ template USHL
     TAX
     LDA.Z   lb:tmp1
 end
-unused PAUSE
 template USR_PARAM
     PHA
     TXA
@@ -789,30 +816,3 @@ template SUB_VAR_STORE
     SBC.A   var1:addr_p1
     STA.A   var2:addr_p1
 end
-unused INT_FP
-unused FP_VAL
-unused FP_SGN
-unused FP_ABS
-unused FP_NEG
-unused FLOAT
-unused FP_DIV
-unused FP_MUL
-unused FP_SUB
-unused FP_ADD
-unused FP_STORE
-unused FP_LOAD
-unused FP_EXP
-unused FP_EXP10
-unused FP_LOG
-unused FP_LOG10
-unused FP_INT
-unused FP_CMP
-unused FP_IPOW
-unused FP_RND
-unused FP_SQRT
-unused FP_SIN
-unused FP_COS
-unused FP_ATN
-unused FP_STR
-unused FP_TIME
-unused MUL6
