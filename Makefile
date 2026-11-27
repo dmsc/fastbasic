@@ -463,7 +463,6 @@ COMPILER_COMMON=\
 	 build/compiler/LICENSE\
 	 build/compiler/MANUAL.md\
 	 build/compiler/mc-codegen.def\
-	 build/compiler/mc-codegen-fp.def\
 	 build/compiler/asminc/atari_antic.inc\
 	 build/compiler/asminc/atari_gtia.inc\
 	 build/compiler/asminc/atari.inc\

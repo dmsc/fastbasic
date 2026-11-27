@@ -326,6 +326,47 @@ static int mc_operand_bytes(const char *ops)
     return n;
 }
 
+bool mc_token_layout(const std::string &name, mc_token_meta &m)
+{
+    const char *ops = mc_operand_pattern(name);
+    if(!ops)
+        return false;
+    std::string base = name;
+    if(base.rfind("TOK_", 0) == 0)
+        base = base.substr(4);
+    m.pattern = ops;
+    m.size = mc_operand_bytes(ops);
+    if(base == "DATA")
+        m.size = 0xFE;
+    m.label_off = 0xFF;
+    m.var0 = m.var1 = m.var2 = 0xFF;
+    int off = 0, vn = 0;
+    for(const char *p = ops; *p; p++)
+    {
+        if(*p == 'l')
+            m.label_off = off;
+        else if(*p == 'v')
+        {
+            if(vn == 0)
+                m.var0 = off;
+            else if(vn == 1)
+                m.var1 = off;
+            else if(vn == 2)
+                m.var2 = off;
+            vn++;
+        }
+        if(*p == 'b' || *p == 'v')
+            off += 1;
+        else if(*p == 'w' || *p == 'l')
+            off += 2;
+        else if(*p == 'f')
+            off += 6;
+        else if(*p == 's')
+            off = 0xFF; // variable-length; no static offset table
+    }
+    return true;
+}
+
 bool mc_token_metadata(const syntax::sm_list &sl,
                        std::vector<mc_token_meta> &out, std::string &error)
 {
@@ -339,45 +380,14 @@ bool mc_token_metadata(const syntax::sm_list &sl,
     out.clear();
     for(const auto &t : tokens)
     {
-        const char *ops = mc_operand_pattern(t.name);
-        if(!ops)
-        {
-            error = "token " + t.name + " has no MC operand pattern";
-            return false;
-        }
         mc_token_meta m;
         m.name = t.name;
         m.id = t.id;
         m.parser = t.parser;
-        m.pattern = ops;
-        m.size = mc_operand_bytes(ops);
-        if(t.name == "TOK_DATA")
-            m.size = 0xFE;
-        m.label_off = 0xFF;
-        m.var0 = m.var1 = m.var2 = 0xFF;
-        int off = 0, vn = 0;
-        for(const char *p = ops; *p; p++)
+        if(!mc_token_layout(t.name, m))
         {
-            if(*p == 'l')
-                m.label_off = off;
-            else if(*p == 'v')
-            {
-                if(vn == 0)
-                    m.var0 = off;
-                else if(vn == 1)
-                    m.var1 = off;
-                else if(vn == 2)
-                    m.var2 = off;
-                vn++;
-            }
-            if(*p == 'b' || *p == 'v')
-                off += 1;
-            else if(*p == 'w' || *p == 'l')
-                off += 2;
-            else if(*p == 'f')
-                off += 6;
-            else if(*p == 's')
-                off = 0xFF; // variable-length; no static offset table
+            error = "token " + t.name + " has no MC operand pattern";
+            return false;
         }
         out.push_back(std::move(m));
     }

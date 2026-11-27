@@ -298,6 +298,8 @@ struct FileContext
     int line = 0;
     std::istream *in = nullptr;
     mc_codegen_table *tab = nullptr;
+    std::map<std::string, mc_token_meta> extra_meta;
+    bool extra_def = false;
     std::string error;
 };
 
@@ -497,7 +499,8 @@ bool parse_operand(FileContext &c, int line, const std::string &expr,
             return fail(c, line, "invalid symbol expression '" + expr + "'");
         if(expected_width != 1)
             return fail(c, line, "one-byte symbol operand has wrong width");
-        c.tab->imports.insert(sym);
+        if(!c.extra_def)
+            c.tab->imports.insert(sym);
         items.push_back({expr[0] == 'l' ? ItemKind::LO : ItemKind::HI, 0,
                          symbol_text(sym, off), 0, 0});
         return true;
@@ -538,7 +541,8 @@ bool parse_operand(FileContext &c, int line, const std::string &expr,
             return fail(c, line, "invalid symbol expression '" + expr + "'");
         if(expected_width != 2)
             return fail(c, line, "word symbol operand has wrong width");
-        c.tab->imports.insert(sym);
+        if(!c.extra_def)
+            c.tab->imports.insert(sym);
         std::string text = symbol_text(sym, off);
         items.push_back({ItemKind::LO, 0, text, 0, 0});
         items.push_back({ItemKind::HI, 0, text, 0, 0});
@@ -552,9 +556,27 @@ bool parse_operand(FileContext &c, int line, const std::string &expr,
 bool parse_template(FileContext &c, int name_line, const std::string &name,
                     Definition &def)
 {
-    auto mit = c.tab->meta.find(name);
-    if(mit == c.tab->meta.end())
-        return fail(c, name_line, "unknown token '" + name + "'");
+    const mc_token_meta *mit;
+    c.extra_def = false;
+    auto known = c.tab->meta.find(name);
+    if(known != c.tab->meta.end())
+        mit = known->second;
+    else
+    {
+        c.extra_def = true;
+        auto extra = c.extra_meta.find(name);
+        if(extra == c.extra_meta.end())
+        {
+            mc_token_meta m;
+            if(!mc_token_layout(name, m))
+                return fail(c, name_line, "unknown token '" + name + "'");
+            m.name = name;
+            m.id = -1;
+            m.parser = false;
+            extra = c.extra_meta.emplace(name, std::move(m)).first;
+        }
+        mit = &extra->second;
+    }
     def.kind = DefKind::TEMPLATE;
     def.line = name_line;
     int pc = 0;
@@ -618,7 +640,7 @@ bool parse_template(FileContext &c, int name_line, const std::string &name,
         {
             def.items.push_back({ItemKind::LIT, op.code, "", 0, 0});
             std::vector<Item> items;
-            if(!parse_operand(c, c.line, rest, *mit->second, op.width, items))
+            if(!parse_operand(c, c.line, rest, *mit, op.width, items))
                 return false;
             def.items.insert(def.items.end(), items.begin(), items.end());
             pc += 1 + op.width;
@@ -671,7 +693,6 @@ bool parse_dsl(FileContext &c)
             def.kind = lkw == "action" ? DefKind::ACTION : DefKind::RUNTIME;
             def.target = target;
             def.line = c.line;
-            c.tab->imports.insert(target);
             c.tab->defs[name] = std::move(def);
         }
         else if(lkw == "empty" || lkw == "unused")
@@ -836,21 +857,20 @@ bool mc_codegen_table::load(const std::string &input, const syntax::sm_list &sl,
         error = c.error;
         return false;
     }
-    for(const auto &d : defs)
-        if(!meta.count(d.first))
-        {
-            error = input + ":" + std::to_string(d.second.line) +
-                    ": unknown token '" + d.first + "'";
-            return false;
-        }
+    // Definitions for tokens outside the current target are allowed: the
+    // same DSL is shared by all MC targets.  Only target tokens are emitted.
     for(const auto &m : metadata)
     {
         std::string name = strip_tok(m.name);
-        if(!defs.count(name))
+        auto d = defs.find(name);
+        if(d == defs.end())
         {
             error = "token '" + name + "' is not defined";
             return false;
         }
+        if(d->second.kind == mc_codegen_kind::ACTION ||
+           d->second.kind == mc_codegen_kind::RUNTIME)
+            imports.insert(d->second.target);
     }
     return true;
 }

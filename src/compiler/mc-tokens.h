@@ -76,6 +76,11 @@ struct mc_token_meta
     int var0, var1, var2;
 };
 
+// Fills in the operand pattern and layout fields for a token.  The name may
+// be given with or without the "TOK_" prefix.  Returns false when the token
+// is not in the MC operand table.
+bool mc_token_layout(const std::string &name, mc_token_meta &out);
+
 // Builds the canonical token list with operand metadata.  The IDs are the
 // same values used by the generated mc-tokens.asm.
 bool mc_token_metadata(const syntax::sm_list &sl,
