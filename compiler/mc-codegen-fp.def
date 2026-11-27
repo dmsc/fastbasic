@@ -216,8 +216,55 @@ end
 action CSTRING mc_gen_cstring
 action USR_ADDR mc_gen_usr_addr
 action USR_CALL mc_gen_usr_call
-action VAR_FOR_CMP_V mc_gen_var_for_cmp_v
-action VAR_FOR_CMP_W mc_gen_var_for_cmp_w
+template VAR_FOR_CMP_V
+    LDA.A   var1:addr_p1
+    BMI     *+26
+    LDA.A   var3:addr
+    LDX.A   var3:addr_p1
+    CMP.A   var2:addr
+    TXA
+    SBC.A   var2:addr_p1
+    BVC     *+7
+    BMI     *+32
+    JMP.A   op4:label
+    BMI     *-3
+    BPL     *+25
+    LDA.A   var3:addr
+    LDX.A   var3:addr_p1
+    CLC
+    SBC.A   var2:addr
+    TXA
+    SBC.A   var2:addr_p1
+    BVC     *+7
+    BPL     *+7
+    JMP.A   op4:label
+    BPL     *-3
+end
+
+template VAR_FOR_CMP_W
+    LDA.A   var1:addr_p1
+    BMI     *+24
+    LDA.I   op3:lo
+    LDX.I   op3:hi
+    CMP.A   var2:addr
+    TXA
+    SBC.A   var2:addr_p1
+    BVC     *+7
+    BMI     *+30
+    JMP.A   op4:label
+    BMI     *-3
+    BPL     *+23
+    LDA.I   op3:lo
+    LDX.I   op3:hi
+    CLC
+    SBC.A   var2:addr
+    TXA
+    SBC.A   var2:addr_p1
+    BVC     *+7
+    BPL     *+7
+    JMP.A   op4:label
+    BPL     *-3
+end
 
 runtime PRINT_STR EXE_PRINT_STR
 runtime PRINT_TAB EXE_PRINT_TAB

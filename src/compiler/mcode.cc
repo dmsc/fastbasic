@@ -35,42 +35,9 @@
 
 namespace
 {
-// Text used for the remaining special-case templates.  Only operand kinds
-// used by those handlers are accepted here; strings are handled separately.
-std::string template_operand(codew &c, char kind)
-{
-    switch(kind)
-    {
-    case 'w':
-        if(c.is_word())
-            return std::to_string(c.get_val() & 0xFFFF);
-        if(c.is_sword())
-            return c.get_str();
-        break;
-    case 'b':
-        if(c.is_byte())
-            return std::to_string(c.get_val() & 0xFF);
-        if(c.is_sbyte())
-            return c.get_str();
-        break;
-    case 'l':
-        if(c.is_sword())
-            return c.get_str();
-        break;
-    case 'v':
-        if(c.is_varn())
-            return "fb_var_" + c.get_varn_name();
-        break;
-    default:
-        break;
-    }
-    throw std::runtime_error("internal error: invalid MC template operand");
-}
-
 bool is_forbidden(const std::string &name)
 {
-    return name == "USR_ADDR" || name == "USR_CALL" || name == "USR_PARAM" ||
-           name == "PUSH_SADDR" || name == "POP_SADDR";
+    return name == "USR_ADDR" || name == "USR_CALL";
 }
 
 std::string strip_tok(const std::string &tok)
@@ -291,7 +258,7 @@ void emit_mc(parse &s, std::ostream &ofile, const compiler &comp)
     int line = -1;
     bool data_mode = false;
     std::vector<int> usr_stack;
-    int str_num = 0, usr_num = 0, tmp_id = 0;
+    int str_num = 0, usr_num = 0;
 
     size_t i = 0;
     while(i < code.size())
@@ -415,53 +382,6 @@ void emit_mc(parse &s, std::ostream &ofile, const compiler &comp)
             body << "\tjsr\tmc_fp_const\n" << code[i + 1].to_asm() << "\n";
             imports.insert("mc_fp_const");
             i += 2;
-            continue;
-        }
-
-        // Variable-step FOR loop test.  The step sign chooses between the
-        // positive and negative limit comparisons.  The body is the end of
-        // this fragment, so the positive path jumps over the negative test.
-        if(name == "VAR_FOR_CMP_V" || name == "VAR_FOR_CMP_W")
-        {
-            bool var_limit = (name == "VAR_FOR_CMP_V");
-            std::string step = template_operand(code[i + 1], 'v');
-            std::string var = template_operand(code[i + 2], 'v');
-            std::string limit =
-                template_operand(code[i + 3], var_limit ? 'v' : 'w');
-            std::string exit = template_operand(code[i + 4], 'l');
-            std::string lim_lo = var_limit ? limit : ("#<" + limit);
-            std::string lim_hi =
-                var_limit ? (limit + "+1") : ("#>" + limit);
-            int n = tmp_id++;
-            body << "\tlda\t" << step << "+1\n"
-                 << "\tbmi\t@mc_vfc_neg_" << n << "\n"
-                 // Positive step: exit when var > limit.
-                 << "\tlda\t" << lim_lo << "\n"
-                 << "\tldx\t" << lim_hi << "\n"
-                 << "\tcmp\t" << var << "\n"
-                 << "\ttxa\n\tsbc\t" << var << "+1\n"
-                 << "\tbvc\t@mc_vfc_pnoov_" << n << "\n"
-                 << "\tbmi\t@mc_vfc_body_" << n << "\n"
-                 << "@mc_vfc_pjump_" << n << ":\n"
-                 << "\tjmp\t" << exit << "\n"
-                 << "@mc_vfc_pnoov_" << n << ":\n"
-                 << "\tbmi\t@mc_vfc_pjump_" << n << "\n"
-                 << "\tbpl\t@mc_vfc_body_" << n << "\n"
-                 // Negative step: exit when var < limit.
-                 << "@mc_vfc_neg_" << n << ":\n"
-                 << "\tlda\t" << lim_lo << "\n"
-                 << "\tldx\t" << lim_hi << "\n"
-                 << "\tclc\n\tsbc\t" << var << "\n"
-                 << "\ttxa\n\tsbc\t" << var << "+1\n"
-                 << "\tbvc\t@mc_vfc_nnoov_" << n << "\n"
-                 << "\tbpl\t@mc_vfc_ndone_" << n << "\n"
-                 << "@mc_vfc_njump_" << n << ":\n"
-                 << "\tjmp\t" << exit << "\n"
-                 << "@mc_vfc_nnoov_" << n << ":\n"
-                 << "\tbpl\t@mc_vfc_njump_" << n << "\n"
-                 << "@mc_vfc_ndone_" << n << ":\n"
-                 << "@mc_vfc_body_" << n << ":\n";
-            i += 5;
             continue;
         }
 
