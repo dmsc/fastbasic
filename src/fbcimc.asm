@@ -72,7 +72,7 @@
         .importzp       TOK_DPEEK, TOK_DPOKE, TOK_VAR_ADDR, TOK_VAR_SADDR
         .importzp       TOK_GT, TOK_LT, TOK_EQ, TOK_NEQ, TOK_SUB_VAR_STORE
         .importzp       TOK_COPY_STR, TOK_CAT_STR, TOK_CHR, TOK_CMP_STR, TOK_STR_IDX
-        .importzp       TOK_PUT
+        .importzp       TOK_PUT, TOK_USR_ADDR, TOK_USR_PARAM, TOK_USR_CALL
         .importzp       TOK_ADD_VAR_INC, TOK_ADD_VAR_DEC, TOK_ADD_VAR_DPEEK
         .importzp       TOK_ADD_VAR_STORE, TOK_VAR_FOR_CMP_V, TOK_VAR_FOR_CMP_W
         .include        "mc-walker.inc"
@@ -2074,6 +2074,29 @@ mc_gen_code:
         sta     mc_err_kind
         sta     mc_err_tok
         sta     mc_fix_count
+        ; Preamble: JMP main, USR trampoline JMP (usr_ret), a 2-byte
+        ; continuation cell at +6, and a 2-byte USR vector at +8.  Main
+        ; code starts at +10.
+        lda     #$4C
+        jsr     mc_emit_code
+        lda     #<(bytecode_start + 10)
+        jsr     mc_emit_code
+        lda     #>(bytecode_start + 10)
+        jsr     mc_emit_code
+        lda     #$6C
+        jsr     mc_emit_code
+        lda     #<(bytecode_start + 6)
+        jsr     mc_emit_code
+        lda     #>(bytecode_start + 6)
+        jsr     mc_emit_code
+        lda     #0
+        jsr     mc_emit_code
+        lda     #0
+        jsr     mc_emit_code
+        lda     #0
+        jsr     mc_emit_code
+        lda     #0
+        jsr     mc_emit_code
         jsr     mc_gen_init_labels
         jsr     mc_walk_first
 mc_gen_loop:
@@ -2335,6 +2358,15 @@ mc_gen_token:
 :       cmp     #TOK_PUT
         bne     :+
         jmp     mc_gen_put
+:       cmp     #TOK_USR_ADDR
+        bne     :+
+        jmp     mc_gen_usr_addr
+:       cmp     #TOK_USR_PARAM
+        bne     :+
+        jmp     mc_gen_usr_param
+:       cmp     #TOK_USR_CALL
+        bne     :+
+        jmp     mc_gen_usr_call
 :       cmp     #TOK_PRINT_TAB
         bne     :+
         jmp     mc_gen_print_tab
@@ -2677,6 +2709,80 @@ mc_gen_str_idx:
         lda     #<EXE_STR_IDX
         ldx     #>EXE_STR_IDX
         jsr     mc_emit_jsr_ax
+        jmp     mc_gen_next
+mc_gen_usr_addr:
+        lda     #$8D
+        jsr     mc_emit_code
+        lda     #<(bytecode_start + 8)
+        jsr     mc_emit_code
+        lda     #>(bytecode_start + 8)
+        jsr     mc_emit_code
+        lda     #$8E
+        jsr     mc_emit_code
+        lda     #<(bytecode_start + 9)
+        jsr     mc_emit_code
+        lda     #>(bytecode_start + 9)
+        jsr     mc_emit_code
+        lda     #$A9
+        jsr     mc_emit_code
+        lda     #>(bytecode_start + 2)
+        jsr     mc_emit_code
+        lda     #$48
+        jsr     mc_emit_code
+        lda     #$A9
+        jsr     mc_emit_code
+        lda     #<(bytecode_start + 2)
+        jsr     mc_emit_code
+        lda     #$48
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_usr_param:
+        lda     #<tpl_usr_param
+        ldx     #>tpl_usr_param
+        jsr     mc_emit_block
+        jmp     mc_gen_next
+mc_gen_usr_call:
+        ; Continuation is 13 bytes after the current end.
+        clc
+        lda     #<bytecode_start
+        adc     mc_code_len
+        sta     mc_src_lo
+        lda     #>bytecode_start
+        adc     mc_code_len+1
+        sta     mc_src_hi
+        clc
+        lda     mc_src_lo
+        adc     #13
+        sta     mc_src_lo
+        lda     mc_src_hi
+        adc     #0
+        sta     mc_src_hi
+        lda     #$A9
+        jsr     mc_emit_code
+        lda     mc_src_lo
+        jsr     mc_emit_code
+        lda     #$8D
+        jsr     mc_emit_code
+        lda     #<(bytecode_start + 6)
+        jsr     mc_emit_code
+        lda     #>(bytecode_start + 6)
+        jsr     mc_emit_code
+        lda     #$A9
+        jsr     mc_emit_code
+        lda     mc_src_hi
+        jsr     mc_emit_code
+        lda     #$8D
+        jsr     mc_emit_code
+        lda     #<(bytecode_start + 7)
+        jsr     mc_emit_code
+        lda     #>(bytecode_start + 7)
+        jsr     mc_emit_code
+        lda     #$6C
+        jsr     mc_emit_code
+        lda     #<(bytecode_start + 8)
+        jsr     mc_emit_code
+        lda     #>(bytecode_start + 8)
+        jsr     mc_emit_code
         jmp     mc_gen_next
 mc_gen_put:
         lda     #<EXE_PUT
@@ -4176,6 +4282,7 @@ tpl_sub_var_mid:  .byte 4, $85, .lobyte(tmp3), $8A, $ED
 tpl_sub_var_tail: .byte 3, $AA, $A5, .lobyte(tmp3)
 tpl_ushl:        .byte 8, $0A, $85, .lobyte(tmp1), $8A, $2A, $AA, $A5, .lobyte(tmp1)
 tpl_neg:         .byte 13, $18, $49, $FF, $69, $01, $48, $8A, $49, $FF, $69, $00, $AA, $68
+tpl_usr_param:   .byte 3, $48, $8A, $48
 tpl_gt:          .byte 27, $D9, .lobyte(stack_l), .hibyte(stack_l), $8A, $F9, .lobyte(stack_h), .hibyte(stack_h), $50, $04, $30, $04, $10, $07, $30, $05, $A9, $00, $AA, $F0, $04, $A9, $01, $A2, $00, $C8, $84, .lobyte(sptr)
 tpl_lt:          .byte 28, $18, $F9, .lobyte(stack_l), .hibyte(stack_l), $8A, $F9, .lobyte(stack_h), .hibyte(stack_h), $50, $04, $30, $04, $10, $08, $30, $06, $A9, $01, $A2, $00, $F0, $03, $A9, $00, $AA, $C8, $84, .lobyte(sptr)
 tpl_eq:          .byte 22, $D9, .lobyte(stack_l), .hibyte(stack_l), $D0, $0A, $8A, $59, .lobyte(stack_h), .hibyte(stack_h), $D0, $04, $A9, $01, $D0, $02, $A9, $00, $A2, $00, $C8, $84, .lobyte(sptr)

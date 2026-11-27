@@ -1525,3 +1525,12 @@ usage) because the MC runtime removes the interpreter and jump table.
 - Added a DATA/CHR$ case to `make check-mc-xex` (31 programs) and
   `mc-strings-data` to `make check-mc-corpus` (9 programs).
 - Temporary limit: the generated data area is 256 bytes.
+
+## 2026-11-27 — USR support
+
+- Generated code now starts with a 10-byte preamble: `JMP main`, a shared
+  USR trampoline (`JMP (usr_ret)`) and two 2-byte cells for the USR return
+  and vector.  This avoids adding zero-page symbols to the compiler.
+- Added `USR_ADDR` (save vector and push the trampoline), `USR_PARAM`
+  (push AX) and `USR_CALL` (patch the continuation and jump indirect).
+- `mc-usr3` passes and is in `make check-mc-corpus` (10 programs).

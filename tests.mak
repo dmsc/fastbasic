@@ -136,7 +136,7 @@ check-mc-for: build/bin/fbcimc-dumpfull.xex build/bin/fastbasic build/tests/mc-l
 check-mc-xex: build/bin/fbcimc-xextest.xex
 	$(Q)$(SHELL) tools/check-mc-xex.sh
 
-MC_XEX_CORPUS=mc-loops mc-cmp-var mc-cmp-const mc-vars200 mc-recursion mc-proc-args mc-byte-cond mc-array-mod mc-strings-data
+MC_XEX_CORPUS=mc-loops mc-cmp-var mc-cmp-const mc-vars200 mc-recursion mc-proc-args mc-byte-cond mc-array-mod mc-strings-data mc-usr3
 .PHONY: check-mc-corpus
 check-mc-corpus: build/bin/fbcimc-xextest.xex \
                  $(MC_XEX_CORPUS:%=build/tests/%.stamp)
