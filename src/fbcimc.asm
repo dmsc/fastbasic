@@ -2577,7 +2577,7 @@ mc_gen_cjump_eq_byte:
         lda     #<tpl_eq_byte_tail
         ldx     #>tpl_eq_byte_tail
         jsr     mc_emit_block
-        lda     #2
+        lda     #3
         jsr     mc_gen_fix_label_at
         jmp     mc_gen_next
 mc_gen_cjump_ne_byte:
@@ -2592,7 +2592,7 @@ mc_gen_cjump_ne_byte:
         lda     #<tpl_ne_byte_tail
         ldx     #>tpl_ne_byte_tail
         jsr     mc_emit_block
-        lda     #2
+        lda     #3
         jsr     mc_gen_fix_label_at
         jmp     mc_gen_next
 mc_gen_cjump_eq_v:

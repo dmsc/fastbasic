@@ -1435,3 +1435,12 @@ usage) because the MC runtime removes the interpreter and jump table.
   compile and run; the generated test follows the host branch layout.
 - `make check-mc-xex` covers a variable limit and both step signs
   (21 programs).
+
+## 2026-11-27 — First full corpus program
+
+- Fixed the fused `CJUMP_EQ_BYTE`/`NE_BYTE` label operand: the compared
+  constant is a word, so the label starts at token byte 3.
+- `testsuite/tests/mc-loops.bas` now compiles on the Atari compiler and
+  produces the same `25` output as the host MC build.
+- Added the same nested IF/ELSE/WHILE/REPEAT/FOR program to
+  `make check-mc-xex` (22 programs).
