@@ -434,6 +434,10 @@ MC_COMP_DUMPFULL_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-com
 MC_COMP_XEXTEST_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-xextest.o)
 MC_COMP_PARSE_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-parse.o)
 MC_TOKEN_OBJS=build/gen/atari-int/mc-tokens.o
+MC_TOKEN_DEFS=build/gen/atari-int/mc-tokens.def
+MC_CODEGEN_DEF=src/compiler/mc-codegen.def
+MC_CODEGEN_ASM=build/gen/atari-int/mc-codegen.asm
+MC_CODEGEN_H=build/gen/atari-int/mc-codegen.h
 MC_RULE_OBJS=build/gen/atari-int/mc-rules.o
 # Objects that may be present from an FB_MC_SHIM build or a previous MC
 # source list; always clean them.
@@ -494,6 +498,7 @@ COMPILER_SRC=\
 	ifile.cc\
 	looptype.cc\
 	main.cc\
+	mc-codegen.cc\
 	mc-for.cc\
 	mc-tokens.cc\
 	mcode.cc\

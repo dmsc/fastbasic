@@ -1,0 +1,316 @@
+# MC code generator definitions.
+#
+# Tokens not mentioned here are treated as unused by the generator; every
+# canonical token must have exactly one definition.
+
+template END
+    JMP.A   lw:EXE_END
+end
+
+template NUM
+    LDA.I   op1:lo_reloc
+    LDX.I   op1:hi_reloc
+end
+
+template BYTE
+    LDA.I   op1:byte
+    LDX.I   $00
+end
+
+template 0
+    LDA.I   $00
+    LDX.I   $00
+end
+
+template 1
+    LDA.I   $01
+    LDX.I   $00
+end
+
+template PUSH
+    DEY
+    STA.AY  lw:stack_l
+    TXA
+    STA.AY  lw:stack_h
+    STY.Z   lb:sptr
+end
+
+template PUSH_NUM
+    DEY
+    STA.AY  lw:stack_l
+    TXA
+    STA.AY  lw:stack_h
+    STY.Z   lb:sptr
+    LDA.I   op1:lo_reloc
+    LDX.I   op1:hi_reloc
+end
+
+template PUSH_BYTE
+    DEY
+    STA.AY  lw:stack_l
+    TXA
+    STA.AY  lw:stack_h
+    STY.Z   lb:sptr
+    LDA.I   op1:byte
+    LDX.I   $00
+end
+
+template PUSH_0
+    DEY
+    STA.AY  lw:stack_l
+    TXA
+    STA.AY  lw:stack_h
+    STY.Z   lb:sptr
+    LDA.I   $00
+    LDX.I   $00
+end
+
+template PUSH_1
+    DEY
+    STA.AY  lw:stack_l
+    TXA
+    STA.AY  lw:stack_h
+    STY.Z   lb:sptr
+    LDA.I   $01
+    LDX.I   $00
+end
+
+template PUSH_VAR_LOAD
+    DEY
+    STA.AY  lw:stack_l
+    TXA
+    STA.AY  lw:stack_h
+    STY.Z   lb:sptr
+    LDA.A   var1:addr
+    LDX.A   var1:addr_p1
+end
+
+template POP
+    LDA.AY  lw:stack_l
+    LDX.AY  lw:stack_h
+    INY
+    STY.Z   lb:sptr
+end
+
+template ADD
+    CLC
+    ADC.AY  lw:stack_l
+    PHA
+    TXA
+    ADC.AY  lw:stack_h
+    TAX
+    PLA
+    INY
+    STY.Z   lb:sptr
+end
+
+template JUMP
+    JMP.A   op1:label
+end
+
+template CJUMP
+    LSR
+    BCS     *+5
+    JMP.A   op1:label
+end
+
+template CNJUMP
+    LSR
+    BCC     *+5
+    JMP.A   op1:label
+end
+
+template CALL
+    JSR.A   op1:label
+end
+
+template RET
+    RTS
+end
+
+template VAR_LOAD
+    LDA.A   var1:addr
+    LDX.A   var1:addr_p1
+end
+
+template VAR_STORE
+    STA.A   var1:addr
+    STX.A   var1:addr_p1
+end
+
+template VAR_STORE_0
+    LDA.I   $00
+    LDX.I   $00
+    STA.A   var1:addr
+    STX.A   var1:addr_p1
+end
+
+template VAR_ADDR
+    LDA.I   var1:lo
+    LDX.I   var1:hi
+end
+
+template VAR_SADDR
+    LDA.I   var1:lo
+    LDX.I   var1:hi
+    STA.Z   lb:saddr
+    STX.Z   lb:saddr
+end
+
+template SADDR
+    STA.Z   lb:saddr
+    STX.Z   lb:saddr
+end
+
+template PUSH_SADDR
+    LDA.Z   lb:saddr
+    PHA
+    LDA.Z   lb:saddr+1
+    PHA
+end
+
+template POP_SADDR
+    STA.Z   lb:tmp1
+    PLA
+    STA.Z   lb:saddr+1
+    PLA
+    STA.Z   lb:saddr
+    LDA.Z   lb:tmp1
+end
+
+template NUM_POKE
+    STA.A   op1:word_reloc
+end
+
+template BYTE_POKE
+    STA.Z   op1:byte
+end
+
+template EQ_BYTE
+    CMP.I   op1:byte
+    BNE     *+6
+    CPX.I   $00
+    BEQ     *+7
+    LDA.I   $00
+    TAX
+    BEQ     *+6
+    LDA.I   $01
+    LDX.I   $00
+end
+
+template CJUMP_Z
+    CMP.I   $00
+    BNE     *+8
+    TXA
+    BNE     *+5
+    JMP.A   op1:label
+end
+
+template BRANCH_NV0
+    BVC     *+7
+    BPL     *+7
+    JMP.A   op1:label
+    BPL     *-3
+end
+
+action CSTRING mc_gen_cstring
+action USR_ADDR mc_gen_usr_addr
+action USR_CALL mc_gen_usr_call
+action VAR_FOR_CMP_V mc_gen_var_for_cmp_v
+action VAR_FOR_CMP_W mc_gen_var_for_cmp_w
+
+runtime PRINT_STR EXE_PRINT_STR
+runtime PRINT_TAB EXE_PRINT_TAB
+runtime PRINT_RTAB EXE_PRINT_RTAB
+runtime INT_STR EXE_INT_STR
+runtime PUT EXE_PUT
+runtime TIME EXE_TIME
+runtime MSET EXE_MSET
+runtime MOVE EXE_MOVE
+runtime NMOVE EXE_NMOVE
+runtime MUL EXE_MUL
+runtime DIV EXE_DIV
+runtime MOD EXE_MOD
+runtime COPY_STR EXE_COPY_STR
+runtime CAT_STR EXE_CAT_STR
+runtime CHR EXE_CHR
+runtime CMP_STR EXE_CMP_STR
+runtime STR_IDX EXE_STR_IDX
+runtime VAL EXE_VAL
+runtime GETKEY EXE_GETKEY
+runtime INPUT_STR EXE_INPUT_STR
+runtime SGN EXE_SGN
+runtime PMGRAPHICS EXE_PMGRAPHICS
+runtime XIO EXE_XIO
+runtime CLOSE EXE_CLOSE
+runtime GET EXE_GET
+runtime BPUT EXE_BPUT
+runtime BGET EXE_BGET
+runtime IOCHN EXE_IOCHN
+runtime GRAPHICS EXE_GRAPHICS
+runtime DRAWTO EXE_DRAWTO
+runtime POSITION EXE_POSITION
+runtime FOR EXE_FOR
+runtime FOR_NEXT EXE_FOR_NEXT
+runtime FOR_EXIT EXE_FOR_EXIT
+
+empty DATA
+empty VAR_USED
+empty FOR_VAR
+unused SHL8
+unused NEG
+unused ABS
+unused SUB
+unused ADD_VAR
+unused BIT_AND
+unused BIT_OR
+unused BIT_EXOR
+unused PEEK
+unused DPEEK
+unused BYTE_PEEK
+unused RAND
+unused L_NOT
+unused L_OR
+unused L_AND
+unused LT
+unused GT
+unused NEQ
+unused EQ
+unused COMP_0
+unused POKE
+unused DPOKE
+unused INC
+unused DEC
+unused INCVAR
+unused DECVAR
+unused BYTE_PUT
+unused CRET
+unused CNRET
+unused DIM
+unused USHL
+unused PAUSE
+unused USR_PARAM
+unused ADD_CONST
+unused ADD_VAR_DEC
+unused ADD_VAR_DPEEK
+unused ADD_VAR_INC
+unused ADD_VAR_PEEK
+unused ADD_VAR_SADDR
+unused ADD_VAR_STORE
+unused BRANCH_NV1
+unused CJUMP_BYTE_NZ
+unused CJUMP_BYTE_Z
+unused CJUMP_EQ_BYTE
+unused CJUMP_EQ_V
+unused CJUMP_NE_BYTE
+unused CJUMP_NE_V
+unused CJUMP_NZ
+unused CMP_GT_V
+unused CMP_GT_W
+unused CMP_LT_V
+unused CMP_LT_W
+unused CNRET_Z
+unused COMP_0_BYTE
+unused CRET_Z
+unused SUB_VAR
+unused SUB_VAR_STORE

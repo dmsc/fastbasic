@@ -17,7 +17,7 @@
 #
 
 # Main compilation rules
-all: $(ATR) $(COMPILER_COMMON) $(COMPILER_TARGET) $(COMPILER_MANIFESTS) $(MC_LIBS) $(MC_TOKEN_ENUMS) $(MC_RULE_ASMS) build/bin/fbcimc.xex build/bin/fbcimc-parse.xex build/bin/fbcimc-dumpfull.xex
+all: $(ATR) $(COMPILER_COMMON) $(COMPILER_TARGET) $(COMPILER_MANIFESTS) $(MC_LIBS) $(MC_TOKEN_ENUMS) $(MC_RULE_ASMS) $(MC_CODEGEN_ASM) $(MC_CODEGEN_H) build/bin/fbcimc.xex build/bin/fbcimc-parse.xex build/bin/fbcimc-dumpfull.xex
 
 dist: $(ATR) $(ZIPFILE)
 
@@ -36,7 +36,8 @@ clean:
 	$(Q)rm -f $(FASTBASIC_TARGET_OBJ) $(FASTBASIC_HOST_OBJ)
 	$(Q)rm -f $(SYNTAX_PARSER_OBJ) $(SYNTAX_PARSER_DEPS)
 	$(Q)rm -f $(FASTBASIC_HOST_DEPS) $(FASTBASIC_TARGET_DEPS)
-	$(Q)rm -f $(MC_TOKEN_ENUMS) $(MC_RULE_ASMS) $(MC_RULE_ASMS:.asm=.o)
+	$(Q)rm -f $(MC_TOKEN_ENUMS) $(MC_TOKEN_DEFS) $(MC_RULE_ASMS) $(MC_RULE_ASMS:.asm=.o)
+	$(Q)rm -f $(MC_CODEGEN_ASM) $(MC_CODEGEN_H)
 	$(Q)rm -f $(MC_COMP_OBJS) $(MC_COMP_OBJS:.o=.lst) $(MC_COMP_DUMP_OBJS) $(MC_COMP_DUMPFULL_OBJS) $(MC_COMP_XEXTEST_OBJS) $(MC_COMP_PARSE_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) build/bin/fbcimc-dump.xex build/bin/fbcimc-dumpfull.xex build/bin/fbcimc-xextest.xex build/bin/fbcimc-parse.xex
 	$(Q)rm -f $(SAMPLE_BAS:%.bas=build/gen/%.asm)
 	$(Q)rm -f $(TESTS_XEX)
@@ -215,6 +216,19 @@ build/gen/atari-int/mc-tokens.asm: $(FASTBASIC_HOST) compiler/atari-int.tgt $(SY
 build/gen/atari-fp/mc-tokens.asm: $(FASTBASIC_HOST) compiler/atari-fp.tgt $(SYNTAX_FP) | build/gen/atari-fp
 	$(ECHO) "Creating FP MC token enum"
 	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -mc-dump-tokens:$@
+
+build/gen/atari-int/mc-tokens.def: $(FASTBASIC_HOST) compiler/atari-int.tgt $(SYNTAX_INT) | build/gen/atari-int
+	$(ECHO) "Generating canonical MC token list"
+	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -mc-token-def:$@
+
+# Generated MC codegen table and templates.
+$(MC_CODEGEN_ASM) $(MC_CODEGEN_H) &: $(FASTBASIC_HOST) $(MC_CODEGEN_DEF) $(MC_TOKEN_DEFS) | build/gen/atari-int
+	$(ECHO) "Generating MC code generator tables"
+	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -mc-codegen:$(MC_CODEGEN_DEF) -mc-codegen-asm:$(MC_CODEGEN_ASM) -mc-codegen-h:$(MC_CODEGEN_H)
+
+.PHONY: check-mc-codegen
+check-mc-codegen: $(MC_CODEGEN_ASM) $(MC_CODEGEN_H)
+	$(Q)$(SHELL) tools/check-mc-codegen.sh $(MC_CODEGEN_ASM) $(MC_CODEGEN_H)
 
 build/gen/atari-int/mc-tokens.o: build/gen/atari-int/mc-tokens.asm | $(CA65_HOST)
 	$(ECHO) "Assembly MC token enum"

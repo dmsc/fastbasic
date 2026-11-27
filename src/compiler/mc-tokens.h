@@ -65,9 +65,29 @@ struct mc_token_entry
 bool mc_token_table(const syntax::sm_list &sl,
                     std::vector<mc_token_entry> &out, std::string &error);
 
+struct mc_token_meta
+{
+    std::string name;
+    int id;
+    bool parser;
+    std::string pattern;
+    int size;
+    int label_off;
+    int var0, var1, var2;
+};
+
+// Builds the canonical token list with operand metadata.  The IDs are the
+// same values used by the generated mc-tokens.asm.
+bool mc_token_metadata(const syntax::sm_list &sl,
+                       std::vector<mc_token_meta> &out, std::string &error);
+
 // Writes the generated MC token enum (.enum + .exportzp) for the Atari MC
 // compiler.  Returns 0 on success.
 int dump_mc_tokens(const std::string &outfile, const syntax::sm_list &sl);
+
+// Writes the canonical token definition consumed by the code generator.
+// Returns 0 on success.
+int dump_mc_token_def(const std::string &outfile, const syntax::sm_list &sl);
 
 // Checks that every token in the IR is followed by exactly the operands
 // declared in the MC operand table.  Data blocks (labels placed in the DATA

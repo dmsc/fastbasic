@@ -19,6 +19,7 @@
 // main.cc: Main compiler file
 
 #include "compile.h"
+#include "mc-codegen.h"
 #include "mc-tokens.h"
 #include "os.h"
 #include "peephole.h"
@@ -54,6 +55,10 @@ static int show_help()
                  " -mc-dump-ir:<file>\tdump post-peephole MC token stream\n"
                  " -mc-dump-ir-ops:<file>\tdump MC tokens and operands\n"
                  " -mc-dump-tokens:<file>\tdump MC token enum for the Atari compiler\n"
+                 " -mc-token-def:<file>\tdump canonical MC token metadata for the code generator\n"
+                 " -mc-codegen:<file>\tread the MC code generator DSL\n"
+                 " -mc-codegen-asm:<file>\twrite generated MC codegen assembly\n"
+                 " -mc-codegen-h:<file>\twrite generated MC codegen C++ header\n"
                  " -c\t\tonly compile to assembler, don't produce binary\n"
                  " -keep\t\tkeep intermediate files on compilation\n"
                  " -g\t\tsave listing and label files after compilation\n"
@@ -120,6 +125,8 @@ int main(int argc, char **argv)
     std::string listing_ext = ".list";
     std::string dump_peephole_file;
     std::string dump_tokens_file;
+    std::string dump_token_def_file;
+    std::string codegen_file, codegen_asm_file, codegen_h_file;
     std::string dump_rules_file;
     compiler comp;
     std::vector<std::string> link_opts;
@@ -213,6 +220,26 @@ int main(int argc, char **argv)
                 arg.rfind("-mc-dump-tokens=", 0) == 0)
         {
             dump_tokens_file = arg.substr(16);
+        }
+        else if(arg.rfind("-mc-token-def:", 0) == 0 ||
+                arg.rfind("-mc-token-def=", 0) == 0)
+        {
+            dump_token_def_file = arg.substr(14);
+        }
+        else if(arg.rfind("-mc-codegen:", 0) == 0 ||
+                arg.rfind("-mc-codegen=", 0) == 0)
+        {
+            codegen_file = arg.substr(12);
+        }
+        else if(arg.rfind("-mc-codegen-asm:", 0) == 0 ||
+                arg.rfind("-mc-codegen-asm=", 0) == 0)
+        {
+            codegen_asm_file = arg.substr(16);
+        }
+        else if(arg.rfind("-mc-codegen-h:", 0) == 0 ||
+                arg.rfind("-mc-codegen-h=", 0) == 0)
+        {
+            codegen_h_file = arg.substr(14);
         }
         else if(arg.rfind("-mc-dump-rules:", 0) == 0 ||
                 arg.rfind("-mc-dump-rules=", 0) == 0)
@@ -345,6 +372,15 @@ int main(int argc, char **argv)
         return dump_mc_peephole(dump_peephole_file, tgt.sl());
     if(!dump_tokens_file.empty())
         return dump_mc_tokens(dump_tokens_file, tgt.sl());
+    if(!dump_token_def_file.empty())
+        return dump_mc_token_def(dump_token_def_file, tgt.sl());
+    if(!codegen_file.empty())
+    {
+        if(codegen_asm_file.empty() || codegen_h_file.empty())
+            return show_error("'-mc-codegen' needs -mc-codegen-asm and -mc-codegen-h");
+        return dump_mc_codegen(codegen_file, codegen_asm_file, codegen_h_file,
+                               tgt.sl());
+    }
     if(!dump_rules_file.empty())
         return dump_mc_rules(dump_rules_file, tgt.sl());
     if(!bas_files.size() && !asm_files.size() && !link_files.size())

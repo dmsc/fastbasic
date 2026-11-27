@@ -1,0 +1,966 @@
+/*
+ * FastBasic - Fast basic interpreter for the Atari 8-bit computers
+ * Copyright (C) 2017-2026 Daniel Serpell
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program; if not, write to the Free Software Foundation, Inc.,
+ * 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+ */
+
+// mc-codegen.cc: parse the MC code generator DSL and emit tables/templates
+#include "mc-codegen.h"
+#include "mc-tokens.h"
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace
+{
+struct Opcode
+{
+    int code;
+    int width; // 0 implied, 1 byte, 2 word
+    bool relative;
+};
+
+const std::map<std::string, Opcode> &opcodes()
+{
+    static const std::map<std::string, Opcode> table = {
+        {"ADC.I", {0x69, 1, false}},  {"ADC.Z", {0x65, 1, false}},
+        {"ADC.ZX", {0x75, 1, false}}, {"ADC.A", {0x6D, 2, false}},
+        {"ADC.AX", {0x7D, 2, false}}, {"ADC.AY", {0x79, 2, false}},
+        {"ADC.IX", {0x61, 1, false}}, {"ADC.IY", {0x71, 1, false}},
+        {"AND.I", {0x29, 1, false}},  {"AND.Z", {0x25, 1, false}},
+        {"AND.ZX", {0x35, 1, false}}, {"AND.A", {0x2D, 2, false}},
+        {"AND.AX", {0x3D, 2, false}}, {"AND.AY", {0x39, 2, false}},
+        {"AND.IX", {0x21, 1, false}}, {"AND.IY", {0x31, 1, false}},
+        {"ASL", {0x0A, 0, false}},    {"ASL.Z", {0x06, 1, false}},
+        {"ASL.ZX", {0x16, 1, false}}, {"ASL.A", {0x0E, 2, false}},
+        {"ASL.AX", {0x1E, 2, false}},
+        {"BCC", {0x90, 1, true}},     {"BCS", {0xB0, 1, true}},
+        {"BEQ", {0xF0, 1, true}},     {"BMI", {0x30, 1, true}},
+        {"BNE", {0xD0, 1, true}},     {"BPL", {0x10, 1, true}},
+        {"BVC", {0x50, 1, true}},     {"BVS", {0x70, 1, true}},
+        {"BIT.Z", {0x24, 1, false}},  {"BIT.A", {0x2C, 2, false}},
+        {"BRK", {0x00, 0, false}},
+        {"CLC", {0x18, 0, false}},    {"CLD", {0xD8, 0, false}},
+        {"CLI", {0x58, 0, false}},    {"CLV", {0xB8, 0, false}},
+        {"CMP.I", {0xC9, 1, false}},  {"CMP.Z", {0xC5, 1, false}},
+        {"CMP.ZX", {0xD5, 1, false}}, {"CMP.A", {0xCD, 2, false}},
+        {"CMP.AX", {0xDD, 2, false}}, {"CMP.AY", {0xD9, 2, false}},
+        {"CMP.IX", {0xC1, 1, false}}, {"CMP.IY", {0xD1, 1, false}},
+        {"CPX.I", {0xE0, 1, false}},  {"CPX.Z", {0xE4, 1, false}},
+        {"CPX.A", {0xEC, 2, false}},
+        {"CPY.I", {0xC0, 1, false}},  {"CPY.Z", {0xC4, 1, false}},
+        {"CPY.A", {0xCC, 2, false}},
+        {"DEC.Z", {0xC6, 1, false}},  {"DEC.ZX", {0xD6, 1, false}},
+        {"DEC.A", {0xCE, 2, false}},
+        {"DEC.AX", {0xDE, 2, false}},
+        {"DEX", {0xCA, 0, false}},    {"DEY", {0x88, 0, false}},
+        {"EOR.I", {0x49, 1, false}},  {"EOR.Z", {0x45, 1, false}},
+        {"EOR.ZX", {0x55, 1, false}}, {"EOR.A", {0x4D, 2, false}},
+        {"EOR.AX", {0x5D, 2, false}}, {"EOR.AY", {0x59, 2, false}},
+        {"EOR.IX", {0x41, 1, false}}, {"EOR.IY", {0x51, 1, false}},
+        {"INC.Z", {0xE6, 1, false}},  {"INC.ZX", {0xF6, 1, false}},
+        {"INC.A", {0xEE, 2, false}},  {"INC.AX", {0xFE, 2, false}},
+        {"INX", {0xE8, 0, false}},    {"INY", {0xC8, 0, false}},
+        {"JMP.A", {0x4C, 2, false}},  {"JMP.I", {0x6C, 2, false}},
+        {"JMP.IX", {0x7C, 2, false}}, {"JSR.A", {0x20, 2, false}},
+        {"LDA.I", {0xA9, 1, false}},  {"LDA.Z", {0xA5, 1, false}},
+        {"LDA.ZX", {0xB5, 1, false}}, {"LDA.A", {0xAD, 2, false}},
+        {"LDA.AX", {0xBD, 2, false}}, {"LDA.AY", {0xB9, 2, false}},
+        {"LDA.IX", {0xA1, 1, false}}, {"LDA.IY", {0xB1, 1, false}},
+        {"LDX.I", {0xA2, 1, false}},  {"LDX.Z", {0xA6, 1, false}},
+        {"LDX.ZY", {0xB6, 1, false}}, {"LDX.A", {0xAE, 2, false}},
+        {"LDX.AY", {0xBE, 2, false}},
+        {"LDY.I", {0xA0, 1, false}},  {"LDY.Z", {0xA4, 1, false}},
+        {"LDY.ZX", {0xB4, 1, false}}, {"LDY.A", {0xAC, 2, false}},
+        {"LDY.AX", {0xBC, 2, false}},
+        {"LSR", {0x4A, 0, false}},    {"LSR.Z", {0x46, 1, false}},
+        {"LSR.ZX", {0x56, 1, false}}, {"LSR.A", {0x4E, 2, false}},
+        {"LSR.AX", {0x5E, 2, false}},
+        {"NOP", {0xEA, 0, false}},
+        {"ORA.I", {0x09, 1, false}},  {"ORA.Z", {0x05, 1, false}},
+        {"ORA.ZX", {0x15, 1, false}}, {"ORA.A", {0x0D, 2, false}},
+        {"ORA.AX", {0x1D, 2, false}}, {"ORA.AY", {0x19, 2, false}},
+        {"ORA.IX", {0x01, 1, false}}, {"ORA.IY", {0x11, 1, false}},
+        {"PHA", {0x48, 0, false}},    {"PHP", {0x08, 0, false}},
+        {"PLA", {0x68, 0, false}},    {"PLP", {0x28, 0, false}},
+        {"ROL", {0x2A, 0, false}},    {"ROL.Z", {0x26, 1, false}},
+        {"ROL.ZX", {0x36, 1, false}}, {"ROL.A", {0x2E, 2, false}},
+        {"ROL.AX", {0x3E, 2, false}},
+        {"ROR", {0x6A, 0, false}},    {"ROR.Z", {0x66, 1, false}},
+        {"ROR.ZX", {0x76, 1, false}}, {"ROR.A", {0x6E, 2, false}},
+        {"ROR.AX", {0x7E, 2, false}},
+        {"RTI", {0x40, 0, false}},    {"RTS", {0x60, 0, false}},
+        {"SBC.I", {0xE9, 1, false}},  {"SBC.Z", {0xE5, 1, false}},
+        {"SBC.ZX", {0xF5, 1, false}}, {"SBC.A", {0xED, 2, false}},
+        {"SBC.AX", {0xFD, 2, false}}, {"SBC.AY", {0xF9, 2, false}},
+        {"SBC.IX", {0xE1, 1, false}}, {"SBC.IY", {0xF1, 1, false}},
+        {"SEC", {0x38, 0, false}},    {"SED", {0xF8, 0, false}},
+        {"SEI", {0x78, 0, false}},
+        {"STA.Z", {0x85, 1, false}},  {"STA.ZX", {0x95, 1, false}},
+        {"STA.A", {0x8D, 2, false}},  {"STA.AX", {0x9D, 2, false}},
+        {"STA.AY", {0x99, 2, false}}, {"STA.IX", {0x81, 1, false}},
+        {"STA.IY", {0x91, 1, false}},
+        {"STX.Z", {0x86, 1, false}},  {"STX.ZY", {0x96, 1, false}},
+        {"STX.A", {0x8E, 2, false}},
+        {"STY.Z", {0x84, 1, false}},  {"STY.ZX", {0x94, 1, false}},
+        {"STY.A", {0x8C, 2, false}},
+        {"TAX", {0xAA, 0, false}},    {"TAY", {0xA8, 0, false}},
+        {"TSX", {0xBA, 0, false}},    {"TXA", {0x8A, 0, false}},
+        {"TXS", {0x9A, 0, false}},    {"TYA", {0x98, 0, false}},
+    };
+    return table;
+}
+
+enum ReplId
+{
+    REPL_BYTE = 1,
+    REPL_LO,
+    REPL_HI,
+    REPL_WORD,
+    REPL_LO_RELOC,
+    REPL_HI_RELOC,
+    REPL_WORD_RELOC,
+    REPL_LABEL,
+    REPL_VAR_LO,
+    REPL_VAR_HI,
+    REPL_VAR_LO_P1,
+    REPL_VAR_ADDR,
+    REPL_VAR_ADDR_P1,
+    REPL_COUNT
+};
+
+const char *repl_label(int id)
+{
+    switch(id)
+    {
+    case REPL_BYTE:
+        return "mc_repl_byte";
+    case REPL_LO:
+        return "mc_repl_lo";
+    case REPL_HI:
+        return "mc_repl_hi";
+    case REPL_WORD:
+        return "mc_repl_word";
+    case REPL_LO_RELOC:
+        return "mc_repl_lo_reloc";
+    case REPL_HI_RELOC:
+        return "mc_repl_hi_reloc";
+    case REPL_WORD_RELOC:
+        return "mc_repl_word_reloc";
+    case REPL_LABEL:
+        return "mc_repl_label";
+    case REPL_VAR_LO:
+        return "mc_repl_var_lo";
+    case REPL_VAR_HI:
+        return "mc_repl_var_hi";
+    case REPL_VAR_LO_P1:
+        return "mc_repl_var_lo_p1";
+    case REPL_VAR_ADDR:
+        return "mc_repl_var_addr";
+    case REPL_VAR_ADDR_P1:
+        return "mc_repl_var_addr_p1";
+    default:
+        return "mc_repl_bad";
+    }
+}
+
+const char *repl_enum(int id)
+{
+    switch(id)
+    {
+    case REPL_BYTE:
+        return "MC_REPL_BYTE";
+    case REPL_LO:
+        return "MC_REPL_LO";
+    case REPL_HI:
+        return "MC_REPL_HI";
+    case REPL_WORD:
+        return "MC_REPL_WORD";
+    case REPL_LO_RELOC:
+        return "MC_REPL_LO_RELOC";
+    case REPL_HI_RELOC:
+        return "MC_REPL_HI_RELOC";
+    case REPL_WORD_RELOC:
+        return "MC_REPL_WORD_RELOC";
+    case REPL_LABEL:
+        return "MC_REPL_LABEL";
+    case REPL_VAR_LO:
+        return "MC_REPL_VAR_LO";
+    case REPL_VAR_HI:
+        return "MC_REPL_VAR_HI";
+    case REPL_VAR_LO_P1:
+        return "MC_REPL_VAR_LO_P1";
+    case REPL_VAR_ADDR:
+        return "MC_REPL_VAR_ADDR";
+    case REPL_VAR_ADDR_P1:
+        return "MC_REPL_VAR_ADDR_P1";
+    default:
+        return "MC_REPL_BAD";
+    }
+}
+
+int repl_width(int id)
+{
+    switch(id)
+    {
+    case REPL_WORD:
+    case REPL_WORD_RELOC:
+    case REPL_LABEL:
+    case REPL_VAR_ADDR:
+    case REPL_VAR_ADDR_P1:
+        return 2;
+    default:
+        return 1;
+    }
+}
+
+std::string trim(const std::string &s)
+{
+    size_t b = s.find_first_not_of(" \t\r\n");
+    if(b == std::string::npos)
+        return "";
+    size_t e = s.find_last_not_of(" \t\r\n");
+    return s.substr(b, e - b + 1);
+}
+
+std::string lower(std::string s)
+{
+    for(auto &c : s)
+        c = (char)std::tolower((unsigned char)c);
+    return s;
+}
+
+bool valid_symbol(const std::string &s)
+{
+    if(s.empty() || !(std::isalpha((unsigned char)s[0]) || s[0] == '_'))
+        return false;
+    for(char c : s)
+        if(!(std::isalnum((unsigned char)c) || c == '_'))
+            return false;
+    return true;
+}
+
+std::string strip_tok(const std::string &s)
+{
+    if(s.rfind("TOK_", 0) == 0)
+        return s.substr(4);
+    return s;
+}
+
+struct Operand
+{
+    char kind;
+    int offset;
+    int index;
+};
+
+std::vector<Operand> parse_pattern(const std::string &pat)
+{
+    std::vector<Operand> out;
+    // Offsets are relative to the token byte, which is what mc_code_operand
+    // and mc_gen_fix_label_at expect.
+    int off = 1;
+    for(char c : pat)
+    {
+        int size = 0;
+        if(c == 'b' || c == 'v')
+            size = 1;
+        else if(c == 'w' || c == 'l')
+            size = 2;
+        else if(c == 'f')
+            size = 6;
+        out.push_back({c, off, (int)out.size() + 1});
+        off += size;
+    }
+    return out;
+}
+
+enum class DefKind
+{
+    UNUSED,
+    EMPTY,
+    TEMPLATE,
+    ACTION,
+    RUNTIME
+};
+
+enum class ItemKind
+{
+    LIT,
+    LO,
+    HI,
+    REPL
+};
+
+struct Item
+{
+    ItemKind kind;
+    int value;
+    std::string symbol;
+    int repl;
+    int arg;
+};
+
+struct Definition
+{
+    DefKind kind = DefKind::UNUSED;
+    std::string target;
+    std::vector<Item> items;
+    int line = 0;
+};
+
+struct FileContext
+{
+    std::string name;
+    int line = 0;
+    std::istream *in = nullptr;
+    std::map<std::string, Definition> defs;
+    std::map<std::string, const mc_token_meta *> meta;
+    std::set<std::string> imports;
+    std::string error;
+};
+
+bool fail(FileContext &c, int line, const std::string &msg)
+{
+    c.error = c.name + ":" + std::to_string(line) + ": " + msg;
+    return false;
+}
+
+bool get_line(FileContext &c, std::string &line)
+{
+    if(!std::getline(*c.in, line))
+        return false;
+    c.line++;
+    size_t hash = line.find('#');
+    if(hash != std::string::npos)
+        line.erase(hash);
+    line = trim(line);
+    return true;
+}
+
+bool add_repl(FileContext &c, int line, const std::string &expr,
+              const mc_token_meta &meta, int expected_width,
+              std::vector<Item> &items)
+{
+    auto pat = parse_pattern(meta.pattern);
+    size_t colon = expr.find(':');
+    if(colon == std::string::npos)
+        return fail(c, line, "invalid operand expression '" + expr + "'");
+
+    std::string head = expr.substr(0, colon);
+    std::string what = expr.substr(colon + 1);
+
+    if(head.rfind("op", 0) == 0 && head.size() > 2 &&
+       std::isdigit((unsigned char)head[2]))
+    {
+        int n = std::stoi(head.substr(2));
+        if(n < 1 || n > (int)pat.size())
+            return fail(c, line, "token has no operand " + head);
+        const Operand &op = pat[n - 1];
+        int width = 0;
+        int id = 0;
+        if(op.kind == 'b')
+        {
+            if(what != "byte")
+                return fail(c, line, "byte operand needs ':byte'");
+            id = REPL_BYTE;
+            width = 1;
+        }
+        else if(op.kind == 'w')
+        {
+            if(what == "lo")
+                id = REPL_LO;
+            else if(what == "hi")
+                id = REPL_HI;
+            else if(what == "word")
+                id = REPL_WORD;
+            else if(what == "lo_reloc")
+                id = REPL_LO_RELOC;
+            else if(what == "hi_reloc")
+                id = REPL_HI_RELOC;
+            else if(what == "word_reloc")
+                id = REPL_WORD_RELOC;
+            else
+                return fail(c, line, "invalid word operand '" + what + "'");
+            width = repl_width(id);
+        }
+        else if(op.kind == 'l')
+        {
+            if(what != "label")
+                return fail(c, line, "label operand needs ':label'");
+            id = REPL_LABEL;
+            width = 2;
+        }
+        else
+            return fail(c, line, "operand " + head + " cannot be used in a template");
+
+        if(width != expected_width)
+            return fail(c, line, "operand '" + expr + "' has width " +
+                                     std::to_string(width) + ", expected " +
+                                     std::to_string(expected_width));
+        items.push_back({ItemKind::REPL, 0, "", id, op.offset});
+        return true;
+    }
+
+    if(head.rfind("var", 0) == 0 && head.size() > 3 &&
+       std::isdigit((unsigned char)head[3]))
+    {
+        int n = std::stoi(head.substr(3));
+        int off = n == 1 ? meta.var0 : n == 2 ? meta.var1 : n == 3 ? meta.var2 : 0xFF;
+        if(off == 0xFF)
+            return fail(c, line, "token has no variable operand " + head);
+        off += 1; // include the token byte
+        int id = 0;
+        if(what == "lo")
+            id = REPL_VAR_LO;
+        else if(what == "hi")
+            id = REPL_VAR_HI;
+        else if(what == "lo_p1")
+            id = REPL_VAR_LO_P1;
+        else if(what == "addr")
+            id = REPL_VAR_ADDR;
+        else if(what == "addr_p1")
+            id = REPL_VAR_ADDR_P1;
+        else
+            return fail(c, line, "invalid variable operand '" + what + "'");
+        int width = repl_width(id);
+        if(width != expected_width)
+            return fail(c, line, "operand '" + expr + "' has width " +
+                                     std::to_string(width) + ", expected " +
+                                     std::to_string(expected_width));
+        items.push_back({ItemKind::REPL, 0, "", id, off});
+        return true;
+    }
+
+    return fail(c, line, "invalid operand expression '" + expr + "'");
+}
+
+bool parse_symbol_expr(const std::string &s, std::string &sym, int &off)
+{
+    size_t pos = 0;
+    while(pos < s.size() &&
+          (std::isalnum((unsigned char)s[pos]) || s[pos] == '_'))
+        pos++;
+    sym = s.substr(0, pos);
+    if(!valid_symbol(sym))
+        return false;
+    off = 0;
+    if(pos != s.size())
+    {
+        if(s[pos] != '+' && s[pos] != '-')
+            return false;
+        bool neg = s[pos] == '-';
+        if(pos + 1 == s.size())
+            return false;
+        try
+        {
+            size_t used = 0;
+            int v = std::stoi(s.substr(pos + 1), &used, 0);
+            if(pos + 1 + used != s.size())
+                return false;
+            off = neg ? -v : v;
+        }
+        catch(...)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::string symbol_text(const std::string &sym, int off)
+{
+    if(off == 0)
+        return sym;
+    return sym + (off > 0 ? "+" : "") + std::to_string(off);
+}
+
+bool parse_operand(FileContext &c, int line, const std::string &expr,
+                   const mc_token_meta &meta, int expected_width,
+                   std::vector<Item> &items)
+{
+    if(!expr.empty() && (expr[0] == '$' || std::isdigit((unsigned char)expr[0])))
+    {
+        if(expected_width != 1)
+            return fail(c, line, "numeric literal has wrong width");
+        int value = 0;
+        try
+        {
+            size_t used = 0;
+            if(expr[0] == '$')
+            {
+                value = std::stoi(expr.substr(1), &used, 16);
+                used += 1;
+            }
+            else
+                value = std::stoi(expr, &used, 0);
+            if(used != expr.size() || value < 0 || value > 0xFF)
+                return fail(c, line, "invalid byte literal '" + expr + "'");
+        }
+        catch(...)
+        {
+            return fail(c, line, "invalid byte literal '" + expr + "'");
+        }
+        items.push_back({ItemKind::LIT, value, "", 0, 0});
+        return true;
+    }
+    if(expr.rfind("lb:", 0) == 0 || expr.rfind("hb:", 0) == 0)
+    {
+        std::string sym;
+        int off;
+        if(!parse_symbol_expr(expr.substr(3), sym, off))
+            return fail(c, line, "invalid symbol expression '" + expr + "'");
+        if(expected_width != 1)
+            return fail(c, line, "one-byte symbol operand has wrong width");
+        c.imports.insert(sym);
+        items.push_back({expr[0] == 'l' ? ItemKind::LO : ItemKind::HI, 0,
+                         symbol_text(sym, off), 0, 0});
+        return true;
+    }
+    if(expr.rfind("lw:", 0) == 0)
+    {
+        std::string sym;
+        int off;
+        if(!parse_symbol_expr(expr.substr(3), sym, off))
+            return fail(c, line, "invalid symbol expression '" + expr + "'");
+        if(expected_width != 2)
+            return fail(c, line, "word symbol operand has wrong width");
+        c.imports.insert(sym);
+        std::string text = symbol_text(sym, off);
+        items.push_back({ItemKind::LO, 0, text, 0, 0});
+        items.push_back({ItemKind::HI, 0, text, 0, 0});
+        return true;
+    }
+    if(expr.rfind("op", 0) == 0 || expr.rfind("var", 0) == 0)
+        return add_repl(c, line, expr, meta, expected_width, items);
+    return fail(c, line, "invalid operand '" + expr + "'");
+}
+
+bool parse_template(FileContext &c, int name_line, const std::string &name,
+                    Definition &def)
+{
+    auto mit = c.meta.find(name);
+    if(mit == c.meta.end())
+        return fail(c, name_line, "unknown token '" + name + "'");
+    def.kind = DefKind::TEMPLATE;
+    def.line = name_line;
+    int pc = 0;
+    std::set<int> starts;
+    std::vector<std::pair<int, int>> branches;
+    bool ended = false;
+    std::string line;
+    while(get_line(c, line))
+    {
+        if(line.empty())
+            continue;
+        std::istringstream iss(line);
+        std::string mnemonic;
+        iss >> mnemonic;
+        std::string rest;
+        std::getline(iss, rest);
+        rest = trim(rest);
+        if(lower(mnemonic) == "end")
+        {
+            ended = true;
+            break;
+        }
+        auto it = opcodes().find(mnemonic);
+        if(it == opcodes().end())
+            return fail(c, c.line, "unknown opcode '" + mnemonic + "'");
+        const Opcode &op = it->second;
+        starts.insert(pc);
+        if(op.width == 0)
+        {
+            if(!rest.empty())
+                return fail(c, c.line, "opcode takes no operand");
+            def.items.push_back({ItemKind::LIT, op.code, "", 0, 0});
+            pc += 1;
+        }
+        else if(op.relative)
+        {
+            if(rest.size() < 2 || rest[0] != '*')
+                return fail(c, c.line, "branch operand must be *+N or *-N");
+            int delta = 0;
+            try
+            {
+                size_t pos = 0;
+                delta = std::stoi(rest.substr(1), &pos, 0);
+                if(1 + pos != rest.size())
+                    return fail(c, c.line, "invalid branch target '" + rest + "'");
+            }
+            catch(...)
+            {
+                return fail(c, c.line, "invalid branch target '" + rest + "'");
+            }
+            int target = pc + delta;
+            int disp = target - (pc + 2);
+            if(disp < -128 || disp > 127)
+                return fail(c, c.line, "branch out of range");
+            def.items.push_back({ItemKind::LIT, op.code, "", 0, 0});
+            def.items.push_back({ItemKind::LIT, disp & 0xFF, "", 0, 0});
+            branches.emplace_back(target, c.line);
+            pc += 2;
+        }
+        else
+        {
+            def.items.push_back({ItemKind::LIT, op.code, "", 0, 0});
+            std::vector<Item> items;
+            if(!parse_operand(c, c.line, rest, *mit->second, op.width, items))
+                return false;
+            def.items.insert(def.items.end(), items.begin(), items.end());
+            pc += 1 + op.width;
+        }
+    }
+    if(!ended)
+        return fail(c, name_line, "template has no 'end'");
+    starts.insert(pc);
+    for(const auto &b : branches)
+        if(b.first < 0 || b.first > pc || starts.find(b.first) == starts.end())
+            return fail(c, b.second, "branch target is not an instruction boundary");
+    return true;
+}
+
+bool parse_dsl(FileContext &c)
+{
+    std::string line;
+    while(get_line(c, line))
+    {
+        if(line.empty())
+            continue;
+        std::istringstream iss(line);
+        std::string kw, name, target;
+        iss >> kw;
+        std::string lkw = lower(kw);
+        if(lkw == "template")
+        {
+            iss >> name;
+            if(!valid_symbol(name) && !std::all_of(name.begin(), name.end(),
+                                                   [](char ch) {
+                                                       return std::isdigit(
+                                                           (unsigned char)ch);
+                                                   }))
+                return fail(c, c.line, "invalid template name");
+            if(c.defs.count(name))
+                return fail(c, c.line, "duplicate token definition '" + name + "'");
+            Definition def;
+            if(!parse_template(c, c.line, name, def))
+                return false;
+            c.defs[name] = std::move(def);
+        }
+        else if(lkw == "action" || lkw == "runtime")
+        {
+            iss >> name >> target;
+            if(!valid_symbol(name) || !valid_symbol(target))
+                return fail(c, c.line, "invalid action/runtime definition");
+            if(lkw == "action" && target.rfind("mc_gen_", 0) != 0)
+                return fail(c, c.line, "action target must start with 'mc_gen_'");
+            if(lkw == "runtime" && target.rfind("EXE_", 0) != 0)
+                return fail(c, c.line, "runtime target must start with 'EXE_'");
+            if(c.defs.count(name))
+                return fail(c, c.line, "duplicate token definition '" + name + "'");
+            Definition def;
+            def.kind = lkw == "action" ? DefKind::ACTION : DefKind::RUNTIME;
+            def.target = target;
+            def.line = c.line;
+            c.imports.insert(target);
+            c.defs[name] = std::move(def);
+        }
+        else if(lkw == "empty" || lkw == "unused")
+        {
+            iss >> name;
+            if(!valid_symbol(name))
+                return fail(c, c.line, "invalid token name");
+            if(c.defs.count(name))
+                return fail(c, c.line, "duplicate token definition '" + name + "'");
+            Definition def;
+            def.kind = lkw == "empty" ? DefKind::EMPTY : DefKind::UNUSED;
+            def.line = c.line;
+            c.defs[name] = std::move(def);
+        }
+        else
+            return fail(c, c.line, "unknown directive '" + kw + "'");
+    }
+    return true;
+}
+
+void emit_byte_list(std::ostream &out, const std::vector<std::string> &vals)
+{
+    for(size_t i = 0; i < vals.size(); i++)
+    {
+        if(i % 8 == 0)
+            out << (i ? "\n" : "") << "        .byte ";
+        else
+            out << ", ";
+        out << vals[i];
+    }
+    if(!vals.empty())
+        out << "\n";
+}
+
+void emit_static_run(std::ostream &out, const std::vector<Item> &run)
+{
+    size_t i = 0;
+    while(i < run.size())
+    {
+        size_t n = std::min<size_t>(run.size() - i, 127);
+        out << "        .byte " << n;
+        for(size_t j = 0; j < n; j++)
+        {
+            const Item &it = run[i + j];
+            out << ", ";
+            if(it.kind == ItemKind::LIT)
+            {
+                char buf[8];
+                std::snprintf(buf, sizeof(buf), "$%02X", it.value & 0xFF);
+                out << buf;
+            }
+            else if(it.kind == ItemKind::LO)
+                out << "<" << it.symbol;
+            else
+                out << ">" << it.symbol;
+        }
+        out << "\n";
+        i += n;
+    }
+}
+
+void emit_template(std::ostream &out, const std::string &name,
+                   const std::vector<Item> &items)
+{
+    out << "mc_tpl_" << name << ":\n";
+    std::vector<Item> run;
+    for(const auto &it : items)
+    {
+        if(it.kind == ItemKind::REPL)
+        {
+            emit_static_run(out, run);
+            run.clear();
+            out << "        .byte $" << std::hex << (0x80 | it.repl)
+                << std::dec << ", " << it.arg << "\n";
+        }
+        else
+            run.push_back(it);
+    }
+    emit_static_run(out, run);
+    out << "        .byte $80\n";
+}
+
+std::string target_for(const std::string &name, const Definition &d)
+{
+    switch(d.kind)
+    {
+    case DefKind::TEMPLATE:
+        return "mc_tpl_" + name;
+    case DefKind::EMPTY:
+        return "mc_tpl_empty";
+    case DefKind::ACTION:
+    case DefKind::RUNTIME:
+        return d.target;
+    default:
+        return "0";
+    }
+}
+
+const char *kind_enum(DefKind k)
+{
+    switch(k)
+    {
+    case DefKind::EMPTY:
+        return "MC_CG_EMPTY";
+    case DefKind::TEMPLATE:
+        return "MC_CG_TEMPLATE";
+    case DefKind::ACTION:
+        return "MC_CG_ACTION";
+    case DefKind::RUNTIME:
+        return "MC_CG_RUNTIME";
+    default:
+        return "MC_CG_UNUSED";
+    }
+}
+
+std::string c_string(const std::string &s)
+{
+    std::string out = "\"";
+    for(char c : s)
+    {
+        if(c == '\\' || c == '"')
+            out += '\\';
+        out += c;
+    }
+    out += '"';
+    return out;
+}
+} // namespace
+
+int dump_mc_codegen(const std::string &input, const std::string &asm_out,
+                    const std::string &header_out, const syntax::sm_list &sl)
+{
+    std::vector<mc_token_meta> metadata;
+    std::string error;
+    if(!mc_token_metadata(sl, metadata, error))
+    {
+        std::cerr << "mc-codegen: " << error << "\n";
+        return 1;
+    }
+
+    FileContext c;
+    c.name = input;
+    std::ifstream in(input);
+    if(!in)
+    {
+        std::cerr << "mc-codegen: cannot read '" << input << "'\n";
+        return 1;
+    }
+    c.in = &in;
+    for(const auto &m : metadata)
+    {
+        std::string name = strip_tok(m.name);
+        if(c.meta.count(name))
+        {
+            std::cerr << "mc-codegen: duplicate canonical token '" << name << "'\n";
+            return 1;
+        }
+        c.meta[name] = &m;
+    }
+    if(!parse_dsl(c))
+    {
+        std::cerr << "mc-codegen: " << c.error << "\n";
+        return 1;
+    }
+
+    for(const auto &d : c.defs)
+        if(!c.meta.count(d.first))
+        {
+            std::cerr << "mc-codegen: " << c.name << ":" << d.second.line
+                      << ": unknown token '" << d.first << "'\n";
+            return 1;
+        }
+    for(const auto &m : metadata)
+    {
+        std::string name = strip_tok(m.name);
+        if(!c.defs.count(name))
+        {
+            std::cerr << "mc-codegen: token '" << name << "' is not defined\n";
+            return 1;
+        }
+    }
+
+    int count = 0;
+    for(const auto &m : metadata)
+        count = std::max(count, m.id + 1);
+
+    std::vector<const Definition *> by_id(count, nullptr);
+    std::vector<std::string> names(count);
+    for(const auto &m : metadata)
+    {
+        if(m.id < 0 || m.id >= count)
+        {
+            std::cerr << "mc-codegen: token ID out of range: " << m.name << "\n";
+            return 1;
+        }
+        std::string name = strip_tok(m.name);
+        names[m.id] = name;
+        by_id[m.id] = &c.defs[name];
+    }
+
+    for(int i = 1; i < REPL_COUNT; i++)
+        c.imports.insert(repl_label(i));
+
+    std::ofstream asm_file(asm_out);
+    if(!asm_file)
+    {
+        std::cerr << "mc-codegen: cannot write '" << asm_out << "'\n";
+        return 1;
+    }
+
+    asm_file << "; Generated by mc-codegen.  Do not edit.\n"
+             << "; Token table is sorted by canonical MC token value.\n";
+    for(const auto &imp : c.imports)
+        asm_file << ".import " << imp << "\n";
+    std::vector<std::string> low, high;
+    for(int i = 0; i < count; i++)
+    {
+        std::string t = by_id[i] ? target_for(names[i], *by_id[i]) : "0";
+        low.push_back(t == "0" ? "0" : "<" + t);
+        high.push_back(t == "0" ? "0" : ">" + t);
+    }
+    asm_file << "\n.segment \"MCTABL\"\n.export mc_tok_tab_l\nmc_tok_tab_l:\n";
+    emit_byte_list(asm_file, low);
+    asm_file << "\n.segment \"MCTABH\"\n.export mc_tok_tab_h\nmc_tok_tab_h:\n";
+    emit_byte_list(asm_file, high);
+
+    asm_file << "\n.segment \"MCTPL\"\nmc_tpl_empty:\n        .byte $80\n";
+    for(int i = 0; i < count; i++)
+        if(by_id[i] && by_id[i]->kind == DefKind::TEMPLATE)
+            emit_template(asm_file, names[i], by_id[i]->items);
+
+    asm_file << "\n.segment \"CODE\"\n.export mc_repl_tab_l\n"
+             << "mc_repl_tab_l:\n";
+    low.clear();
+    high.clear();
+    for(int i = 1; i < REPL_COUNT; i++)
+    {
+        low.push_back(std::string("<") + repl_label(i));
+        high.push_back(std::string(">") + repl_label(i));
+    }
+    emit_byte_list(asm_file, low);
+    asm_file << "\n.export mc_repl_tab_h\nmc_repl_tab_h:\n";
+    emit_byte_list(asm_file, high);
+
+    std::ofstream hdr_file(header_out);
+    if(!hdr_file)
+    {
+        std::cerr << "mc-codegen: cannot write '" << header_out << "'\n";
+        return 1;
+    }
+    hdr_file << "// Generated by mc-codegen.  Do not edit.\n"
+             << "#pragma once\n\n"
+             << "constexpr int MC_CODEGEN_TOKEN_COUNT = " << count << ";\n\n"
+             << "enum mc_codegen_kind {\n"
+             << "    MC_CG_UNUSED, MC_CG_EMPTY, MC_CG_TEMPLATE,\n"
+             << "    MC_CG_ACTION, MC_CG_RUNTIME\n"
+             << "};\n\n"
+             << "struct mc_codegen_token {\n"
+             << "    int id;\n    const char *name;\n"
+             << "    mc_codegen_kind kind;\n    const char *target;\n"
+             << "};\n\n"
+             << "static const mc_codegen_token mc_codegen_tokens[] = {\n";
+    for(int i = 0; i < count; i++)
+    {
+        const Definition *d = by_id[i];
+        std::string name = names[i].empty() ? "" : names[i];
+        std::string target = d ? target_for(name, *d) : "";
+        hdr_file << "    {" << i << ", " << c_string(name) << ", "
+                 << (d ? kind_enum(d->kind) : "MC_CG_UNUSED") << ", "
+                 << (target.empty() || target == "0" ? "nullptr"
+                                                     : c_string(target))
+                 << "},\n";
+    }
+    hdr_file << "};\n\n"
+             << "enum mc_codegen_repl {\n";
+    for(int i = 1; i < REPL_COUNT; i++)
+        hdr_file << "    " << repl_enum(i) << " = " << i << ",\n";
+    hdr_file << "    MC_REPL_COUNT = " << REPL_COUNT << "\n"
+             << "};\n";
+    return 0;
+}

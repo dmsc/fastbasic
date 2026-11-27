@@ -326,6 +326,91 @@ static int mc_operand_bytes(const char *ops)
     return n;
 }
 
+bool mc_token_metadata(const syntax::sm_list &sl,
+                       std::vector<mc_token_meta> &out, std::string &error)
+{
+    std::vector<mc_token_entry> tokens;
+    if(!mc_token_table(sl, tokens, error))
+        return false;
+    std::sort(tokens.begin(), tokens.end(),
+              [](const mc_token_entry &a, const mc_token_entry &b) {
+                  return a.id < b.id;
+              });
+    out.clear();
+    for(const auto &t : tokens)
+    {
+        const char *ops = mc_operand_pattern(t.name);
+        if(!ops)
+        {
+            error = "token " + t.name + " has no MC operand pattern";
+            return false;
+        }
+        mc_token_meta m;
+        m.name = t.name;
+        m.id = t.id;
+        m.parser = t.parser;
+        m.pattern = ops;
+        m.size = mc_operand_bytes(ops);
+        if(t.name == "TOK_DATA")
+            m.size = 0xFE;
+        m.label_off = 0xFF;
+        m.var0 = m.var1 = m.var2 = 0xFF;
+        int off = 0, vn = 0;
+        for(const char *p = ops; *p; p++)
+        {
+            if(*p == 'l')
+                m.label_off = off;
+            else if(*p == 'v')
+            {
+                if(vn == 0)
+                    m.var0 = off;
+                else if(vn == 1)
+                    m.var1 = off;
+                else if(vn == 2)
+                    m.var2 = off;
+                vn++;
+            }
+            if(*p == 'b' || *p == 'v')
+                off += 1;
+            else if(*p == 'w' || *p == 'l')
+                off += 2;
+            else if(*p == 'f')
+                off += 6;
+            else if(*p == 's')
+                off = 0xFF; // variable-length; no static offset table
+        }
+        out.push_back(std::move(m));
+    }
+    return true;
+}
+
+int dump_mc_token_def(const std::string &outfile, const syntax::sm_list &sl)
+{
+    std::vector<mc_token_meta> tokens;
+    std::string error;
+    if(!mc_token_metadata(sl, tokens, error))
+    {
+        std::cerr << "mc-token-def: " << error << "\n";
+        return 1;
+    }
+    std::ofstream out(outfile);
+    if(!out)
+    {
+        std::cerr << "mc-token-def: cannot write '" << outfile << "'\n";
+        return 1;
+    }
+    out << "# Generated canonical MC token list.  Do not edit.\n"
+        << "# name id parser size label_off var0 var1 var2 pattern\n";
+    for(const auto &t : tokens)
+        out << t.name << " " << t.id << " " << (t.parser ? 1 : 0) << " "
+            << t.size << " " << t.label_off << " " << t.var0 << " "
+            << t.var1 << " " << t.var2 << " "
+            << (t.pattern.empty() ? "-" : t.pattern) << "\n";
+    out << "TOK_COUNT " << (tokens.empty() ? 0 : tokens.back().id + 1)
+        << "\n";
+    return 0;
+}
+
 int dump_mc_tokens(const std::string &outfile, const syntax::sm_list &sl)
 {
     std::vector<mc_token_entry> tokens;
