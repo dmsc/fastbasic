@@ -965,7 +965,7 @@ int dump_mc_codegen(const std::string &input, const std::string &asm_out,
             emit_runtime_stub(asm_file, names[i], by_id[i]->target);
     }
 
-    asm_file << "\n.segment \"CODE\"\n.export mc_repl_tab_l\n"
+    asm_file << "\n.segment \"MCGEN\"\n.export mc_repl_tab_l\n"
              << "mc_repl_tab_l:\n";
     low.clear();
     high.clear();

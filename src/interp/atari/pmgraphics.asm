@@ -29,6 +29,8 @@
 
 .include "mc.inc"
         .export         PMGBASE, PMGMODE
+        .export         pmgbase_addr_lo, pmgbase_addr_hi
+        .export         pmgmode_addr_lo, pmgmode_addr_hi
         .import         err_nomem
         .importzp       array_ptr, next_instruction
 
@@ -73,6 +75,7 @@ mem_ok:
         ; value, but it won't matter as MODE is not used
         ; when P/M graphics are disabled.
         ldy     pmgmode_tab-1,x
+pmgmode_store:
         sty     pmgmode
 
         ; Reset GTIA registers (P/M position, sizes and hit)
@@ -84,6 +87,11 @@ mem_ok:
 
         NEXT_LDY
 .endproc
+
+pmgbase_addr_lo = EXE_PMGRAPHICS::mem_ok + 1
+pmgbase_addr_hi = EXE_PMGRAPHICS::mem_ok + 2
+pmgmode_addr_lo = EXE_PMGRAPHICS::pmgmode_store + 1
+pmgmode_addr_hi = EXE_PMGRAPHICS::pmgmode_store + 2
 
 mask_tab:
         .byte       $f8,$fc     ; next is 0 from table bellow

@@ -240,6 +240,27 @@ while [ $i -lt 40 ]; do
 done
 run_case many "$many_src" "$many_expect"
 
+fixup_src="POKE 80,1
+"
+fixup_expect=
+i=0
+while [ "$i" -lt 100 ]; do
+    fixup_src="${fixup_src}IF PEEK(80) THEN ? 1
+"
+    fixup_expect="${fixup_expect}319b"
+    i=$((i + 1))
+done
+run_case fixups100 "$fixup_src" "$fixup_expect"
+
+code_overflow_src=
+i=0
+while [ "$i" -lt 600 ]; do
+    code_overflow_src="${code_overflow_src}? 1
+"
+    i=$((i + 1))
+done
+run_error_case code-overflow "$code_overflow_src" "program too large for MC"
+
 data_overflow_src=
 i=0
 while [ "$i" -lt 65 ]; do

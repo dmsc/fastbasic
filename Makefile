@@ -421,6 +421,7 @@ MC_FP_OBJS=$(MC_FP_AS_SRC:src/%.asm=build/obj/mc-fp/%.o)
 
 # Atari-hosted MC compiler front end objects
 MC_COMP_AS_SRC=\
+    src/mc-start.asm\
     src/fbcimc.asm\
     src/parse.asm\
     src/actions.asm\

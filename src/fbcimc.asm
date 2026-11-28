@@ -23,7 +23,7 @@
 ; Reads BASIC source from IOCB #0 through a 512-byte buffer, feeds the
 ; existing parser one line at a time, and exits.  No XEX writer yet.
 
-        .export         bytecode_start, mc_next_line
+        .export         mc_next_line, mc_compiler_start
         .export         mc_ir_end, mc_target_base, mc_ref_base
         .export         mc_ref_count, mc_ref_limit, mc_tables_end
         .export         mc_label_order_base, mc_label_order_count
@@ -36,9 +36,29 @@
         .importzp       TOK_DATA, TOK_CSTRING
         .import         mc_sort_label_order
 .ifdef MC_WRITE_XEX
+        .import         bytecode_start
         .import         start, compiled_var_page, compiled_num_vars
         .import         __RUNTIME_LOAD__, __RUNTIME_SIZE__
         .import         __INTERP_RUN__, __INTERP_SIZE__
+        .import         __CODE_RUN__, __CODE_SIZE__
+        .import         __MCTOK_RUN__
+        .import         __MCTPL_RUN__, __MCTPL_SIZE__
+        .import         __MCGEN_RUN__, __MCGEN_SIZE__
+        .import         __BSS_RUN__, __BSS_SIZE__
+
+MC_CODE_MAX = $3800 - bytecode_start
+mc_code_end = bytecode_start + MC_CODE_MAX
+MC_PMGBASE  = $A03D
+MC_PMGMODE  = MC_PMGBASE + 1
+
+.assert bytecode_start = __CODE_RUN__, lderror, "bytecode_start must start CODE"
+.assert __CODE_SIZE__ >= MC_CODE_MAX, lderror, "CODE staging area too small"
+.assert __CODE_RUN__ + __CODE_SIZE__ = __MCTOK_RUN__, lderror, "MCTOK must follow CODE"
+.assert __MCTPL_RUN__ + __MCTPL_SIZE__ = __MCGEN_RUN__, lderror, "MCGEN must follow MCTPL"
+.assert __MCGEN_RUN__ + __MCGEN_SIZE__ = __BSS_RUN__, lderror, "BSS must follow MCGEN"
+.assert __HEAP_RUN__ >= __BSS_RUN__ + __BSS_SIZE__, lderror, "HEAP overlaps BSS"
+.assert bytecode_start < $3800, lderror, "MC runtime leaves no output-code space"
+.assert MC_CODE_MAX >= 10, lderror, "MC output space is smaller than the preamble"
         .import         EXE_INT_STR, EXE_PRINT_STR
         .import         EXE_PRINT_TAB, EXE_PRINT_RTAB
         .import         EXE_MUL, EXE_DIV, EXE_MOD
@@ -50,6 +70,8 @@
         .import         EXE_GRAPHICS, EXE_GET, EXE_BGET, EXE_BPUT, EXE_POSITION
         .import         EXE_DRAWTO
         .import         alloc_array
+        .import         pmgbase_addr_lo, pmgbase_addr_hi
+        .import         pmgmode_addr_lo, pmgmode_addr_hi
         .import         stack_l, stack_h
         .import         mc_tok_tab_l, mc_tok_tab_h, mc_tok_kind
         .import         mc_repl_tab_l, mc_repl_tab_h
@@ -132,13 +154,9 @@ mc_dump_size:   .res    1
 mc_dump_lab:    .res    1
 .ifdef MC_WRITE_XEX
 mc_xex_left:    .res    2
-.segment "MCBUF"
-mc_code_buf:    .res    4096
-.segment "BSS"
-mc_code_len:    .res    2
+mc_code_ptr:    .res    2
 mc_gen_err:     .res    1
-; String/DATA storage.  This must live outside MCBUF: the peephole and parser
-; code still runs while the data is collected, and MCBUF overlaps that code.
+; String/DATA storage remains live through codegen.
 mc_data_buf:    .res    2048
 mc_data_len:    .res    2
 mc_data_map_count: .res 1
@@ -156,7 +174,7 @@ mc_str_len:     .res    1
 mc_str_idx:     .res    1
 mc_label_code:  .res    512
 mc_fix_list:    .res    768
-mc_fix_count:   .res    1
+mc_fix_count:   .res    2
 mc_fix_label:   .res    1
 mc_fix_off:     .res    2
 mc_repl_arg:    .res    1
@@ -170,10 +188,10 @@ mc_src_lo:      .res    1
 mc_src_hi:      .res    1
 .endif
 
-        .code
+        .segment "MCGEN"
 ; Entry point from the MC runtime startup.  The runtime has already opened
 ; IOCB #0 (it closes channels 7..1 only) and cleared the zero page state.
-bytecode_start:
+mc_compiler_start:
         ; Keep the DOS return stack; parser_start overwrites saved_cpu_stack.
         lda     saved_cpu_stack
         pha
@@ -1795,22 +1813,25 @@ mc_emit_code:
         sta     mc_emit_byte
         lda     mc_code_full
         bne     mc_emit_full_done
-        lda     mc_code_len+1
-        cmp     #$10
+        ; Check mc_code_ptr >= mc_code_end before storing.
+        lda     mc_code_ptr+1
+        cmp     #>mc_code_end
+        bcc     mc_emit_store
+        bne     mc_emit_full
+        lda     mc_code_ptr
+        cmp     #<mc_code_end
         bcs     mc_emit_full
-        lda     #<mc_code_buf
-        clc
-        adc     mc_code_len
+mc_emit_store:
+        lda     mc_code_ptr
         sta     move_dest
-        lda     #>mc_code_buf
-        adc     mc_code_len+1
+        lda     mc_code_ptr+1
         sta     move_dest+1
         ldy     #0
         lda     mc_emit_byte
         sta     (move_dest),y
-        inc     mc_code_len
+        inc     mc_code_ptr
         bne     :+
-        inc     mc_code_len+1
+        inc     mc_code_ptr+1
 :       rts
 mc_emit_full:
         lda     #1
@@ -2284,14 +2305,17 @@ mc_reloc_done:
         rts
 
 mc_gen_code:
+        lda     #<bytecode_start
+        sta     mc_code_ptr
+        lda     #>bytecode_start
+        sta     mc_code_ptr+1
         lda     #0
-        sta     mc_code_len
-        sta     mc_code_len+1
         sta     mc_gen_err
         sta     mc_code_full
         sta     mc_err_kind
         sta     mc_err_tok
         sta     mc_fix_count
+        sta     mc_fix_count+1
         ; Preamble: JMP main, USR trampoline JMP (usr_ret), a 2-byte
         ; continuation cell at +6, and a 2-byte USR vector at +8.  Main
         ; code starts at +10.
@@ -2385,17 +2409,10 @@ mc_gen_usr_addr:
 mc_gen_usr_call:
         ; Continuation is 13 bytes after the current end.
         clc
-        lda     #<bytecode_start
-        adc     mc_code_len
-        sta     mc_src_lo
-        lda     #>bytecode_start
-        adc     mc_code_len+1
-        sta     mc_src_hi
-        clc
-        lda     mc_src_lo
+        lda     mc_code_ptr
         adc     #13
         sta     mc_src_lo
-        lda     mc_src_hi
+        lda     mc_code_ptr+1
         adc     #0
         sta     mc_src_hi
         lda     #$A9
@@ -2436,23 +2453,46 @@ mc_var_addr:
 ; Emit an absolute opcode at tmp1/tmp2 + offset A.
 mc_add_fix:
         sta     mc_fix_label
+        lda     mc_fix_count+1
+        bne     mc_fix_overflow
+        ; tmp1 = mc_fix_list + count * 3
         lda     mc_fix_count
-        cmp     #192
-        bcs     mc_fix_overflow
-        ; y = count * 3
-        sta     tmp3
-        asl
+        sta     tmp1
+        lda     mc_fix_count+1
+        sta     tmp1+1
+        asl     tmp1
+        rol     tmp1+1
         clc
-        adc     tmp3
-        tay
-        lda     mc_code_len
-        sta     mc_fix_list,y
-        lda     mc_code_len+1
-        sta     mc_fix_list+1,y
+        lda     tmp1
+        adc     mc_fix_count
+        sta     tmp1
+        lda     tmp1+1
+        adc     mc_fix_count+1
+        sta     tmp1+1
+        clc
+        lda     #<mc_fix_list
+        adc     tmp1
+        sta     tmp1
+        lda     #>mc_fix_list
+        adc     tmp1+1
+        sta     tmp1+1
+        ; Store the patch offset relative to bytecode_start.
+        sec
+        lda     mc_code_ptr
+        sbc     #<bytecode_start
+        ldy     #0
+        sta     (tmp1),y
+        iny
+        lda     mc_code_ptr+1
+        sbc     #>bytecode_start
+        sta     (tmp1),y
+        iny
         lda     mc_fix_label
-        sta     mc_fix_list+2,y
+        sta     (tmp1),y
         inc     mc_fix_count
-        lda     #0
+        bne     :+
+        inc     mc_fix_count+1
+:       lda     #0
         jsr     mc_emit_code
         lda     #0
         jsr     mc_emit_code
@@ -2485,34 +2525,36 @@ mc_gen_init_done:
 mc_gen_label:
         lda     mc_w_label
         jsr     mc_label_code_ptr
+        sec
+        lda     mc_code_ptr
+        sbc     #<bytecode_start
         ldy     #0
-        lda     mc_code_len
         sta     (tmp1),y
         iny
-        lda     mc_code_len+1
+        lda     mc_code_ptr+1
+        sbc     #>bytecode_start
         sta     (tmp1),y
         jmp     mc_gen_next
 
 mc_gen_resolve:
-        ldx     #0
+        lda     #<mc_fix_list
+        sta     move_source
+        lda     #>mc_fix_list
+        sta     move_source+1
 mc_gen_res_loop:
-        cpx     mc_fix_count
+        lda     mc_fix_count
+        ora     mc_fix_count+1
         beq     mc_gen_res_done
-        ; y = index * 3
-        txa
-        sta     tmp3
-        asl
-        clc
-        adc     tmp3
-        tay
-        lda     mc_fix_list,y
+        ldy     #0
+        lda     (move_source),y
         sta     mc_fix_off
         iny
-        lda     mc_fix_list,y
+        lda     (move_source),y
         sta     mc_fix_off+1
         iny
-        lda     mc_fix_list,y
+        lda     (move_source),y
         sta     mc_err_tok
+        lda     mc_err_tok
         jsr     mc_label_code_ptr
         ldy     #1
         lda     (tmp1),y
@@ -2532,20 +2574,35 @@ mc_gen_res_loop:
         lda     (tmp1),y
         adc     #>bytecode_start
         sta     tmp3
-        lda     mc_fix_off
+        ; Patch address = bytecode_start + fix offset.
         clc
-        adc     #<mc_code_buf
-        sta     move_source
+        lda     mc_fix_off
+        adc     #<bytecode_start
+        sta     move_dest
         lda     mc_fix_off+1
-        adc     #>mc_code_buf
-        sta     move_source+1
+        adc     #>bytecode_start
+        sta     move_dest+1
         ldy     #0
         lda     tmp2
-        sta     (move_source),y
+        sta     (move_dest),y
         iny
         lda     tmp3
-        sta     (move_source),y
-        inx
+        sta     (move_dest),y
+        ; Advance the fix-list pointer by one three-byte entry.
+        inc     move_source
+        bne     :+
+        inc     move_source+1
+:       inc     move_source
+        bne     :+
+        inc     move_source+1
+:       inc     move_source
+        bne     :+
+        inc     move_source+1
+:
+        lda     mc_fix_count
+        bne     :+
+        dec     mc_fix_count+1
+:       dec     mc_fix_count
         jmp     mc_gen_res_loop
 mc_gen_res_bad:
         lda     #1
@@ -2665,6 +2722,38 @@ mc_xex_get_byte:
         cmp     #>compiled_num_vars
         bne     :+
         lda     var_count
+        rts
+:       lda     move_source
+        cmp     #<pmgbase_addr_lo
+        bne     :+
+        lda     move_source+1
+        cmp     #>pmgbase_addr_lo
+        bne     :+
+        lda     #<MC_PMGBASE
+        rts
+:       lda     move_source
+        cmp     #<pmgbase_addr_hi
+        bne     :+
+        lda     move_source+1
+        cmp     #>pmgbase_addr_hi
+        bne     :+
+        lda     #>MC_PMGBASE
+        rts
+:       lda     move_source
+        cmp     #<pmgmode_addr_lo
+        bne     :+
+        lda     move_source+1
+        cmp     #>pmgmode_addr_lo
+        bne     :+
+        lda     #<MC_PMGMODE
+        rts
+:       lda     move_source
+        cmp     #<pmgmode_addr_hi
+        bne     :+
+        lda     move_source+1
+        cmp     #>pmgmode_addr_hi
+        bne     :+
+        lda     #>MC_PMGMODE
         rts
 :       lda     move_source
         cmp     #<(bytecode_start-1)
@@ -2838,12 +2927,9 @@ xex_interp_done:
         ; Single chunk $2000 .. code_end.  A single chunk makes the loader
         ; execute start at $2000; the generated code follows the runtime at
         ; the compiler's bytecode_start address.
-        clc
-        lda     #<bytecode_start
-        adc     mc_code_len
+        lda     mc_code_ptr
         sta     tmp1
-        lda     #>bytecode_start
-        adc     mc_code_len+1
+        lda     mc_code_ptr+1
         sta     tmp2
         sec
         lda     tmp1
@@ -2893,13 +2979,16 @@ xex_copy_loop:
         jmp     xex_copy_loop
 
 xex_code_bytes:
-        lda     #<mc_code_buf
+        lda     #<bytecode_start
         sta     move_source
-        lda     #>mc_code_buf
+        lda     #>bytecode_start
         sta     move_source+1
-        lda     mc_code_len
+        sec
+        lda     mc_code_ptr
+        sbc     #<bytecode_start
         sta     mc_xex_left
-        lda     mc_code_len+1
+        lda     mc_code_ptr+1
+        sbc     #>bytecode_start
         sta     mc_xex_left+1
         ldy     #0
 xex_code_loop:
