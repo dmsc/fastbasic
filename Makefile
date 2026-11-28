@@ -105,7 +105,7 @@ include version.mk
 ATR=build/fastbasic.atr
 ZIPFILE=build/fastbasic.zip
 PROGS=build/bin/fb.xex build/bin/fbi.xex build/bin/fbc.xex build/bin/fbci.xex \
-      build/bin/fbcimc.xex
+      build/bin/fbcimc.xex build/bin/fbcmc.xex
 
 # To allow cross-compilation (ie, from Linux to Windows), we build two versions
 # of the compiler, one for the host (build machine) and one for the target.
@@ -436,17 +436,24 @@ MC_COMP_AS_SRC=\
     src/mc-for.asm\
     src/mc-proc.asm
 MC_COMP_OBJS=$(MC_COMP_AS_SRC:src/%.asm=build/obj/mc-comp/%.o)
+MC_COMP_FP_OBJS=$(MC_COMP_AS_SRC:src/%.asm=build/obj/mc-comp-fp/%.o)
 MC_COMP_DUMP_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-dump.o)
 MC_COMP_DUMPFULL_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-dumpfull.o)
 MC_COMP_XEXTEST_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-xextest.o)
 MC_COMP_PARSE_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-parse.o)
 MC_TOKEN_OBJS=build/gen/atari-int/mc-tokens.o
+MC_FP_TOKEN_OBJS=build/gen/atari-fp/mc-tokens.o
 MC_TOKEN_DEFS=build/gen/atari-int/mc-tokens.def
+MC_FP_TOKEN_DEFS=build/gen/atari-fp/mc-tokens.def
 MC_CODEGEN_DEF=compiler/mc-codegen.def
 MC_CODEGEN_ASM=build/gen/atari-int/mc-codegen.asm
 MC_CODEGEN_H=build/gen/atari-int/mc-codegen.h
 MC_CODEGEN_OBJ=build/gen/atari-int/mc-codegen.o
+MC_FP_CODEGEN_ASM=build/gen/atari-fp/mc-codegen.asm
+MC_FP_CODEGEN_H=build/gen/atari-fp/mc-codegen.h
+MC_FP_CODEGEN_OBJ=build/gen/atari-fp/mc-codegen.o
 MC_RULE_OBJS=build/gen/atari-int/mc-rules.o
+MC_FP_RULE_OBJS=build/gen/atari-fp/mc-rules.o
 # Objects that may be present from an FB_MC_SHIM build or a previous MC
 # source list; always clean them.
 MC_SHIM_OBJS=\
@@ -810,6 +817,7 @@ BUILD_FOLDERS=\
  $(MC_AS_FOLDERS:src%=build/obj/mc-int%)\
  $(MC_AS_FOLDERS:src%=build/obj/mc-fp%)\
  build/obj/mc-comp\
+ build/obj/mc-comp-fp\
  build/bin\
  build/compiler/asminc\
  build/compiler/syntax\

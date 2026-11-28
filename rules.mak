@@ -17,7 +17,7 @@
 #
 
 # Main compilation rules
-all: $(ATR) $(COMPILER_COMMON) $(COMPILER_TARGET) $(COMPILER_MANIFESTS) $(MC_LIBS) $(MC_TOKEN_ENUMS) $(MC_RULE_ASMS) $(MC_CODEGEN_ASM) $(MC_CODEGEN_H) build/bin/fbcimc.xex build/bin/fbcimc-parse.xex build/bin/fbcimc-dumpfull.xex
+all: $(ATR) $(COMPILER_COMMON) $(COMPILER_TARGET) $(COMPILER_MANIFESTS) $(MC_LIBS) $(MC_TOKEN_ENUMS) $(MC_RULE_ASMS) $(MC_CODEGEN_ASM) $(MC_CODEGEN_H) build/bin/fbcimc.xex build/bin/fbcmc.xex build/bin/fbcimc-parse.xex build/bin/fbcimc-dumpfull.xex
 
 dist: $(ATR) $(ZIPFILE)
 
@@ -36,9 +36,10 @@ clean:
 	$(Q)rm -f $(FASTBASIC_TARGET_OBJ) $(FASTBASIC_HOST_OBJ)
 	$(Q)rm -f $(SYNTAX_PARSER_OBJ) $(SYNTAX_PARSER_DEPS)
 	$(Q)rm -f $(FASTBASIC_HOST_DEPS) $(FASTBASIC_TARGET_DEPS)
-	$(Q)rm -f $(MC_TOKEN_ENUMS) $(MC_TOKEN_DEFS) $(MC_RULE_ASMS) $(MC_RULE_ASMS:.asm=.o)
-	$(Q)rm -f $(MC_CODEGEN_ASM) $(MC_CODEGEN_H) $(MC_CODEGEN_OBJ)
-	$(Q)rm -f $(MC_COMP_OBJS) $(MC_COMP_OBJS:.o=.lst) $(MC_COMP_DUMP_OBJS) $(MC_COMP_DUMPFULL_OBJS) $(MC_COMP_XEXTEST_OBJS) $(MC_COMP_PARSE_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) build/bin/fbcimc-dump.xex build/bin/fbcimc-dumpfull.xex build/bin/fbcimc-xextest.xex build/bin/fbcimc-parse.xex
+	$(Q)rm -f $(MC_TOKEN_ENUMS) $(MC_TOKEN_DEFS) $(MC_FP_TOKEN_DEFS) $(MC_RULE_ASMS) $(MC_RULE_ASMS:.asm=.o) $(MC_FP_TOKEN_OBJS)
+	$(Q)rm -f $(MC_CODEGEN_ASM) $(MC_FP_CODEGEN_ASM) $(MC_CODEGEN_H) $(MC_FP_CODEGEN_H) $(MC_CODEGEN_OBJ) $(MC_FP_CODEGEN_OBJ)
+	$(Q)rm -f $(MC_COMP_OBJS) $(MC_COMP_OBJS:.o=.lst) $(MC_COMP_DUMP_OBJS) $(MC_COMP_DUMPFULL_OBJS) $(MC_COMP_XEXTEST_OBJS) $(MC_COMP_PARSE_OBJS) $(MC_COMP_DUMP_OBJS:.o=.lst) $(MC_COMP_DUMPFULL_OBJS:.o=.lst) $(MC_COMP_XEXTEST_OBJS:.o=.lst) $(MC_COMP_PARSE_OBJS:.o=.lst) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) build/bin/fbcimc-dump.xex build/bin/fbcimc-dumpfull.xex build/bin/fbcimc-xextest.xex build/bin/fbcimc-parse.xex
+	$(Q)rm -f $(MC_COMP_FP_OBJS) $(MC_COMP_FP_OBJS:.o=.lst) $(MC_FP_RULE_OBJS)
 	$(Q)rm -f $(SAMPLE_BAS:%.bas=build/gen/%.asm)
 	$(Q)rm -f $(TESTS_XEX)
 	$(Q)rm -f $(TESTS_ROM)
@@ -221,10 +222,18 @@ build/gen/atari-int/mc-tokens.def: $(FASTBASIC_HOST) compiler/atari-int.tgt $(SY
 	$(ECHO) "Generating canonical MC token list"
 	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -mc-token-def:$@
 
+build/gen/atari-fp/mc-tokens.def: $(FASTBASIC_HOST) compiler/atari-fp.tgt $(SYNTAX_FP) | build/gen/atari-fp
+	$(ECHO) "Generating canonical FP MC token list"
+	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -mc-token-def:$@
+
 # Generated MC codegen table and templates.
 $(MC_CODEGEN_ASM) $(MC_CODEGEN_H) &: $(FASTBASIC_HOST) $(MC_CODEGEN_DEF) $(MC_TOKEN_DEFS) | build/gen/atari-int
 	$(ECHO) "Generating MC code generator tables"
 	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -mc-codegen:$(MC_CODEGEN_DEF) -mc-codegen-asm:$(MC_CODEGEN_ASM) -mc-codegen-h:$(MC_CODEGEN_H)
+
+$(MC_FP_CODEGEN_ASM) $(MC_FP_CODEGEN_H) &: $(FASTBASIC_HOST) $(MC_CODEGEN_DEF) $(MC_FP_TOKEN_DEFS) | build/gen/atari-fp
+	$(ECHO) "Generating FP MC code generator tables"
+	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -mc-codegen:$(MC_CODEGEN_DEF) -mc-codegen-asm:$(MC_FP_CODEGEN_ASM) -mc-codegen-h:$(MC_FP_CODEGEN_H)
 
 .PHONY: check-mc-codegen
 check-mc-codegen: $(MC_CODEGEN_ASM) $(MC_CODEGEN_H)
@@ -232,6 +241,10 @@ check-mc-codegen: $(MC_CODEGEN_ASM) $(MC_CODEGEN_H)
 
 build/gen/atari-int/mc-tokens.o: build/gen/atari-int/mc-tokens.asm | $(CA65_HOST)
 	$(ECHO) "Assembly MC token enum"
+	$(Q)$(CA65_HOST) -t atari -o $@ $<
+
+build/gen/atari-fp/mc-tokens.o: build/gen/atari-fp/mc-tokens.asm | $(CA65_HOST)
+	$(ECHO) "Assembly FP MC token enum"
 	$(Q)$(CA65_HOST) -t atari -o $@ $<
 
 # Generated MC peephole rule tables for the Atari compiler
@@ -247,8 +260,16 @@ build/gen/atari-int/mc-rules.o: build/gen/atari-int/mc-rules.asm | $(CA65_HOST)
 	$(ECHO) "Assembly MC rule tables"
 	$(Q)$(CA65_HOST) -t atari -o $@ $<
 
+build/gen/atari-fp/mc-rules.o: build/gen/atari-fp/mc-rules.asm | $(CA65_HOST)
+	$(ECHO) "Assembly FP MC rule tables"
+	$(Q)$(CA65_HOST) -t atari -o $@ $<
+
 build/gen/atari-int/mc-codegen.o: build/gen/atari-int/mc-codegen.asm | $(CA65_HOST)
 	$(ECHO) "Assembly MC code generator"
+	$(Q)$(CA65_HOST) -t atari -o $@ $<
+
+build/gen/atari-fp/mc-codegen.o: build/gen/atari-fp/mc-codegen.asm | $(CA65_HOST)
+	$(ECHO) "Assembly FP MC code generator"
 	$(Q)$(CA65_HOST) -t atari -o $@ $<
 
 # Sets the version inside command line compiler source
@@ -312,6 +333,10 @@ build/obj/mc-comp/fbcimc.o: src/fbcimc.asm | build/obj/mc-comp $(CA65_HOST)
 	$(ECHO) "Assembly MC compiler (XEX output)"
 	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_WRITE_XEX -l $(@:.o=.lst) -o $@ $<
 
+build/obj/mc-comp-fp/fbcimc.o: src/fbcimc.asm | build/obj/mc-comp-fp $(CA65_HOST)
+	$(ECHO) "Assembly FP MC compiler (XEX output)"
+	$(Q)$(CA65_HOST) $(CA65_MC_FP_FLAGS) -D MC_WRITE_XEX -l $(@:.o=.lst) -o $@ $<
+
 build/obj/mc-comp/fbcimc-parse.o: src/fbcimc.asm | build/obj/mc-comp $(CA65_HOST)
 	$(ECHO) "Assembly MC compiler (parse mode)"
 	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -l $(@:.o=.lst) -o $@ $<
@@ -324,6 +349,13 @@ build/bin/fbcimc.xex: $(MC_COMP_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) $(MC_CODE
 	$(ECHO) "Linking Atari MC compiler"
 	$(Q)$(LD65_HOST) $(LD65_MC_FLAGS) -Ln $(@:.xex=.lbl) -m $(@:.xex=.map) -o $@ $(filter-out compiler/fastbasic-mc.cfg,$^)
 	@printf "\e[1;33mMC COMPILER HEAP START: "
+	@$(SED) -n -e 's/^[^ ]* 00\([0-9A-F]*\) .*HEAP_RUN.*/\1/p' $(@:.xex=.lbl)
+	@printf "\e[0m"
+
+build/bin/fbcmc.xex: $(MC_COMP_FP_OBJS) $(MC_FP_TOKEN_OBJS) $(MC_FP_RULE_OBJS) $(MC_FP_CODEGEN_OBJ) $(LIB_MC_FP) compiler/fastbasic-mc.cfg | build/bin $(LD65_HOST)
+	$(ECHO) "Linking Atari FP MC compiler"
+	$(Q)$(LD65_HOST) $(LD65_MC_FLAGS) -Ln $(@:.xex=.lbl) -m $(@:.xex=.map) -o $@ $(filter-out compiler/fastbasic-mc.cfg,$^)
+	@printf "\e[1;33mFP MC COMPILER HEAP START: "
 	@$(SED) -n -e 's/^[^ ]* 00\([0-9A-F]*\) .*HEAP_RUN.*/\1/p' $(@:.xex=.lbl)
 	@printf "\e[0m"
 
@@ -401,6 +433,10 @@ build/obj/mc-fp/%.o: src/%.asm | $(MC_AS_FOLDERS:src%=build/obj/mc-fp%) $(CA65_H
 build/obj/mc-comp/%.o: src/%.asm | build/obj/mc-comp $(CA65_HOST)
 	$(ECHO) "Assembly MC compiler $<"
 	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -l $(@:.o=.lst) -o $@ $<
+
+build/obj/mc-comp-fp/%.o: src/%.asm | build/obj/mc-comp-fp $(CA65_HOST)
+	$(ECHO) "Assembly FP MC compiler $<"
+	$(Q)$(CA65_HOST) $(CA65_MC_FP_FLAGS) -l $(@:.o=.lst) -o $@ $<
 
 # Rule to build all folders
 $(BUILD_FOLDERS):

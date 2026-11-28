@@ -43,6 +43,7 @@ TESTS_DEPS=\
 	build/bin/fbc.xex\
 	build/bin/fbci.xex\
 	build/bin/fbcimc.xex\
+	build/bin/fbcmc.xex\
 	build/bin/fastbasic$(HOST_EXT)\
 	build/bin/ca65$(HOST_EXT)\
 	build/bin/ld65$(HOST_EXT)\

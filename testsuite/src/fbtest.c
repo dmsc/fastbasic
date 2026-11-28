@@ -58,6 +58,7 @@ static int verbose;
 static const char *fb_atari_comp_int = "build/bin/fbci.xex";
 static const char *fb_atari_comp_fp  = "build/bin/fbc.xex";
 static const char *fb_atari_mc_int   = "build/bin/fbcimc.xex";
+static const char *fb_atari_mc_fp    = "build/bin/fbcmc.xex";
 static const char *fb_atari_ide_int  = "build/bin/fbi.xex";
 static const char *fb_atari_ide_fp   = "build/bin/fb.xex";
 static const char *fb_compiler       = "build" PATH_SEP "bin" PATH_SEP "fastbasic";
@@ -575,7 +576,7 @@ static char *read_whole_file(const char *name, size_t *len)
 // Compile an ATASCII source with the streaming Atari MC compiler.  The
 // compiler writes an XEX directly to its output channel.
 static int compile_native_mc(const char *atbname, const char *xexname,
-                             const char *error_data)
+                             const char *error_data, int fp)
 {
     size_t src_len = 0;
     char *src = read_whole_file(atbname, &src_len);
@@ -592,9 +593,10 @@ static int compile_native_mc(const char *atbname, const char *xexname,
         return -1;
     }
     raw_out_file = xex;
+    const char *compiler = fp ? fb_atari_mc_fp : fb_atari_mc_int;
     char out[8];
     size_t out_len = sizeof(out);
-    int e = run_atari_prog(fb_atari_mc_int, out, &out_len, src, src_len,
+    int e = run_atari_prog(compiler, out, &out_len, src, src_len,
                            200000000ULL, 0, NULL, 1, NULL, NULL, NULL);
     raw_out_file = NULL;
     if (fclose(xex))
@@ -602,7 +604,7 @@ static int compile_native_mc(const char *atbname, const char *xexname,
     free(src);
     if (e)
     {
-        fprintf(stderr, "%s: cannot execute MC compiler.\n", fb_atari_mc_int);
+        fprintf(stderr, "%s: cannot execute MC compiler.\n", compiler);
         return -1;
     }
 
@@ -903,7 +905,8 @@ enum tests {
     test_native = 16,
     test_compile_error = 32,
     test_editor = 64,
-    test_native_mc = 128
+    test_native_mc = 128,
+    test_native_mc_fp = 256
 };
 
 // Initial document specification for editor tests.
@@ -1138,6 +1141,8 @@ int fbtest(const char *fname)
                     test = test_cross | test_native | test_fp | test_int;
                 else if (!strcasecmp(tok, "mc"))
                     test |= test_native_mc;
+                else if (!strcasecmp(tok, "mcfp"))
+                    test |= test_native_mc_fp;
                 else if (!strcasecmp(tok, "editor"))
                     // Runs the IDE; the initial buffer comes from Document:
                     test = test_editor | test_fp;
@@ -1790,7 +1795,7 @@ int fbtest(const char *fname)
 
             if (verbose)
                 fprintf(stderr, "%s: compile int MC native\n", fname);
-            if (compile_native_mc(atbname, mcname, error_data))
+            if (compile_native_mc(atbname, mcname, error_data, 0))
             {
                 atari_mc = saved_atari_mc;
                 break;
@@ -1799,6 +1804,31 @@ int fbtest(const char *fname)
             {
                 if (verbose)
                     fprintf(stderr, "%s: run int MC native\n", fname);
+                if (run_test_xex(mcname, input_buf, expected_out, max_cycles, 0) ||
+                    check_test_files(fname, output_dir, checks, nchecks, exists, nexists))
+                {
+                    atari_mc = saved_atari_mc;
+                    break;
+                }
+            }
+            atari_mc = saved_atari_mc;
+        }
+        if (!mc_mode && (test & test_fp) && (test & test_native_mc_fp))
+        {
+            int saved_atari_mc = atari_mc;
+            atari_mc = 1;
+
+            if (verbose)
+                fprintf(stderr, "%s: compile fp MC native\n", fname);
+            if (compile_native_mc(atbname, mcname, error_data, 1))
+            {
+                atari_mc = saved_atari_mc;
+                break;
+            }
+            if (test & test_run)
+            {
+                if (verbose)
+                    fprintf(stderr, "%s: run fp MC native\n", fname);
                 if (run_test_xex(mcname, input_buf, expected_out, max_cycles, 0) ||
                     check_test_files(fname, output_dir, checks, nchecks, exists, nexists))
                 {
@@ -1944,7 +1974,7 @@ int fbtest(const char *fname)
 int main(int argc, char **argv)
 {
     int opt;
-    while ((opt = getopt(argc, argv, "hvc:i:f:l:a:k:C:M:")) != -1)
+    while ((opt = getopt(argc, argv, "hvc:i:f:l:a:k:C:M:N:")) != -1)
     {
         switch (opt)
         {
@@ -1956,12 +1986,13 @@ int main(int argc, char **argv)
                         " -c <compiler.xex>: Sets path of fp Atari compiler [%s]\n"
                         " -C <compiler.xex>: Sets path of int Atari compiler [%s]\n"
                         " -M <compiler.xex>: Sets path of int MC Atari compiler [%s]\n"
+                        " -N <compiler.xex>: Sets path of fp MC Atari compiler [%s]\n"
                         " -f <fp-compiler>: Sets path of cross-compiler [%s]\n"
                         " -l <lib-path>: Sets path for the libraries and includes [%s]\n"
                         " -a <ca65-path>: Sets path for the CA65 assembler [%s]\n"
                         " -k <ld65-path>: Sets path for the LD65 linker [%s]\n",
                         argv[0], fb_atari_comp_fp, fb_atari_comp_int,
-                        fb_atari_mc_int, fb_compiler,
+                        fb_atari_mc_int, fb_atari_mc_fp, fb_compiler,
                         fb_lib_path, ca65_path, ld65_path);
                 return 0;
             case 'v': // verbose
@@ -1981,6 +2012,10 @@ int main(int argc, char **argv)
                 break;
             case 'M': // atari MC compiler path
                 fb_atari_mc_int = optarg;
+                atari_mc = 1;
+                break;
+            case 'N': // atari FP MC compiler path
+                fb_atari_mc_fp = optarg;
                 atari_mc = 1;
                 break;
             case 'f': // cross-compiler path
