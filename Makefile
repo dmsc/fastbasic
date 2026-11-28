@@ -424,6 +424,7 @@ MC_FP_OBJS=$(MC_FP_AS_SRC:src/%.asm=build/obj/mc-fp/%.o)
 MC_COMP_AS_SRC=\
     src/mc-start.asm\
     src/fbcimc.asm\
+    src/mc-report.asm\
     src/parse.asm\
     src/actions.asm\
     src/errors.asm\

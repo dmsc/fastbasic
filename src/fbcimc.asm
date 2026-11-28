@@ -29,6 +29,8 @@
         .export         mc_label_order_base, mc_label_order_count
         .import         parser_start, parser_alloc_init
         .import         putc, EXE_END
+        .import         mc_report_str, mc_report_dec8, mc_report_dec16
+        .import         mc_report_hex8, mc_report_hex16
         .import         __HEAP_RUN__
         .importzp       buf_ptr, end_ptr, saved_cpu_stack
         .importzp       opos, var_count, label_count, linenum, bpos, bmax, prog_ptr
@@ -298,12 +300,12 @@ mc_compiler_start:
         ; Success: report the parser state for the conformance harness.
         lda     #<ok_msg
         ldy     #>ok_msg
-        jsr     print_str
+        jsr     mc_report_str
         lda     opos
-        jsr     print_hex8
+        jsr     mc_report_hex8
         lda     #<ok_ir
         ldy     #>ok_ir
-        jsr     print_str
+        jsr     mc_report_str
         lda     mc_ir_end
         sec
         sbc     #<__HEAP_RUN__
@@ -313,28 +315,28 @@ mc_compiler_start:
         sta     tmp2
         lda     tmp1
         ldx     tmp2
-        jsr     print_hex16
+        jsr     mc_report_hex16
         lda     #<ok_vars
         ldy     #>ok_vars
-        jsr     print_str
+        jsr     mc_report_str
         lda     var_count
-        jsr     print_hex8
+        jsr     mc_report_hex8
         lda     #<ok_labels
         ldy     #>ok_labels
-        jsr     print_str
+        jsr     mc_report_str
         lda     label_count
-        jsr     print_hex8
+        jsr     mc_report_hex8
         lda     #<ok_glabels
         ldy     #>ok_glabels
-        jsr     print_str
+        jsr     mc_report_str
         lda     mc_global_labels
-        jsr     print_hex8
+        jsr     mc_report_hex8
         lda     #<ok_refs
         ldy     #>ok_refs
-        jsr     print_str
+        jsr     mc_report_str
         lda     mc_ref_count
         ldx     mc_ref_count+1
-        jsr     print_hex16
+        jsr     mc_report_hex16
         lda     #$9B
         jsr     putc
         jmp     mc_exit
@@ -342,7 +344,7 @@ mc_compiler_start:
 mc_io_error_msg:
         lda     #<err_io_msg
         ldy     #>err_io_msg
-        jsr     print_str
+        jsr     mc_report_str
         lda     #$9B
         jsr     putc
         jmp     mc_exit
@@ -350,7 +352,7 @@ mc_io_error_msg:
 mc_nomem:
         lda     #<err_nomem_msg
         ldy     #>err_nomem_msg
-        jsr     print_str
+        jsr     mc_report_str
         lda     #$9B
         jsr     putc
         jmp     mc_exit
@@ -364,15 +366,15 @@ mc_data_error:
 mc_error:
         lda     #<err_line
         ldy     #>err_line
-        jsr     print_str
+        jsr     mc_report_str
         lda     linenum
         ldx     linenum+1
-        jsr     print_dec16
+        jsr     mc_report_dec16
         lda     #<err_pos
         ldy     #>err_pos
-        jsr     print_str
+        jsr     mc_report_str
         lda     bmax
-        jsr     print_dec8
+        jsr     mc_report_dec8
         lda     #$9B
         jsr     putc
 mc_exit:
@@ -413,19 +415,19 @@ mc_convert_labels:
 .ifdef MC_LABEL_DEBUG
         lda     #<dbg_c
         ldy     #>dbg_c
-        jsr     print_str
+        jsr     mc_report_str
         lda     mc_laddr_start
         ldx     mc_laddr_start+1
-        jsr     print_hex16
+        jsr     mc_report_hex16
         lda     #' '
         jsr     putc
         lda     mem_end
         ldx     mem_end+1
-        jsr     print_hex16
+        jsr     mc_report_hex16
         lda     #' '
         jsr     putc
         lda     label_count
-        jsr     print_hex8
+        jsr     mc_report_hex8
         lda     #$9B
         jsr     putc
 .endif
@@ -1219,7 +1221,7 @@ dump_item_loop:
         lda     #'L'
         jsr     putc
         lda     mc_w_label
-        jsr     print_hex8
+        jsr     mc_report_hex8
         lda     #' '
         jsr     putc
         jmp     dump_item_next
@@ -1227,7 +1229,7 @@ dump_item_token:
         lda     #'T'
         jsr     putc
         lda     mc_w_tok
-        jsr     print_hex8
+        jsr     mc_report_hex8
 .ifdef MC_DUMP_OPERANDS
         jsr     mc_dump_operands
 .endif
@@ -1280,7 +1282,7 @@ dump_ops_byte:
         ldy     mc_dump_i
         iny
         lda     (move_source),y
-        jsr     print_hex8
+        jsr     mc_report_hex8
         inc     mc_dump_i
         jmp     dump_ops_loop
 dump_ops_string:
@@ -1288,7 +1290,7 @@ dump_ops_string:
         jsr     putc
         ldy     #1
         lda     (move_source),y
-        jsr     print_hex8
+        jsr     mc_report_hex8
         sta     mc_dump_size
         lda     #2
         sta     mc_dump_i
@@ -1299,7 +1301,7 @@ dump_ops_str_loop:
         jsr     putc
         ldy     mc_dump_i
         lda     (move_source),y
-        jsr     print_hex8
+        jsr     mc_report_hex8
         inc     mc_dump_i
         dec     mc_dump_size
         jmp     dump_ops_str_loop
@@ -1328,7 +1330,7 @@ ord_loop:
         cpy     mc_label_order_count
         beq     ord_done
         lda     (tmp1),y
-        jsr     print_hex8
+        jsr     mc_report_hex8
         iny
         jmp     ord_loop
 ord_done:
@@ -1346,7 +1348,7 @@ walk_loop:
         lda     #'L'
         jsr     putc
         lda     mc_w_label
-        jsr     print_hex8
+        jsr     mc_report_hex8
         lda     #' '
         jsr     putc
         jmp     walk_next
@@ -1354,7 +1356,7 @@ walk_token:
         lda     #'T'
         jsr     putc
         lda     mc_w_tok
-        jsr     print_hex8
+        jsr     mc_report_hex8
         lda     #' '
         jsr     putc
 walk_next:
@@ -1371,31 +1373,31 @@ mc_dump_layout:
         jsr     putc
         lda     mc_ir_end
         ldx     mc_ir_end+1
-        jsr     print_hex16
+        jsr     mc_report_hex16
         lda     #' '
         jsr     putc
         lda     mc_target_base
         ldx     mc_target_base+1
-        jsr     print_hex16
+        jsr     mc_report_hex16
         lda     #' '
         jsr     putc
         lda     mc_ref_base
         ldx     mc_ref_base+1
-        jsr     print_hex16
+        jsr     mc_report_hex16
         lda     #' '
         jsr     putc
         lda     mc_label_order_base
         ldx     mc_label_order_base+1
-        jsr     print_hex16
+        jsr     mc_report_hex16
         lda     #' '
         jsr     putc
         lda     mc_tables_end
         ldx     mc_tables_end+1
-        jsr     print_hex16
+        jsr     mc_report_hex16
         lda     #' '
         jsr     putc
         lda     mc_m_rule
-        jsr     print_hex8
+        jsr     mc_report_hex8
         lda     #$9B
         jsr     putc
         rts
@@ -1414,14 +1416,14 @@ dump_tloop:
         beq     dump_refs
         lda     #<dump_t
         ldy     #>dump_t
-        jsr     print_str
+        jsr     mc_report_str
         lda     mc_patch
-        jsr     print_hex8
+        jsr     mc_report_hex8
         lda     #' '
         jsr     putc
         ldy     #2
         lda     (move_source),y
-        jsr     print_hex8
+        jsr     mc_report_hex8
         lda     #' '
         jsr     putc
         ldy     #0
@@ -1431,7 +1433,7 @@ dump_tloop:
         lda     (move_source),y
         tax
         pla
-        jsr     print_hex16
+        jsr     mc_report_hex16
         lda     #$9B
         jsr     putc
         clc
@@ -1458,7 +1460,7 @@ dump_rloop:
         beq     dump_done
         lda     #<dump_r
         ldy     #>dump_r
-        jsr     print_str
+        jsr     mc_report_str
         ldy     #0
         lda     (move_source),y
         pha
@@ -1466,12 +1468,12 @@ dump_rloop:
         lda     (move_source),y
         tax
         pla
-        jsr     print_hex16
+        jsr     mc_report_hex16
         lda     #' '
         jsr     putc
         ldy     #2
         lda     (move_source),y
-        jsr     print_hex8
+        jsr     mc_report_hex8
         lda     #$9B
         jsr     putc
         clc
@@ -1500,7 +1502,7 @@ mc_dump_ir:
         sta     move_source+1
         ldy     #0
 :       lda     (move_source),y
-        jsr     print_hex8
+        jsr     mc_report_hex8
         lda     #' '
         jsr     putc
         iny
@@ -1510,88 +1512,6 @@ mc_dump_ir:
         jsr     putc
         rts
 .endif
-
-; Print a null-terminated string at AY.  putc preserves Y.
-print_str:
-        sta     tmp1
-        sty     tmp1+1
-        ldy     #0
-:       lda     (tmp1), y
-        beq     :+
-        jsr     putc
-        iny
-        bne     :-
-:       rts
-
-; Print A as an unsigned decimal number.
-print_dec8:
-        ldx     #0
-        ; Fall through
-
-; Print A (low) and X (high) as an unsigned decimal number.
-print_dec16:
-        sta     tmp1
-        stx     tmp1+1
-        ldy     #0
-dec_div:
-        lda     #0
-        sta     tmp2
-        ldx     #16
-:       asl     tmp1
-        rol     tmp1+1
-        rol     tmp2
-        lda     tmp2
-        cmp     #10
-        bcc     :+
-        sbc     #10
-        sta     tmp2
-        inc     tmp1
-:       dex
-        bne     :--
-        lda     tmp2
-        pha
-        iny
-        lda     tmp1
-        ora     tmp1+1
-        bne     dec_div
-dec_print:
-        pla
-        clc
-        adc     #'0'
-        jsr     putc
-        dey
-        bne     dec_print
-        rts
-
-; Print one byte as two hex digits.
-print_hex8:
-        pha
-        lsr
-        lsr
-        lsr
-        lsr
-        jsr     print_nibble
-        pla
-        and     #$0F
-        jsr     print_nibble
-        rts
-
-; Print A (low) and X (high) as four hex digits.
-print_hex16:
-        pha
-        txa
-        jsr     print_hex8
-        pla
-        jsr     print_hex8
-        rts
-
-print_nibble:
-        clc
-        adc     #$30
-        cmp     #$3A
-        bcc     :+
-        adc     #$06
-:       jmp     putc
 
 ;----------------------------------------------------------------------
 ; mc_next_line: present the next source line to the parser.
@@ -2851,15 +2771,15 @@ mc_write_xex:
 xex_error_badlab:
         lda     #<xex_bad_label
         ldy     #>xex_bad_label
-        jsr     print_str
+        jsr     mc_report_str
         lda     mc_err_tok
-        jsr     print_hex8
+        jsr     mc_report_hex8
         lda     #' '
         jsr     putc
         lda     mc_err_hi
-        jsr     print_hex8
+        jsr     mc_report_hex8
         lda     mc_err_lo
-        jsr     print_hex8
+        jsr     mc_report_hex8
         lda     #$9B
         jsr     putc
         rts
@@ -2870,9 +2790,9 @@ xex_error_fixfull:
 xex_error_undef:
         lda     #<xex_undef_label
         ldy     #>xex_undef_label
-        jsr     print_str
+        jsr     mc_report_str
         lda     mc_err_tok
-        jsr     print_hex8
+        jsr     mc_report_hex8
         lda     #$9B
         jsr     putc
         rts
@@ -2883,9 +2803,9 @@ xex_error_data:
 xex_error_token:
         lda     #<xex_bad_token
         ldy     #>xex_bad_token
-        jsr     print_str
+        jsr     mc_report_str
         lda     mc_err_tok
-        jsr     print_hex8
+        jsr     mc_report_hex8
         lda     #$9B
         jsr     putc
         rts
@@ -2893,7 +2813,7 @@ xex_error_link:
         lda     #<xex_unsupported
         ldy     #>xex_unsupported
 xex_error_msg:
-        jsr     print_str
+        jsr     mc_report_str
         lda     #$9B
         jsr     putc
         rts
