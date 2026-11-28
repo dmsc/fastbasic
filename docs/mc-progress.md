@@ -1757,6 +1757,12 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
 - Folded trailing `$9B` characters into counted banner, file-error, and
   codegen-error messages, removing separate `putc` calls. This saves 22 MCGEN
   bytes per production compiler.
+- Reworked XEX writing around chunk-header tables and one byte-copy loop.
+  The main `$2000` chunk is written first so the loader's run address is the
+  generated program; interpreter and optional DATA chunks follow without
+  redundant `$FFFF` separators. Loaded memory and run address are unchanged.
+  Generated files shrink by 2 bytes without DATA and 4 bytes with DATA; the
+  compiler saves a further 77 MCGEN bytes.
 - Unsupported tokens, bad label operands, and undefined code labels now all
   report `internal error`. DATA overflow reuses `program too large for MC`;
   branch-fixup overflow keeps its dedicated message. Diagnostic-only token and
@@ -1765,6 +1771,6 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
   46 cases each; corpus 14, parser 139, simple peephole 46, FOR 17, constant
   propagation 3, and all eight unit binaries pass. PI, SIEVE, and POKE output
   remains byte-identical.
-- Final maps: integer `CODE $3C8D`, `MCGEN $14FE`, `BSS $0AAE`, `HEAP $8E00`;
-  FP `CODE $3F21`, `MCGEN $1525`, `BSS $0AAF`, `HEAP $9500`. The FP heap remains
+- Final maps: integer `CODE $3C8D`, `MCGEN $14B1`, `BSS $0AAE`, `HEAP $8E00`;
+  FP `CODE $3F21`, `MCGEN $14D8`, `BSS $0AAF`, `HEAP $9500`. The FP heap remains
   below the `$9A4C` Phase 4 gate.

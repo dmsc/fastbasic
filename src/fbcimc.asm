@@ -2686,122 +2686,43 @@ xex_error_fixfull:
 xex_error_msg:
         jsr     EXE_PRINT_STR
         rts
+
+; AX -> four-byte start/end address pair.
+xex_write_header:
+        sta     tmp1
+        stx     tmp1+1
+        ldy     #0
+:       lda     (tmp1),y
+        jsr     putc
+        iny
+        cpy     #4
+        bne     :-
+        rts
+
 xex_write_start:
 .ifdef MC_FILE_IO
         jsr     mc_open_output
 .endif
 
-        ; Data chunk at $3800 first, so the runtime chunk remains the last
-        ; loaded chunk and the loader starts at $2000.  $3800 is above the
-        ; maximum generated code (4 KB at $267E) and below the array heap.
-        lda     mc_data_len
-        ora     mc_data_len+1
-        beq     xex_no_data
+        ; Only the first chunk needs the $FFFF separator.  The main chunk is
+        ; first because the loader uses the first load address as run address.
         lda     #$FF
         jsr     putc
         lda     #$FF
         jsr     putc
-        lda     #$00
-        jsr     putc
-        lda     #$38
-        jsr     putc
-        clc
-        lda     #$00
-        adc     mc_data_len
-        sta     tmp1
-        lda     #$38
-        adc     mc_data_len+1
-        sta     tmp2
-        sec
-        lda     tmp1
-        sbc     #1
-        jsr     putc
-        lda     tmp2
-        sbc     #0
-        jsr     putc
-        lda     #<mc_data_buf
-        sta     move_source
-        lda     #>mc_data_buf
-        sta     move_source+1
-        lda     mc_data_len
-        sta     mc_xex_left
-        lda     mc_data_len+1
-        sta     mc_xex_left+1
-        ldy     #0
-xex_data_loop:
-        lda     mc_xex_left
-        ora     mc_xex_left+1
-        beq     xex_no_data
-        lda     (move_source),y
-        jsr     putc
-        inc     move_source
-        bne     :+
-        inc     move_source+1
-:       lda     mc_xex_left
-        bne     :+
-        dec     mc_xex_left+1
-:       dec     mc_xex_left
-        jmp     xex_data_loop
-xex_no_data:
 
-        ; INTERP code is linked at $0080.  Emit it before the final main
-        ; chunk so that the main chunk remains the loader's run address.
-        lda     #$FF
-        jsr     putc
-        lda     #$FF
-        jsr     putc
-        lda     #<__INTERP_RUN__
-        jsr     putc
-        lda     #>__INTERP_RUN__
-        jsr     putc
-        lda     #<(__INTERP_RUN__ + __INTERP_SIZE__ - 1)
-        jsr     putc
-        lda     #>(__INTERP_RUN__ + __INTERP_SIZE__ - 1)
-        jsr     putc
-        lda     #<__INTERP_RUN__
-        sta     move_source
-        lda     #>__INTERP_RUN__
-        sta     move_source+1
-        lda     #<__INTERP_SIZE__
-        sta     mc_xex_left
-        ldy     #0
-xex_interp_loop:
-        lda     mc_xex_left
-        beq     xex_interp_done
-        lda     (move_source),y
-        jsr     putc
-        iny
-        dec     mc_xex_left
-        jmp     xex_interp_loop
-xex_interp_done:
-
-        ; Single chunk $2000 .. code_end.  A single chunk makes the loader
-        ; execute start at $2000; the generated code follows the runtime at
-        ; the compiler's bytecode_start address.
+        ; Main chunk $2000 .. code_end.  The generated code follows the
+        ; compiler runtime at bytecode_start.
         lda     mc_code_ptr
-        sta     tmp1
-        lda     mc_code_ptr+1
-        sta     tmp2
         sec
-        lda     tmp1
         sbc     #1
-        sta     mc_xex_left
-        lda     tmp2
+        sta     xex_main_header+2
+        lda     mc_code_ptr+1
         sbc     #0
-        sta     mc_xex_left+1
-
-        lda     #$FF
-        jsr     putc
-        lda     #$FF
-        jsr     putc
-        lda     #$00
-        jsr     putc
-        lda     #$20
-        jsr     putc
-        lda     mc_xex_left
-        jsr     putc
-        lda     mc_xex_left+1
-        jsr     putc
+        sta     xex_main_header+3
+        lda     #<xex_main_header
+        ldx     #>xex_main_header
+        jsr     xex_write_header
 
         lda     #<__RUNTIME_LOAD__
         sta     move_source
@@ -2841,31 +2762,86 @@ xex_code_bytes:
         lda     mc_code_ptr+1
         sbc     #>bytecode_start
         sta     mc_xex_left+1
-        ldy     #0
-xex_code_loop:
-        lda     mc_xex_left
-        ora     mc_xex_left+1
+        jsr     xex_write_bytes
+
+        ; Interpreter chunk at $0080.
+        lda     #<xex_interp_header
+        ldx     #>xex_interp_header
+        jsr     xex_write_header
+        lda     #<__INTERP_RUN__
+        sta     move_source
+        lda     #>__INTERP_RUN__
+        sta     move_source+1
+        lda     #<__INTERP_SIZE__
+        sta     mc_xex_left
+        lda     #>__INTERP_SIZE__
+        sta     mc_xex_left+1
+        jsr     xex_write_bytes
+
+        ; Optional DATA chunk at $3800.
+        lda     mc_data_len
+        ora     mc_data_len+1
         beq     xex_done
-        lda     (move_source),y
-        jsr     putc
-        inc     move_source
-        bne     :+
-        inc     move_source+1
-:       lda     mc_xex_left
-        bne     :+
-        dec     mc_xex_left+1
-:       dec     mc_xex_left
-        jmp     xex_code_loop
+        ; Header end = $3800 + length - 1 = length + $37FF.
+        lda     mc_data_len
+        clc
+        adc     #$FF
+        sta     xex_data_header+2
+        lda     mc_data_len+1
+        adc     #$37
+        sta     xex_data_header+3
+        lda     #<xex_data_header
+        ldx     #>xex_data_header
+        jsr     xex_write_header
+        lda     #<mc_data_buf
+        sta     move_source
+        lda     #>mc_data_buf
+        sta     move_source+1
+        lda     mc_data_len
+        sta     mc_xex_left
+        lda     mc_data_len+1
+        sta     mc_xex_left+1
+        jsr     xex_write_bytes
+
 xex_done:
 .ifdef MC_FILE_IO
         jsr     mc_close_output
 .endif
         rts
 
+; Copy mc_xex_left bytes from move_source.  A separate pointer is required
+; because the interpreter chunk contains move_source itself.  Y stays zero;
+; putc preserves Y.
+xex_write_bytes:
+        lda     move_source
+        sta     tmp1
+        lda     move_source+1
+        sta     tmp1+1
+        ldy     #0
+xex_bytes_loop:
+        lda     (tmp1),y
+        jsr     putc
+        inc     tmp1
+        bne     :+
+        inc     tmp1+1
+:       lda     mc_xex_left
+        bne     :+
+        dec     mc_xex_left+1
+:       dec     mc_xex_left
+        lda     mc_xex_left
+        ora     mc_xex_left+1
+        bne     xex_bytes_loop
+        rts
+
 ; Code-generation error messages in runtime counted-string format.
 xex_internal:  .byte 15, "internal error", $9B
 xex_too_large: .byte 25, "program too large for MC", $9B
 xex_fix_full:  .byte 23, "too many branch fixups", $9B
+
+; Main, interpreter, and DATA chunk headers.
+xex_main_header:   .word __RUNTIME_LOAD__, 0
+xex_interp_header: .word __INTERP_RUN__, __INTERP_RUN__ + __INTERP_SIZE__ - 1
+xex_data_header:   .word $3800, 0
 .endif
 
 
