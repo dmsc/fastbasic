@@ -2381,30 +2381,32 @@ move_down_loop:
 move_down_done:
         rts
 
-; Add signed delta in mc_m_delta to tmp2.
+; Add signed delta in mc_m_delta to AX and return the result in AX.
 mc_add_delta:
+        sta     tmp2
         lda     mc_m_delta
         bmi     add_delta_neg
         clc
-        lda     tmp2
-        adc     mc_m_delta
+        adc     tmp2
         sta     tmp2
-        lda     tmp2+1
+        txa
         adc     #0
-        sta     tmp2+1
+        tax
+        lda     tmp2
         rts
 add_delta_neg:
         eor     #$FF
         clc
         adc     #1
-        sta     mc_m_pat_left
+        sta     tmp3
         sec
         lda     tmp2
-        sbc     mc_m_pat_left
+        sbc     tmp3
         sta     tmp2
-        lda     tmp2+1
+        txa
         sbc     #0
-        sta     tmp2+1
+        tax
+        lda     tmp2
         rts
 
 ; Shift target offsets at or after old_end.
@@ -2432,13 +2434,17 @@ target_loop:
         lda     tmp2+1
         sbc     mc_m_old_end+1
         bcc     target_next
+        ; X is the label index; preserve it across the AX arithmetic call.
+        stx     mc_m_tmp
+        lda     tmp2
+        ldx     tmp2+1
         jsr     mc_add_delta
         ldy     #0
-        lda     tmp2
         sta     (tmp1),y
         iny
-        lda     tmp2+1
+        txa
         sta     (tmp1),y
+        ldx     mc_m_tmp
 target_next:
         clc
         lda     tmp1
@@ -2451,67 +2457,50 @@ target_next:
 target_done:
         rts
 
-; Shift all table pointers and lengths by signed delta.
+; Shift all heap pointers and the cached IR length by signed delta.
+;
+; mc_ir_end:          end of the relocated IR in the compiler heap
+; mc_target_base:     base of the three-byte label target table
+; mc_ref_base:        base of the reference/fixup table
+; mc_label_order_base: base of the label-order byte list
+; mc_tables_end:      end of all IR and metadata tables in the heap
+; mc_w_ir_len:        cached IR length used by the walker
 mc_shift_state:
         lda     mc_ir_end
-        sta     tmp2
-        lda     mc_ir_end+1
-        sta     tmp2+1
+        ldx     mc_ir_end+1
         jsr     mc_add_delta
-        lda     tmp2
         sta     mc_ir_end
-        lda     tmp2+1
-        sta     mc_ir_end+1
+        stx     mc_ir_end+1
 
         lda     mc_target_base
-        sta     tmp2
-        lda     mc_target_base+1
-        sta     tmp2+1
+        ldx     mc_target_base+1
         jsr     mc_add_delta
-        lda     tmp2
         sta     mc_target_base
-        lda     tmp2+1
-        sta     mc_target_base+1
+        stx     mc_target_base+1
 
         lda     mc_ref_base
-        sta     tmp2
-        lda     mc_ref_base+1
-        sta     tmp2+1
+        ldx     mc_ref_base+1
         jsr     mc_add_delta
-        lda     tmp2
         sta     mc_ref_base
-        lda     tmp2+1
-        sta     mc_ref_base+1
+        stx     mc_ref_base+1
 
         lda     mc_label_order_base
-        sta     tmp2
-        lda     mc_label_order_base+1
-        sta     tmp2+1
+        ldx     mc_label_order_base+1
         jsr     mc_add_delta
-        lda     tmp2
         sta     mc_label_order_base
-        lda     tmp2+1
-        sta     mc_label_order_base+1
+        stx     mc_label_order_base+1
 
         lda     mc_tables_end
-        sta     tmp2
-        lda     mc_tables_end+1
-        sta     tmp2+1
+        ldx     mc_tables_end+1
         jsr     mc_add_delta
-        lda     tmp2
         sta     mc_tables_end
-        lda     tmp2+1
-        sta     mc_tables_end+1
+        stx     mc_tables_end+1
 
         lda     mc_w_ir_len
-        sta     tmp2
-        lda     mc_w_ir_len+1
-        sta     tmp2+1
+        ldx     mc_w_ir_len+1
         jsr     mc_add_delta
-        lda     tmp2
         sta     mc_w_ir_len
-        lda     tmp2+1
-        sta     mc_w_ir_len+1
+        stx     mc_w_ir_len+1
         rts
 
 ; vi:syntax=asm_ca65
