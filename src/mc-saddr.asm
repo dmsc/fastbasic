@@ -24,6 +24,9 @@
         .import         mc_walk_first, mc_walk_next
         .importzp       mc_w_off, mc_w_tok
         .importzp       TOK_POKE, TOK_DPOKE, TOK_NUM_POKE, TOK_BYTE_POKE
+.ifdef FASTBASIC_FP
+        .importzp       TOK_FP_STORE
+.endif
         .importzp       TOK_COPY_STR, TOK_INC, TOK_DEC, TOK_END
         .importzp       TOK_SADDR, TOK_VAR_SADDR, TOK_ADD_VAR_SADDR
         .importzp       TOK_PUSH_SADDR, TOK_POP_SADDR
@@ -115,6 +118,10 @@ saddr_loop:
         beq     saddr_clear
         cmp     #TOK_BYTE_POKE
         beq     saddr_clear
+.ifdef FASTBASIC_FP
+        cmp     #TOK_FP_STORE
+        beq     saddr_clear
+.endif
         cmp     #TOK_COPY_STR
         beq     saddr_clear
         cmp     #TOK_INC
