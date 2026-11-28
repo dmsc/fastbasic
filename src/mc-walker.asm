@@ -99,14 +99,17 @@ sort_outer:
         sta     mc_sort_off+1
         ldy     mc_sort_i
 sort_inner:
+        ; Y is the insertion slot; compare the item immediately before it.
+        sty     mc_sort_j
         dey
         lda     (move_source),y
-        sty     mc_sort_j
         jsr     mc_order_offset
+        ; Low-first 16-bit compare; CPX supplies the borrow for SBC.
         cpx     mc_sort_off
         sbc     mc_sort_off+1
         ldy     mc_sort_j
-        bcc     sort_place_after
+        bcc     sort_place
+        dey
         lda     (move_source),y
         iny
         sta     (move_source),y
@@ -115,16 +118,12 @@ sort_inner:
 sort_place:
         pla
         sta     (move_source),y
-        jmp     sort_next
-sort_place_after:
-        iny
-        pla
-        sta     (move_source),y
 sort_next:
         ldy     mc_sort_i
         iny
         cpy     mc_label_order_count
         bcc     sort_outer
+sort_done:
         rts
 
 ; A = label number; returns A = high byte, X = low byte of the target offset.
@@ -146,7 +145,6 @@ skip2:  lda     (tmp1),y
         tax
         iny
         lda     (tmp1),y
-sort_done:
         rts
 
 ;----------------------------------------------------------------------
