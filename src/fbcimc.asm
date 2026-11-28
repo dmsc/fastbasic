@@ -84,6 +84,8 @@ MC_VAR_PAGE = $A100
         .importzp       TOK_USR_ADDR, TOK_USR_CALL
 .ifdef FASTBASIC_FP
         .importzp       TOK_FLOAT
+        .import         mc_fp_const
+        .export         mc_gen_float
 .endif
         .import         mc_repl_tab_l, mc_repl_tab_h
         .export         mc_repl_byte, mc_repl_lo, mc_repl_hi, mc_repl_word
@@ -2472,6 +2474,26 @@ mc_gen_usr_call:
         lda     #>(bytecode_start + 8)
         jsr     mc_emit_code
         jmp     mc_gen_next
+.ifdef FASTBASIC_FP
+mc_gen_float:
+        ; JSR mc_fp_const followed by the six encoded FP bytes in the IR.
+        lda     #$20
+        jsr     mc_emit_code
+        lda     #<mc_fp_const
+        jsr     mc_emit_code
+        lda     #>mc_fp_const
+        jsr     mc_emit_code
+        ldx     #1
+mc_gen_float_loop:
+        txa
+        tay
+        jsr     mc_code_operand
+        jsr     mc_emit_code
+        inx
+        cpx     #7
+        bne     mc_gen_float_loop
+        jmp     mc_gen_next
+.endif
 mc_var_addr:
         asl
         sta     tmp1
