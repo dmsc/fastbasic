@@ -64,7 +64,6 @@ mc_for_step:    .res    1
 mc_for_step_val: .res   2
 mc_for_step_var: .res   1
 mc_for_step_is_var: .res 1
-mc_for_check_var: .res  1
 mc_for_cleanup: .res    64
 mc_for_cleanup_count: .res 1
 mc_for_cleanup_overflow: .res 1
@@ -469,44 +468,6 @@ for_cleanup_next:
 ; Apply a range replacement.  mc_m_start/end and mc_new_ir/new_len set.
 mc_for_apply:
         jsr     mc_apply_rule
-        rts
-
-;;; Carry set when the current body token may write the limit variable.
-mc_for_check_write:
-        lda     mc_w_tok
-        cmp     #TOK_CALL
-        bne     :+
-        sec
-        rts
-:
-        ldx     mc_w_tok
-        lda     mc_tok_varn0,x
-        cmp     #$FF
-        beq     for_wcheck_v1
-        jsr     mc_cp_get_varn
-        cmp     mc_for_check_var
-        bne     for_wcheck_v1
-        lda     mc_w_tok
-        jsr     mc_for_is_store0
-        beq     for_wcheck_yes
-for_wcheck_v1:
-        lda     mc_w_tok
-        cmp     #TOK_ADD_VAR_STORE
-        beq     :+
-        cmp     #TOK_SUB_VAR_STORE
-        bne     for_wcheck_no
-:       ldx     mc_w_tok
-        lda     mc_tok_varn1,x
-        cmp     #$FF
-        beq     for_wcheck_no
-        jsr     mc_cp_get_varn
-        cmp     mc_for_check_var
-        beq     for_wcheck_yes
-for_wcheck_no:
-        clc
-        rts
-for_wcheck_yes:
-        sec
         rts
 
 mc_for_rewrite:
