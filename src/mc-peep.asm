@@ -405,8 +405,11 @@ unused_clear_loop:
         jsr     mc_label_target_ptr
         ldy     #2
         lda     (tmp1),y
+        cmp     #$FE
+        beq     unused_clear_next
         and     #$7F
         sta     (tmp1),y
+unused_clear_next:
         inx
         jmp     unused_clear_loop
 unused_clear_done:
@@ -458,6 +461,8 @@ unused_drop_loop:
         jsr     mc_label_target_ptr
         ldy     #2
         lda     (tmp1),y
+        cmp     #$FE
+        beq     unused_drop_next
         cmp     #$80
         bcc     :+
         and     #$7F
