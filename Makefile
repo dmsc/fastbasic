@@ -338,8 +338,7 @@ A5200_AS_SRC=\
 # Machine-code runtime variant: same sources as the normal XEX runtime,
 # without cartridge.asm.  Tokens handled by inline templates are marked with
 # deftoken (not exported as EXE_* in MC mode); their source files are removed
-# here when the file has no other needed export.  The generic call shim is
-# only included when FB_MC_SHIM=1 is requested.
+# here when the file has no other needed export.
 MC_EXCLUDE_AS_SRC=\
     src/interp/addsub.asm\
     src/interp/bitand.asm\
@@ -373,11 +372,6 @@ MC_INT_AS_SRC=\
 MC_FP_AS_SRC=\
     src/standalone.asm\
     $(filter-out $(MC_EXCLUDE_AS_SRC),$(A800_FP_AS_SRC))
-
-ifeq ($(FB_MC_SHIM),1)
-MC_INT_AS_SRC += src/interp/mc_call.asm
-MC_FP_AS_SRC += src/interp/mc_call.asm
-endif
 
 # Folders with MC assembly sources
 MC_AS_FOLDERS=\

@@ -1751,6 +1751,9 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
   `mc-debug.asm`; the unit-test harness has its own status-byte formatter.
   The parse-only conformance summary is decimal, and its label-free check was
   updated accordingly.
+- Removed the unused `src/interp/mc_call.asm` generic shim and its
+  `FB_MC_SHIM` build hook. Generated MC output has no `MC_CALL` references;
+  stale shim objects remain listed for cleanup.
 - Unsupported tokens, bad label operands, and undefined code labels now all
   report `internal error`. DATA overflow reuses `program too large for MC`;
   branch-fixup overflow keeps its dedicated message. Diagnostic-only token and
