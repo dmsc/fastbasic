@@ -306,6 +306,18 @@ while [ "$i" -lt 100 ]; do
 done
 run_case fixups100 "$fixup_src" "$fixup_expect"
 
+highlabel_src="POKE 80,1
+"
+highlabel_expect=
+i=0
+while [ "$i" -lt 70 ]; do
+    highlabel_src="${highlabel_src}IF PEEK(80) THEN ? 1
+"
+    highlabel_expect="${highlabel_expect}319b"
+    i=$((i + 1))
+done
+run_case highlabels70 "$highlabel_src" "$highlabel_expect"
+
 code_overflow_src=
 i=0
 while [ "$i" -lt 600 ]; do

@@ -54,8 +54,6 @@ mc_w_label:     .res    1
 mc_w_ir_len:    .res    2
 mc_sort_i:      .res    1
 mc_sort_j:      .res    1
-mc_sort_id:     .res    1
-mc_sort_tmp:    .res    1
 mc_sort_off:    .res    2
 
         .segment "MCGEN"
@@ -84,84 +82,69 @@ mc_walk_first:
 mc_sort_label_order:
         lda     mc_label_order_count
         cmp     #2
-        bcs     :+
-        rts
-:       lda     mc_label_order_base
+        bcc     sort_done
+        lda     mc_label_order_base
         sta     move_source
         lda     mc_label_order_base+1
         sta     move_source+1
-        lda     #1
-        sta     mc_sort_i
+        ldy     #1
 sort_outer:
-        lda     mc_sort_i
-        cmp     mc_label_order_count
-        bcs     sort_done
-        ldy     mc_sort_i
         lda     (move_source),y
-        sta     mc_sort_id
+        sty     mc_sort_i
+        pha
         jsr     mc_order_offset
-        lda     tmp2
-        sta     mc_sort_off
-        lda     tmp3
+        stx     mc_sort_off
         sta     mc_sort_off+1
-        lda     mc_sort_i
-        sta     mc_sort_j
+        ldy     mc_sort_i
 sort_inner:
-        lda     mc_sort_j
-        beq     sort_place
-        ldy     mc_sort_j
         dey
         lda     (move_source),y
+        sty     mc_sort_j
         jsr     mc_order_offset
-        lda     tmp2
-        cmp     mc_sort_off
-        lda     tmp3
+        cpx     mc_sort_off
         sbc     mc_sort_off+1
-        bcc     sort_place
         ldy     mc_sort_j
-        dey
+        bcc     sort_place_after
         lda     (move_source),y
         iny
         sta     (move_source),y
-        dec     mc_sort_j
-        jmp     sort_inner
+        dey
+        bne     sort_inner
 sort_place:
-        ldy     mc_sort_j
-        lda     mc_sort_id
+        pla
         sta     (move_source),y
-        inc     mc_sort_i
-        jmp     sort_outer
-sort_done:
+        jmp     sort_next
+sort_place_after:
+        iny
+        pla
+        sta     (move_source),y
+sort_next:
+        ldy     mc_sort_i
+        iny
+        cpy     mc_label_order_count
+        bcc     sort_outer
         rts
 
-; A = label number; returns its target offset in tmp2/tmp3.
+; A = label number; returns A = high byte, X = low byte of the target offset.
 mc_order_offset:
-        sta     mc_sort_tmp
-        sta     tmp1
-        lda     #0
-        sta     tmp1+1
-        asl     tmp1
-        rol     tmp1+1
-        lda     tmp1
-        clc
-        adc     mc_sort_tmp
-        sta     tmp1
-        lda     tmp1+1
-        adc     #0
-        sta     tmp1+1
-        clc
-        lda     mc_target_base
+        ldy     mc_target_base
+        sty     tmp1
+        ldy     mc_target_base+1
+        sty     tmp1+1
+        tay
+        asl
+        bcc     skip1
+        inc     tmp1+1
+skip1:  clc
         adc     tmp1
         sta     tmp1
-        lda     mc_target_base+1
-        adc     tmp1+1
-        sta     tmp1+1
-        ldy     #0
-        lda     (tmp1),y
-        sta     tmp2
+        bcc     skip2
+        inc     tmp1+1
+skip2:  lda     (tmp1),y
+        tax
         iny
         lda     (tmp1),y
-        sta     tmp3
+sort_done:
         rts
 
 ;----------------------------------------------------------------------
