@@ -52,6 +52,7 @@ CA65_MC_INT_FLAGS=$(CA65_MC_FLAGS) -I build/gen/int
 
 # Flags for the LD65 linker
 LD65_FLAGS=-Ccompiler/fastbasic.cfg
+LD65_MC_FLAGS=-Ccompiler/fastbasic-mc.cfg
 
 # Flags added to C++ sources for Floating Point / Integer compilers:
 FB_CXX=-Isrc/compiler
@@ -464,6 +465,7 @@ COMPILER_COMMON=\
 	 $(LIB_ROM_FP)\
 	 $(LIB_A5200)\
 	 build/compiler/fastbasic.cfg\
+	 build/compiler/fastbasic-mc.cfg\
 	 build/compiler/fastbasic-a5200.cfg\
 	 build/compiler/fastbasic-cart.cfg\
 	 build/compiler/USAGE.md\
