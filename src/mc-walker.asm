@@ -53,10 +53,18 @@ mc_w_next:      .res    1
 mc_w_label:     .res    1
 mc_w_ir_len:    .res    2
 mc_sort_i:      .res    1
+; FP MC builds lend two bytes of this segment to fptr/DEGFLAG.
+.ifndef FASTBASIC_FP
 mc_sort_j:      .res    1
+.endif
 
         .segment "BSS"
+.ifdef FASTBASIC_FP
+mc_sort_off:    .res    3
+mc_sort_j =     mc_sort_off + 2
+.else
 mc_sort_off:    .res    2
+.endif
 
         .segment "MCGEN"
 ;----------------------------------------------------------------------
