@@ -18,7 +18,7 @@
 
 ; MC FOR rewrite.
 
-        .export         mc_for_rewrite
+        .export         mc_for_rewrite, mc_for_is_store0
         .import         mc_apply_rule, mc_label_target_ptr, mc_cp_get_varn
         .import         mc_m_start, mc_m_end, mc_m_new_len, mc_new_ir
         .import         mc_walk_first, mc_walk_next, mc_walk_seek
@@ -109,6 +109,21 @@ mc_for_varn1:
         lda     (tmp1),y
         rts
 
+; A = token; Z set when it is a direct store through varn operand 0.
+; The table is ascending and terminated by $FF.  X is a byte offset from
+; for_tok_tab, allowing several small sets to share one search helper.
+mc_for_is_store0:
+        ldx     #<(for_store0_tab - for_tok_tab)
+        jmp     mc_check_tok
+
+mc_check_tok:
+        cmp     for_tok_tab,x
+        beq     :+
+        bcc     :+
+        inx
+        jmp     mc_check_tok
+:       rts
+
 ; Carry set if the current token stores to the variable limit being
 ; rewritten; such loops must stay generic because the limit is captured at
 ; FOR entry by the runtime.
@@ -121,19 +136,7 @@ mc_for_check_limit_store:
         lda     mc_for_limit_is_var
         beq     mfcls_no
         lda     mc_w_tok
-        cmp     #TOK_VAR_STORE
-        beq     mfcls_check
-        cmp     #TOK_VAR_STORE_0
-        beq     mfcls_check
-        cmp     #TOK_INCVAR
-        beq     mfcls_check
-        cmp     #TOK_DECVAR
-        beq     mfcls_check
-        cmp     #TOK_DIM
-        beq     mfcls_check
-        cmp     #TOK_VAR_ADDR
-        beq     mfcls_check
-        cmp     #TOK_VAR_SADDR
+        jsr     mc_for_is_store0
         beq     mfcls_check
         cmp     #TOK_ADD_VAR_STORE
         beq     mfcls_check_dest
@@ -180,19 +183,7 @@ mc_for_check_step_store:
         beq     mfcss_yes
         cmp     #TOK_USR_CALL
         beq     mfcss_yes
-        cmp     #TOK_VAR_STORE
-        beq     mfcss_check
-        cmp     #TOK_VAR_STORE_0
-        beq     mfcss_check
-        cmp     #TOK_INCVAR
-        beq     mfcss_check
-        cmp     #TOK_DECVAR
-        beq     mfcss_check
-        cmp     #TOK_DIM
-        beq     mfcss_check
-        cmp     #TOK_VAR_ADDR
-        beq     mfcss_check
-        cmp     #TOK_VAR_SADDR
+        jsr     mc_for_is_store0
         beq     mfcss_check
         cmp     #TOK_ADD_VAR_STORE
         beq     mfcss_check_dest
@@ -496,19 +487,7 @@ mc_for_check_write:
         cmp     mc_for_check_var
         bne     for_wcheck_v1
         lda     mc_w_tok
-        cmp     #TOK_VAR_STORE
-        beq     for_wcheck_yes
-        cmp     #TOK_VAR_STORE_0
-        beq     for_wcheck_yes
-        cmp     #TOK_INCVAR
-        beq     for_wcheck_yes
-        cmp     #TOK_DECVAR
-        beq     for_wcheck_yes
-        cmp     #TOK_DIM
-        beq     for_wcheck_yes
-        cmp     #TOK_VAR_ADDR
-        beq     for_wcheck_yes
-        cmp     #TOK_VAR_SADDR
+        jsr     mc_for_is_store0
         beq     for_wcheck_yes
 for_wcheck_v1:
         lda     mc_w_tok
@@ -1163,4 +1142,10 @@ for_no_value:
         jsr     mc_sort_label_order
         jmp     for_scan
 .export mc_for_rewrite
+
+; Sorted token sets for mc_check_tok.  Each set is $FF terminated.
+for_tok_tab:
+for_store0_tab:
+        .byte TOK_VAR_ADDR, TOK_VAR_SADDR, TOK_VAR_STORE
+        .byte TOK_INCVAR, TOK_DECVAR, TOK_VAR_STORE_0, TOK_DIM, $FF
 
