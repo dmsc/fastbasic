@@ -1706,49 +1706,19 @@ mc_guard_handlers:
 ; Walker state save/restore.
 ;----------------------------------------------------------------------
 mc_save_walk:
-        lda     mc_w_off
-        sta     mc_sv_off
-        lda     mc_w_off+1
-        sta     mc_sv_off+1
-        lda     mc_w_ptr
-        sta     mc_sv_ptr
-        lda     mc_w_ptr+1
-        sta     mc_sv_ptr+1
-        lda     mc_w_tok
-        sta     mc_sv_tok
-        lda     mc_w_have
-        sta     mc_sv_have
-        lda     mc_w_next
-        sta     mc_sv_next
-        lda     mc_w_label
-        sta     mc_sv_label
-        lda     mc_w_ir_len
-        sta     mc_sv_ir_len
-        lda     mc_w_ir_len+1
-        sta     mc_sv_ir_len+1
+        ldy     #9
+:       lda     mc_w_off,y
+        sta     mc_sv_off,y
+        dey
+        bpl     :-
         rts
 
 mc_restore_walk:
-        lda     mc_sv_off
-        sta     mc_w_off
-        lda     mc_sv_off+1
-        sta     mc_w_off+1
-        lda     mc_sv_ptr
-        sta     mc_w_ptr
-        lda     mc_sv_ptr+1
-        sta     mc_w_ptr+1
-        lda     mc_sv_tok
-        sta     mc_w_tok
-        lda     mc_sv_have
-        sta     mc_w_have
-        lda     mc_sv_next
-        sta     mc_w_next
-        lda     mc_sv_label
-        sta     mc_w_label
-        lda     mc_sv_ir_len
-        sta     mc_w_ir_len
-        lda     mc_sv_ir_len+1
-        sta     mc_w_ir_len+1
+        ldy     #9
+:       lda     mc_sv_off,y
+        sta     mc_w_off,y
+        dey
+        bpl     :-
         rts
 
 ;----------------------------------------------------------------------
