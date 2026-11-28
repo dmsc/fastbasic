@@ -2457,44 +2457,27 @@ target_next:
 target_done:
         rts
 
-; Shift all heap pointers and the cached IR length by signed delta.
+; Shift all heap-table boundaries and the cached IR length by signed delta.
 ;
-; mc_ir_end:          end of the relocated IR in the compiler heap
-; mc_target_base:     base of the three-byte label target table
-; mc_ref_base:        base of the reference/fixup table
-; mc_label_order_base: base of the label-order byte list
+; The four absolute heap boundaries are contiguous words:
+; mc_ir_end:          end of IR / start of targets (mc_target_base aliases it)
+; mc_ref_base:        start of the reference/fixup table
+; mc_label_order_base: start of the label-order byte list
 ; mc_tables_end:      end of all IR and metadata tables in the heap
-; mc_w_ir_len:        cached IR length used by the walker
+;
+; mc_w_ir_len is the walker's cached IR length and lives in zero page.
 mc_shift_state:
-        lda     mc_ir_end
-        ldx     mc_ir_end+1
+        ldy     #6
+shift_state_loop:
+        lda     mc_ir_end,y
+        ldx     mc_ir_end+1,y
         jsr     mc_add_delta
-        sta     mc_ir_end
-        stx     mc_ir_end+1
-
-        lda     mc_target_base
-        ldx     mc_target_base+1
-        jsr     mc_add_delta
-        sta     mc_target_base
-        stx     mc_target_base+1
-
-        lda     mc_ref_base
-        ldx     mc_ref_base+1
-        jsr     mc_add_delta
-        sta     mc_ref_base
-        stx     mc_ref_base+1
-
-        lda     mc_label_order_base
-        ldx     mc_label_order_base+1
-        jsr     mc_add_delta
-        sta     mc_label_order_base
-        stx     mc_label_order_base+1
-
-        lda     mc_tables_end
-        ldx     mc_tables_end+1
-        jsr     mc_add_delta
-        sta     mc_tables_end
-        stx     mc_tables_end+1
+        sta     mc_ir_end,y
+        txa
+        sta     mc_ir_end+1,y
+        dey
+        dey
+        bpl     shift_state_loop
 
         lda     mc_w_ir_len
         ldx     mc_w_ir_len+1

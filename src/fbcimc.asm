@@ -152,15 +152,16 @@ mc_scan_target: .res    2
 mc_scan_patch:  .res    2
 mc_scan_label:  .res    1
 mc_scan_off:    .res    2
-mc_target_base: .res    2
-mc_ref_base:    .res    2
-mc_tables_end:  .res    2
+; Contiguous heap-table boundaries.  The target table starts at the IR end.
 mc_ir_end:      .res    2
+mc_ref_base:    .res    2
+mc_label_order_base: .res 2
+mc_tables_end:  .res    2
+mc_target_base = mc_ir_end
 mc_target_bytes:.res    2
 mc_total_bytes: .res    2
 mc_patch:       .res    2
 mc_target_count:.res    2
-mc_label_order_base: .res 2
 mc_label_order_count: .res 1
 mc_global_labels: .res 1
 mc_dump_i:      .res    1
@@ -586,16 +587,17 @@ conv_counted:
         jmp     conv_fail
 :
 
-        ; Output starts at the current end of parser memory.
+        ; Output starts at the current end of parser memory.  mc_scan_target
+        ; is conversion-only scratch; mc_target_base aliases the final IR end.
         lda     mem_end
-        sta     mc_target_base
+        sta     mc_scan_target
         lda     mem_end+1
-        sta     mc_target_base+1
+        sta     mc_scan_target+1
         clc
-        lda     mc_target_base
+        lda     mc_scan_target
         adc     mc_target_bytes
         sta     mc_ref_base
-        lda     mc_target_base+1
+        lda     mc_scan_target+1
         adc     mc_target_bytes+1
         sta     mc_ref_base+1
         lda     mc_ref_base
@@ -612,9 +614,9 @@ conv_counted:
         sta     tmp1+1
 
         ; Mark all target kind bytes as unset.
-        lda     mc_target_base
+        lda     mc_scan_target
         sta     tmp2
-        lda     mc_target_base+1
+        lda     mc_scan_target+1
         sta     tmp2+1
         ldx     mc_label_limit
         beq     :+
@@ -726,10 +728,10 @@ conv_target:
         adc     #0
         sta     tmp2+1
         clc
-        lda     mc_target_base
+        lda     mc_scan_target
         adc     tmp2
         sta     tmp2
-        lda     mc_target_base+1
+        lda     mc_scan_target+1
         adc     tmp2+1
         sta     tmp2+1
 
@@ -814,10 +816,10 @@ conv_kind_type:
         adc     #0
         sta     tmp3+1
         clc
-        lda     mc_target_base
+        lda     mc_scan_target
         adc     tmp3
         sta     tmp3
-        lda     mc_target_base+1
+        lda     mc_scan_target+1
         adc     tmp3+1
         sta     tmp3+1
         ldy     #0
@@ -863,16 +865,12 @@ conv_copy_loop:
         bne     conv_copy_loop
 
 conv_copied:
-        ; Final table locations.
-        lda     mc_ir_end
-        sta     mc_target_base
-        lda     mc_ir_end+1
-        sta     mc_target_base+1
+        ; Final table locations.  mc_target_base already aliases mc_ir_end.
         clc
-        lda     mc_target_base
+        lda     mc_ir_end
         adc     mc_target_bytes
         sta     mc_ref_base
-        lda     mc_target_base+1
+        lda     mc_ir_end+1
         adc     mc_target_bytes+1
         sta     mc_ref_base+1
         clc
