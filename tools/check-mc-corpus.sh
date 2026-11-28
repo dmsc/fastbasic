@@ -34,10 +34,12 @@ run_case()
         fail=1
         return
     fi
-    if ! timeout 30s "$ATARISIM" -b -o noeditor "$FBCIMC" \
-            < "$atb" > "$tmp/$name.xex" 2> "$tmp/$name.gen.err"; then
+    cp "$atb" "$tmp/$name.atb"
+    if ! timeout 30s "$ATARISIM" -b -o noeditor -R "$tmp" "$FBCIMC" \
+            "$name.atb" "$name.xex" < /dev/null \
+            > "$tmp/$name.console" 2> "$tmp/$name.gen.err"; then
         echo "check-mc-corpus: $name: compiler failed" >&2
-        cat "$tmp/$name.gen.err" >&2
+        cat "$tmp/$name.console" "$tmp/$name.gen.err" >&2
         fail=1
         return
     fi

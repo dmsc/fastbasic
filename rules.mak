@@ -333,11 +333,11 @@ build/obj/mc-comp/fbcimc-xextest.o: src/fbcimc.asm | build/obj/mc-comp $(CA65_HO
 
 build/obj/mc-comp/fbcimc.o: src/fbcimc.asm | build/obj/mc-comp $(CA65_HOST)
 	$(ECHO) "Assembly MC compiler (XEX output)"
-	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_WRITE_XEX -D MC_RUN_PASSES=1 -l $(@:.o=.lst) -o $@ $<
+	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_WRITE_XEX -D MC_FILE_IO -D MC_RUN_PASSES=1 -l $(@:.o=.lst) -o $@ $<
 
 build/obj/mc-comp-fp/fbcimc.o: src/fbcimc.asm | build/obj/mc-comp-fp $(CA65_HOST)
 	$(ECHO) "Assembly FP MC compiler (XEX output)"
-	$(Q)$(CA65_HOST) $(CA65_MC_FP_FLAGS) -D MC_WRITE_XEX -D MC_RUN_PASSES=1 -l $(@:.o=.lst) -o $@ $<
+	$(Q)$(CA65_HOST) $(CA65_MC_FP_FLAGS) -D MC_WRITE_XEX -D MC_FILE_IO -D MC_RUN_PASSES=1 -l $(@:.o=.lst) -o $@ $<
 
 build/obj/mc-comp/fbcimc-parse.o: src/fbcimc.asm | build/obj/mc-comp $(CA65_HOST)
 	$(ECHO) "Assembly MC compiler (parse mode)"

@@ -1706,3 +1706,27 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
 - `make test` and `make test-mc` 181/181; XEX 33, corpus 14; bytecode
   baseline 0 differences; host MC baseline changes are the expected
   `EXE_MUL` address/alignment updates.
+
+## 2026-11-28 — DOS filename interface for native MC compilers
+
+- `fbcimc.xex` and `fbcmc.xex` now use the same filename workflow as
+  `src/cmdline.bas`, implemented in assembly. Sparta-compatible DOS supplies
+  the source and output names through successive `CRNAME` calls; missing
+  names are read from IOCB #0 with the familiar `BASIC`/`Output` prompts.
+- Filenames without a device prefix get `D:`. Source input uses IOCB #1 and
+  the generated XEX is written to IOCB #1, so binary output no longer shares
+  the console stream. File-open, read, write, and close failures report
+  `FILE ERROR: <status>` and wait for a key like the BASIC compiler.
+- Parse/debug tools and `fbcimc-xextest.xex` retain their streaming IOCB #0
+  interface. Production builds select the file front end with `MC_FILE_IO`.
+- The integration harness now invokes the native MC compilers with real DOS
+  source/output filenames. `check-mc-xex` covers command-line names, console
+  fallback for both names, output-only prompting, explicit `D1:` names,
+  implicit `D:`, and file-error exits.
+- Validation: `make test` and `make test-mc` pass 182/182; `check-mc-xex`
+  passes 46 cases for both integer and FP compilers; corpus 14, parser 139,
+  simple peephole 46, FOR 17, and constant propagation 3 pass. PI, SIEVE, and
+  POKE XEX output remains byte-identical.
+- The front end adds MCGEN/BSS state but does not change `CODE` or generated
+  runtime addresses. Integer `HEAP` is `$9100`; FP `HEAP` is `$9800`, still
+  below the `$9A4C` Phase 4 gate.

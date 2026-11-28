@@ -20,8 +20,10 @@
 ; fbcimc.asm: Atari-hosted MC compiler front end
 ; ----------------------------------------------
 ;
-; Reads BASIC source from IOCB #0 through a 256-byte buffer, feeds the
-; existing parser one line at a time, and exits.  No XEX writer yet.
+; Reads BASIC source through a 256-byte buffer, feeds the existing parser one
+; line at a time, and writes the generated XEX.  Production builds use the
+; command-line compiler's DOS filename interface; parse/debug builds retain
+; the streaming IOCB #0 interface.
 
         .export         mc_next_line, mc_compiler_start, mc_laddr_start
         .export         mc_ir_end, mc_target_base, mc_ref_base
@@ -84,6 +86,9 @@ MC_VAR_PAGE = $A100
         .import         stack_l, stack_h
         .import         mc_tok_tab_l, mc_tok_tab_h
         .importzp       TOK_USR_ADDR, TOK_USR_CALL
+.ifdef MC_FILE_IO
+        .importzp       IOCHN, IOERROR
+.endif
 .ifdef FASTBASIC_FP
         .importzp       TOK_FLOAT
         .import         mc_fp_const
@@ -120,6 +125,16 @@ mc_len:         .res    2
 mc_have_line:   .res    1
 mc_eof:         .res    1
 mc_io_error:    .res    1
+mc_input_iocb:  .res    1
+; parser_start replaces saved_cpu_stack.  Keep the DOS return stack in BSS so
+; fatal file-I/O paths can exit safely from inside nested helper calls.
+mc_return_stack:.res    1
+.ifdef MC_FILE_IO
+mc_file_status: .res    1
+; Filenames are needed only while opening/closing a channel.  Reuse the source
+; buffer so the persistent compiler footprint does not grow by another 64 bytes.
+mc_file_name = mc_buf
+.endif
 ; Saved start of the parser label-address table.  parse_eof advances
 ; laddr_buf to the end of the table, so the reader saves the start at EOF.
 mc_laddr_start: .res    2
@@ -191,7 +206,7 @@ mc_src_hi:      .res    1
 mc_compiler_start:
         ; Keep the DOS return stack; parser_start overwrites saved_cpu_stack.
         lda     saved_cpu_stack
-        pha
+        sta     mc_return_stack
 
         lda     #0
         sta     mc_len
@@ -199,12 +214,29 @@ mc_compiler_start:
         sta     mc_have_line
         sta     mc_eof
         sta     mc_io_error
+        sta     mc_input_iocb
+.ifdef MC_FILE_IO
+        sta     mc_file_status
+.endif
 
         ; The linker addresses the IR at __HEAP_RUN__, so labels are stored
         ; relative to that base.  The command-line compiler uses reloc_addr;
         ; the MC compiler keeps it zero.
         sta     reloc_addr
         sta     reloc_addr+1
+.ifdef MC_FILE_IO
+        lda     #<banner_msg
+        ldy     #>banner_msg
+        jsr     mc_report_str
+        lda     #$9B
+        jsr     putc
+        jsr     mc_open_input
+        lda     #<compiling_msg
+        ldy     #>compiling_msg
+        jsr     mc_report_str
+        lda     #$9B
+        jsr     putc
+.endif
 
         ; Parser memory starts at the page-aligned HEAP segment.
         lda     #<__HEAP_RUN__
@@ -212,11 +244,19 @@ mc_compiler_start:
         jsr     parser_alloc_init
 
         jsr     parser_start
+.ifdef MC_FILE_IO
+        jsr     mc_close_input
+.endif
         bcc     :+
         jmp     mc_error
 :       lda     mc_io_error
         beq     :+
+.ifdef MC_FILE_IO
+        lda     mc_file_status
+        jmp     mc_file_error
+.else
         jmp     mc_io_error_msg
+.endif
 :
 
         ; Convert the parser's absolute label-address list into compact
@@ -354,7 +394,7 @@ mc_error:
         lda     #$9B
         jsr     putc
 mc_exit:
-        pla
+        lda     mc_return_stack
         sta     saved_cpu_stack
         jmp     EXE_END
 
@@ -368,6 +408,248 @@ err_line:  .byte " at line ", 0
 err_pos:   .byte " column ", 0
 err_nomem_msg: .byte "out of memory", 0
 err_io_msg:    .byte "I/O error", 0
+
+.ifdef MC_FILE_IO
+; DOS filename interface, matching src/cmdline.bas.  Sparta-compatible DOS
+; supplies successive names through CRNAME; otherwise each name is read from
+; IOCB #0.  The filename buffer aliases mc_buf because it is dead after OPEN.
+banner_msg:    .byte "FastBasic MC Compiler", 0
+compiling_msg: .byte "Compiling...", 0
+basic_prompt:  .byte "BASIC  File Name ", 0
+output_prompt: .byte "Output  File Name ", 0
+file_error_msg:.byte "FILE ERROR: ", 0
+press_msg:     .byte "Press any key to exit.", 0
+
+mc_open_input:
+        lda     #<basic_prompt
+        ldy     #>basic_prompt
+        jsr     mc_get_filename
+        ldx     #$10
+        lda     #<mc_file_name
+        sta     ICBAL,x
+        lda     #>mc_file_name
+        sta     ICBAH,x
+        lda     #OPNIN
+        sta     ICAX1,x
+        lda     #0
+        sta     ICAX2,x
+        lda     #OPEN
+        sta     ICCOM,x
+        jsr     CIOV
+        cpy     #1
+        beq     :+
+        tya
+        jmp     mc_file_error
+:       lda     #$10
+        sta     mc_input_iocb
+        rts
+
+; Close IOCB #1 without changing the parser result in carry.
+mc_close_input:
+        php
+        ldx     #$10
+        lda     #CLOSE
+        sta     ICCOM,x
+        jsr     CIOV
+        lda     #0
+        sta     mc_input_iocb
+        plp
+        rts
+
+mc_open_output:
+        lda     #<output_prompt
+        ldy     #>output_prompt
+        jsr     mc_get_filename
+        ldx     #$10
+        lda     #<mc_file_name
+        sta     ICBAL,x
+        lda     #>mc_file_name
+        sta     ICBAH,x
+        lda     #OPNOT
+        sta     ICAX1,x
+        lda     #0
+        sta     ICAX2,x
+        lda     #OPEN
+        sta     ICCOM,x
+        jsr     CIOV
+        cpy     #1
+        beq     :+
+        tya
+        jmp     mc_file_error
+:       lda     #$10
+        sta     IOCHN
+        lda     #0
+        sta     IOERROR
+        rts
+
+mc_close_output:
+        lda     IOERROR
+        sta     mc_file_status
+        ldx     #$10
+        lda     #CLOSE
+        sta     ICCOM,x
+        jsr     CIOV
+        cpy     #1
+        beq     :+
+        sty     mc_file_status
+:       lda     #0
+        sta     IOCHN
+        lda     mc_file_status
+        cmp     #1
+        beq     :+
+        jmp     mc_file_error
+:       rts
+
+; Print a prompt and obtain one EOL-terminated filename.
+mc_get_filename:
+        sta     tmp1
+        sty     tmp1+1
+        jsr     mc_report_str
+        lda     $700
+        cmp     #'S'
+        bne     mf_console
+
+        ; Call Sparta CRNAME at (DOSVEC)+3.  Its RTS returns to our caller.
+        lda     DOSVEC
+        clc
+        adc     #ZCRNAME
+        sta     tmp1
+        lda     DOSVEC+1
+        adc     #0
+        sta     tmp1+1
+        jsr     mf_crname
+
+        lda     DOSVEC
+        sta     tmp1
+        lda     DOSVEC+1
+        sta     tmp1+1
+        ldy     #COMFNAM
+        ldx     #0
+mf_cmd_copy:
+        lda     (tmp1),y
+        cmp     #$9B
+        beq     mf_cmd_done
+        sta     mc_file_name,x
+        inx
+        iny
+        cpx     #28
+        bcc     mf_cmd_copy
+mf_cmd_done:
+        lda     #$9B
+        sta     mc_file_name,x
+        cpx     #4
+        bcc     mf_console
+        jsr     mc_print_filename
+        jmp     mf_prefix
+
+mf_console:
+        lda     #'?'
+        jsr     putc
+        lda     #' '
+        jsr     putc
+        ldx     #0
+        lda     #<mc_file_name
+        sta     ICBAL,x
+        lda     #>mc_file_name
+        sta     ICBAH,x
+        lda     #127
+        sta     ICBLL,x
+        lda     #0
+        sta     ICBLH,x
+        lda     #GETREC
+        sta     ICCOM,x
+        jsr     CIOV
+        cpy     #1
+        beq     :+
+        tya
+        jmp     mc_file_error
+:
+        jmp     mf_prefix
+
+; CRNAME tail call; tmp1 holds its address.
+mf_crname:
+        jmp     (tmp1)
+
+mc_print_filename:
+        ldy     #0
+:       lda     mc_file_name,y
+        cmp     #$9B
+        beq     :+
+        jsr     putc
+        iny
+        bne     :-
+:       lda     #$9B
+        jsr     putc
+        rts
+
+; Add D: unless the name already has a device colon in position 2 or 3.
+mf_prefix:
+        ldx     #0
+mf_len:
+        lda     mc_file_name,x
+        cmp     #$9B
+        beq     mf_have_len
+        inx
+        bne     mf_len
+mf_have_len:
+        cpx     #3
+        bcc     mf_default
+        lda     mc_file_name+1
+        cmp     #':'
+        beq     mf_done
+        lda     mc_file_name+2
+        cmp     #':'
+        beq     mf_done
+mf_default:
+        txa
+        beq     mf_insert
+        tay
+mf_move:
+        dey
+        lda     mc_file_name,y
+        sta     mc_file_name+2,y
+        tya
+        bne     mf_move
+mf_insert:
+        lda     #'D'
+        sta     mc_file_name
+        lda     #':'
+        sta     mc_file_name+1
+        lda     #$9B
+        sta     mc_file_name+2,x
+mf_done:
+        clc
+        rts
+
+mc_file_error:
+        sta     mc_file_status
+        lda     #0
+        sta     IOCHN
+        lda     #<file_error_msg
+        ldy     #>file_error_msg
+        jsr     mc_report_str
+        lda     mc_file_status
+        jsr     mc_report_dec8
+        lda     #$9B
+        jsr     putc
+        lda     #<press_msg
+        ldy     #>press_msg
+        jsr     mc_report_str
+        lda     #$9B
+        jsr     putc
+        ldx     #$10
+        lda     #CLOSE
+        sta     ICCOM,x
+        jsr     CIOV
+        ldx     #0
+        lda     #GETCHR
+        sta     ICCOM,x
+        lda     #0
+        sta     ICBLL,x
+        sta     ICBLH,x
+        jsr     CIOV
+        jmp     mc_exit
+.endif
 
 ;----------------------------------------------------------------------
 ; mc_convert_labels: turn the parser's label-address list into compact
@@ -1245,8 +1527,10 @@ mc_compacted:
         lda     #0
         sta     mc_have_line
 
-; Scan the buffered bytes for an end of line.
+; Scan the buffered bytes for an end of line.  The parser uses X as its
+; quoted-string state and relies on mc_next_line returning with X = 0.
 mc_scan:
+        ldx     #0
         lda     #<mc_buf
         sta     tmp1
         lda     #>mc_buf
@@ -1344,24 +1628,24 @@ mc_long_line:
         rts
 
 mc_read:
-        ; CIO GETCHR on IOCB #0, length = 256 - mc_len.
+        ; CIO GETCHR on the selected input IOCB, length = 256 - mc_len.
+        ldx     mc_input_iocb
         lda     #<mc_buf
         clc
         adc     mc_len
-        sta     ICBAL
+        sta     ICBAL,x
         lda     #>mc_buf
         adc     mc_len+1
-        sta     ICBAH
+        sta     ICBAH,x
         sec
         lda     #0
         sbc     mc_len
-        sta     ICBLL
+        sta     ICBLL,x
         lda     #1
         sbc     mc_len+1
-        sta     ICBLH
+        sta     ICBLH,x
         lda     #GETCHR
-        sta     ICCOM
-        ldx     #0
+        sta     ICCOM,x
         jsr     CIOV
 
         ; Y is the CIO status: 1 = ok, 136 = EOF.  Any other status is an
@@ -1370,6 +1654,9 @@ mc_read:
         beq     mc_read_status
         cpy     #136
         beq     mc_read_eof
+.ifdef MC_FILE_IO
+        sty     mc_file_status
+.endif
         lda     #1
         sta     mc_io_error
         sta     mc_eof
@@ -1378,8 +1665,9 @@ mc_read_eof:
         lda     #1
         sta     mc_eof
 mc_read_status:
-        lda     ICBLL
-        ora     ICBLH
+        ldx     mc_input_iocb
+        lda     ICBLL,x
+        ora     ICBLH,x
         bne     mc_read_got
         lda     #1
         sta     mc_eof
@@ -1387,10 +1675,10 @@ mc_read_status:
 mc_read_got:
         clc
         lda     mc_len
-        adc     ICBLL
+        adc     ICBLL,x
         sta     mc_len
         lda     mc_len+1
-        adc     ICBLH
+        adc     ICBLH,x
         sta     mc_len+1
         ; Preserve 256 as non-zero so it is not mistaken for an empty buffer.
         lda     mc_len
@@ -2475,6 +2763,9 @@ xex_error_msg:
         jsr     putc
         rts
 xex_write_start:
+.ifdef MC_FILE_IO
+        jsr     mc_open_output
+.endif
 
         ; Data chunk at $3800 first, so the runtime chunk remains the last
         ; loaded chunk and the loader starts at $2000.  $3800 is above the
@@ -2642,6 +2933,9 @@ xex_code_loop:
 :       dec     mc_xex_left
         jmp     xex_code_loop
 xex_done:
+.ifdef MC_FILE_IO
+        jsr     mc_close_output
+.endif
         rts
 
 ; Code-generation templates.  The first byte is the emitted length.

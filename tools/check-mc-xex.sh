@@ -34,17 +34,49 @@ run_case()
     source=$2
     expect=$3
 
-    printf '%s\n' "$source" | LC_ALL=C awk '{ printf "%s%c", $0, 155 }'         > "$tmp/$name.atb"
-    if ! timeout 20s "$ATARISIM" -b -o noeditor "$FBCIMC" \
-            < "$tmp/$name.atb" > "$tmp/$name.xex" 2> "$tmp/$name.gen.err"; then
+    printf '%s\n' "$source" | LC_ALL=C awk '{ printf "%s%c", $0, 155 }' > "$tmp/$name.atb"
+    case ${4:-command} in
+        command)
+            set -- "$name.atb" "$name.xex"
+            input=/dev/null
+            ;;
+        console)
+            set --
+            printf '%s\233%s\233' "$name.atb" "$name.xex" > "$tmp/$name.input"
+            input="$tmp/$name.input"
+            ;;
+        console-device)
+            set --
+            printf 'D1:%s\233D1:%s\233' "$name.atb" "$name.xex" > "$tmp/$name.input"
+            input="$tmp/$name.input"
+            ;;
+        output)
+            set -- "$name.atb"
+            printf '%s\233' "$name.xex" > "$tmp/$name.input"
+            input="$tmp/$name.input"
+            ;;
+        *)
+            echo "check-mc-xex: $name: unknown filename mode '$4'" >&2
+            fail=1
+            return
+            ;;
+    esac
+    if ! timeout 20s "$ATARISIM" -b -o noeditor -R "$tmp" "$FBCIMC" \
+            "$@" < "$input" > "$tmp/$name.console" 2> "$tmp/$name.gen.err"; then
         echo "check-mc-xex: $name: compiler failed" >&2
-        cat "$tmp/$name.gen.err" >&2
+        cat "$tmp/$name.console" "$tmp/$name.gen.err" >&2
         fail=1
         return
     fi
     if [ -s "$tmp/$name.gen.err" ]; then
         echo "check-mc-xex: $name: compiler diagnostics" >&2
         cat "$tmp/$name.gen.err" >&2
+        fail=1
+        return
+    fi
+    if [ ! -f "$tmp/$name.xex" ]; then
+        echo "check-mc-xex: $name: compiler created no output file" >&2
+        cat "$tmp/$name.console" >&2
         fail=1
         return
     fi
@@ -94,12 +126,43 @@ run_error_case()
 
     printf '%s\n' "$source" | LC_ALL=C awk '{ printf "%s%c", $0, 155 }' > "$tmp/$name.atb"
     status=0
-    timeout 20s "$ATARISIM" -b -o noeditor "$FBCIMC" \
-            < "$tmp/$name.atb" > "$tmp/$name.out" 2> "$tmp/$name.err" || status=$?
+    timeout 20s "$ATARISIM" -b -o noeditor -R "$tmp" "$FBCIMC" \
+            "$name.atb" "$name.xex" < /dev/null \
+            > "$tmp/$name.out" 2> "$tmp/$name.err" || status=$?
     cat "$tmp/$name.out" "$tmp/$name.err" > "$tmp/$name.diag"
     if [ "$status" -eq 124 ] || ! grep -Fq "$expect" "$tmp/$name.diag"; then
         echo "check-mc-xex: $name: expected error '$expect' (status $status)" >&2
         cat "$tmp/$name.diag" >&2
+        fail=1
+        return
+    fi
+    checked=$((checked + 1))
+}
+
+run_file_error_case()
+{
+    name=$1
+    source=$2
+    expect=$3
+    output=${4:-$name.xex}
+
+    if [ "$source" != "-" ]; then
+        printf '%s\n' "$source" | LC_ALL=C awk '{ printf "%s%c", $0, 155 }' > "$tmp/$name.atb"
+    fi
+    rm -f "$tmp/$output"
+    status=0
+    timeout 20s "$ATARISIM" -b -o noeditor -R "$tmp" "$FBCIMC" \
+            "$name.atb" "$output" < /dev/null \
+            > "$tmp/$name.out" 2> "$tmp/$name.err" || status=$?
+    cat "$tmp/$name.out" "$tmp/$name.err" > "$tmp/$name.diag"
+    if [ "$status" -eq 124 ] || ! grep -Fq "$expect" "$tmp/$name.diag"; then
+        echo "check-mc-xex: $name: expected file error '$expect' (status $status)" >&2
+        cat "$tmp/$name.diag" >&2
+        fail=1
+        return
+    fi
+    if [ -e "$tmp/$output" ]; then
+        echo "check-mc-xex: $name: failed open created an output file" >&2
         fail=1
         return
     fi
@@ -113,10 +176,11 @@ run_eof_case()
     expect=$3
 
     printf '%s' "$source" > "$tmp/$name.atb"
-    if ! timeout 20s "$ATARISIM" -b -o noeditor "$FBCIMC" \
-            < "$tmp/$name.atb" > "$tmp/$name.xex" 2> "$tmp/$name.gen.err"; then
+    if ! timeout 20s "$ATARISIM" -b -o noeditor -R "$tmp" "$FBCIMC" \
+            "$name.atb" "$name.xex" < /dev/null \
+            > "$tmp/$name.console" 2> "$tmp/$name.gen.err"; then
         echo "check-mc-xex: $name: compiler failed" >&2
-        cat "$tmp/$name.gen.err" >&2
+        cat "$tmp/$name.console" "$tmp/$name.gen.err" >&2
         fail=1
         return
     fi
@@ -354,6 +418,14 @@ while [ "$i" -lt 65 ]; do
     i=$((i + 1))
 done
 run_error_case data-map-overflow "$data_overflow_src" "program data too large"
+
+# Filename interface: command line, console fallback for one or both names,
+# implicit D:, and clean file-error exits.
+run_case cli-console '? 42' '34329b' console
+run_case cli-console-device '? 44' '34349b' console-device
+run_case cli-output-prompt '? 43' '34339b' output
+run_file_error_case cli-missing-input - "FILE ERROR: 170"
+run_file_error_case cli-output-error '? 1' "FILE ERROR: 170" missing-dir/result.xex
 
 if [ "$fail" -ne 0 ]; then
     echo "check-mc-xex: FAILED ($checked cases)" >&2

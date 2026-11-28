@@ -95,14 +95,8 @@ static const char *str_in;
 static sim65 str_s;
 static int str_stop_on_eof;
 static int input_eof;
-static FILE *raw_out_file;
 static void str_put_char(int c)
 {
-    if (raw_out_file)
-    {
-        fputc(c, raw_out_file);
-        return;
-    }
     if (c == 0x9b)
         c = '\n';
     else if (c == 0)
@@ -573,78 +567,69 @@ static char *read_whole_file(const char *name, size_t *len)
     return buf;
 }
 
-// Compile an ATASCII source with the streaming Atari MC compiler.  The
-// compiler writes an XEX directly to its output channel.
+// Compile an ATASCII source with the Atari MC compiler's DOS filename
+// interface.  Source and output share the emulated DOS root; compiler
+// diagnostics are captured separately from the generated XEX.
 static int compile_native_mc(const char *atbname, const char *xexname,
                              const char *error_data, int fp)
 {
-    size_t src_len = 0;
-    char *src = read_whole_file(atbname, &src_len);
-    if (!src)
+    unlink(xexname);
+    const size_t l = strlen(output_dir);
+    if (strncmp(atbname, output_dir, l) || strncmp(xexname, output_dir, l))
     {
-        fprintf(stderr, "%s: cannot read source for MC compile.\n", atbname);
+        fprintf(stderr, "%s: MC compiler paths must be inside the DOS root.\n",
+                atbname);
         return -1;
     }
-    FILE *xex = fopen(xexname, "wb");
-    if (!xex)
+    char *cmd = calloc(strlen(atbname) + strlen(xexname) + 16, 1);
+    char *out = calloc(2048, 1);
+    if (!cmd || !out)
     {
-        fprintf(stderr, "%s: cannot create MC output.\n", xexname);
-        free(src);
+        fprintf(stderr, "%s: memory error.\n", atbname);
+        free(cmd);
+        free(out);
         return -1;
     }
-    raw_out_file = xex;
+    sprintf(cmd, "%s %s", atbname + l + 1, xexname + l + 1);
     const char *compiler = fp ? fb_atari_mc_fp : fb_atari_mc_int;
-    char out[8];
-    size_t out_len = sizeof(out);
-    int e = run_atari_prog(compiler, out, &out_len, src, src_len,
-                           200000000ULL, 0, NULL, 1, NULL, NULL, NULL);
-    raw_out_file = NULL;
-    if (fclose(xex))
-        e = -1;
-    free(src);
+    size_t len = 2047;
+    int e = run_atari_prog(compiler, out, &len, 0, 0, 200000000ULL, 0, cmd, 1,
+                           NULL, NULL, NULL);
     if (e)
     {
-        fprintf(stderr, "%s: cannot execute MC compiler.\n", compiler);
+        fprintf(stderr, "%s: can't execute MC compiler.\n", compiler);
+        free(cmd);
+        free(out);
         return -1;
     }
 
-    // Read back the compiler output to distinguish an XEX from error text.
     size_t got = 0;
     char *res = read_whole_file(xexname, &got);
-    if (!res)
-    {
-        fprintf(stderr, "%s: cannot read MC compiler output.\n", xexname);
-        return -1;
-    }
-    int is_xex = got >= 2 && (unsigned char)res[0] == 0xFF &&
+    int is_xex = res && got >= 2 && (unsigned char)res[0] == 0xFF &&
                  (unsigned char)res[1] == 0xFF;
+    free(res);
     if (is_xex)
     {
-        free(res);
+        free(cmd);
+        free(out);
         if (error_data)
         {
-            fprintf(stderr, "%s: MC compiled without error, unexpected\n", atbname);
+            fprintf(stderr, "%s: MC compiled without error, unexpected\n",
+                    atbname);
             return -1;
         }
         return 0;
     }
 
-    if (error_data)
+    if (error_data && strstr(out, error_data))
     {
-        char *nl = strchr(res, '\n');
-        if (nl)
-            *nl = 0;
-        if (!strstr(res, error_data))
-        {
-            fprintf(stderr, "%s: unexpected MC compile error: '%s'\n", atbname, res);
-            free(res);
-            return -1;
-        }
-        free(res);
+        free(cmd);
+        free(out);
         return 0;
     }
-    fprintf(stderr, "%s: MC compile error: '%s'\n", atbname, res);
-    free(res);
+    fprintf(stderr, "%s: MC compile error:\n%s\n", atbname, out);
+    free(cmd);
+    free(out);
     return -1;
 }
 
