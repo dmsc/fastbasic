@@ -89,6 +89,24 @@ FOR I=0 TO 6 STEP 2
 NEXT
 BAS
 
+check_src step256 <<'BAS'
+FOR I=0 TO 512 STEP 256
+ ? I
+NEXT
+BAS
+
+check_src step32767 <<'BAS'
+FOR I=0 TO 32767 STEP 32767
+ ? I
+NEXT
+BAS
+
+check_src stepneg2 <<'BAS'
+FOR I=4 TO 0 STEP -2
+ ? I
+NEXT
+BAS
+
 check_src neginit <<'BAS'
 FOR I=-3 TO 3 STEP 3
  ? I

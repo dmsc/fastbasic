@@ -839,11 +839,9 @@ for_step_num:
         lda     #1
         sta     mc_for_step
         bit     tmp3
-        bpl     :+
+        bpl     for_step_done
         lda     #$FF
         sta     mc_for_step
-        jmp     for_step_done
-:       jmp     for_next
 for_step_done:
         ; FOR
         jsr     mc_walk_next
