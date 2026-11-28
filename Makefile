@@ -828,6 +828,7 @@ BUILD_FOLDERS=\
  build/obj/mc-comp-fp\
  build/obj/mc-debug-dump\
  build/obj/mc-debug-dumpfull\
+ build/obj/mc-unit\
  build/bin\
  build/compiler/asminc\
  build/compiler/syntax\
