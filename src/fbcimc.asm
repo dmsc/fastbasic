@@ -48,6 +48,9 @@
 
 MC_CODE_MAX = $3800 - bytecode_start
 mc_code_end = bytecode_start + MC_CODE_MAX
+MC_CODESTATE = $3800
+mc_label_code = MC_CODESTATE
+mc_fix_list = mc_label_code + 512
 MC_PMGBASE  = $A03D
 MC_PMGMODE  = MC_PMGBASE + 1
 ; Preserve the established generated-runtime bytes while compiler BSS/HEAP move.
@@ -61,6 +64,8 @@ MC_VAR_PAGE = $A100
 .assert __HEAP_RUN__ >= __BSS_RUN__ + __BSS_SIZE__, lderror, "HEAP overlaps BSS"
 .assert bytecode_start < $3800, lderror, "MC runtime leaves no output-code space"
 .assert MC_CODE_MAX >= 10, lderror, "MC output space is smaller than the preamble"
+.assert mc_label_code >= bytecode_start + MC_CODE_MAX, lderror, "code state overlaps output"
+.assert mc_fix_list + 768 <= __CODE_RUN__ + __CODE_SIZE__, lderror, "code state exceeds CODE"
         .import         EXE_INT_STR, EXE_PRINT_STR
         .import         EXE_PRINT_TAB, EXE_PRINT_RTAB
         .import         EXE_MUL, EXE_DIV, EXE_MOD
@@ -174,8 +179,6 @@ mc_reloc_idx:   .res    2
 mc_str_addr:    .res    2
 mc_str_len:     .res    1
 mc_str_idx:     .res    1
-mc_label_code:  .res    512
-mc_fix_list:    .res    768
 mc_fix_count:   .res    2
 mc_fix_label:   .res    1
 mc_fix_off:     .res    2
