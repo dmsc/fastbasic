@@ -40,7 +40,7 @@
         .import         mc_sort_label_order
 .ifdef MC_WRITE_XEX
         .import         bytecode_start
-        .import         start, compiled_var_page, compiled_num_vars, var_page
+        .import         start, compiled_var_page, compiled_num_vars
         .import         compiled_code_lo, compiled_code_hi
         .import         compiled_entry_lo, compiled_entry_hi
         .import         __RUNTIME_LOAD__, __RUNTIME_SIZE__
@@ -56,10 +56,13 @@ mc_code_end = bytecode_start + MC_CODE_MAX
 MC_CODESTATE = $3800
 mc_label_code = MC_CODESTATE
 mc_fix_list = mc_label_code + 512
+MC_VARREFS = mc_fix_list + 768
+; One 2-byte entry per variable high byte.  The largest possible code image
+; has fewer than MC_CODE_MAX high-byte emissions, so this region is sufficient
+; until in-place expansion replaces the fixed staging cap.
+MC_VARREFS_END = $6000
 MC_PMGBASE  = $A03D
 MC_PMGMODE  = MC_PMGBASE + 1
-; Preserve the established generated-runtime bytes while compiler BSS/HEAP move.
-MC_VAR_PAGE = $A100
 
 .assert bytecode_start = __CODE_RUN__, lderror, "bytecode_start must start CODE"
 .assert __CODE_SIZE__ >= MC_CODE_MAX, lderror, "CODE staging area too small"
@@ -70,7 +73,8 @@ MC_VAR_PAGE = $A100
 .assert bytecode_start < $3800, lderror, "MC runtime leaves no output-code space"
 .assert MC_CODE_MAX >= 10, lderror, "MC output space is smaller than the preamble"
 .assert mc_label_code >= bytecode_start + MC_CODE_MAX, lderror, "code state overlaps output"
-.assert mc_fix_list + 768 <= __CODE_RUN__ + __CODE_SIZE__, lderror, "code state exceeds CODE"
+.assert MC_VARREFS_END <= __CODE_RUN__ + __CODE_SIZE__, lderror, "code state exceeds CODE"
+.assert MC_VARREFS_END - MC_VARREFS >= 2 * MC_CODE_MAX, lderror, "variable fixups too small"
         .import         EXE_PRINT_TAB, EXE_PRINT_RTAB
         .import         EXE_MUL, EXE_DIV, EXE_MOD
         .import         EXE_COPY_STR, EXE_CAT_STR, EXE_CHR, EXE_CMP_STR, EXE_STR_IDX
@@ -180,6 +184,8 @@ mc_xex_left:    .res    2
 ; mc_code_ptr is the staging pointer; mc_code_base is the final load address.
 mc_code_ptr:    .res    2
 mc_code_base:   .res    2
+mc_var_ref_ptr: .res    2
+mc_heap_page:   .res    1
 mc_gen_err:     .res    1
 ; String/DATA storage remains live through codegen.
 mc_data_buf:    .res    2048
@@ -314,7 +320,10 @@ mc_compiler_start:
         adc     mc_data_len+1
         sta     mc_code_base+1
         jsr     mc_gen_code
-        jsr     mc_write_xex
+        lda     mc_gen_err
+        bne     :+
+        jsr     mc_finish_layout
+:       jsr     mc_write_xex
         jmp     mc_exit
 .endif
 
@@ -1892,8 +1901,7 @@ mc_repl_var_hi:
         lda     mc_repl_arg
         jsr     mc_code_operand
         jsr     mc_var_addr
-        lda     tmp2
-        jmp     mc_emit_code
+        jmp     mc_emit_var_hi
 mc_repl_var_lo_p1:
         lda     mc_repl_arg
         jsr     mc_code_operand
@@ -1906,22 +1914,54 @@ mc_repl_var_addr:
         jsr     mc_var_addr
         lda     tmp1
         jsr     mc_emit_code
-        lda     tmp2
-        jmp     mc_emit_code
+        jmp     mc_emit_var_hi
 mc_repl_var_addr_p1:
         lda     mc_repl_arg
         jsr     mc_code_operand
         jsr     mc_var_addr_p1
         lda     tmp1
         jsr     mc_emit_code
-        lda     tmp2
-        jmp     mc_emit_code
+        jmp     mc_emit_var_hi
 mc_var_addr_p1:
         jsr     mc_var_addr
-        inc     tmp1
+        inc     tmp1        ; the low byte is even, so it cannot wrap here
+        rts
+
+; Emit the high byte of a variable address and record its patch offset.
+; The emitted byte is the page carry (0/1/2); finalization adds the heap page.
+mc_emit_var_hi:
+        lda     tmp2
+        sta     mc_src_lo
+        lda     mc_var_ref_ptr+1
+        cmp     #>MC_VARREFS_END
+        bcs     mc_var_ref_overflow
+        lda     mc_var_ref_ptr
+        sta     tmp1
+        lda     mc_var_ref_ptr+1
+        sta     tmp1+1
+        ldy     #0
+        sec
+        lda     mc_code_ptr
+        sbc     #<bytecode_start
+        sta     (tmp1),y
+        iny
+        lda     mc_code_ptr+1
+        sbc     #>bytecode_start
+        sta     (tmp1),y
+        inc     mc_var_ref_ptr
         bne     :+
-        inc     tmp2
-:       rts
+        inc     mc_var_ref_ptr+1
+:       inc     mc_var_ref_ptr
+        bne     :+
+        inc     mc_var_ref_ptr+1
+:       lda     mc_src_lo
+        jmp     mc_emit_code
+mc_var_ref_overflow:
+        lda     #1
+        sta     mc_gen_err
+        lda     #3
+        sta     mc_err_kind
+        rts
 
 ; Extract DATA blocks into the generated data area and record source/dest
 ; offsets.  DATA tokens with length $FFFF are code markers and produce no
@@ -2287,6 +2327,10 @@ mc_gen_code:
         sta     mc_err_kind
         sta     mc_fix_count
         sta     mc_fix_count+1
+        lda     #<MC_VARREFS
+        sta     mc_var_ref_ptr
+        lda     #>MC_VARREFS
+        sta     mc_var_ref_ptr+1
         ; Preamble: JMP main, USR trampoline JMP (usr_ret), a 2-byte
         ; continuation cell at +6, and a 2-byte USR vector at +8.  Main
         ; code starts at +10.
@@ -2460,8 +2504,8 @@ mc_gen_float_loop:
 mc_var_addr:
         asl
         sta     tmp1
-        lda     #$40
-        adc     #0
+        lda     #0
+        rol     a
         sta     tmp2
         rts
 
@@ -2665,6 +2709,61 @@ mc_gen_done:
         jsr     mc_gen_resolve
 :       rts
 
+; Compute the page-aligned heap after CODE and patch variable high bytes.
+mc_finish_layout:
+        clc
+        lda     mc_code_ptr
+        adc     mc_data_len
+        sta     tmp1
+        lda     mc_code_ptr+1
+        adc     mc_data_len+1
+        sta     tmp2
+        lda     tmp2
+        sta     mc_heap_page
+        lda     tmp1
+        beq     :+
+        inc     mc_heap_page
+:
+        lda     #<MC_VARREFS
+        sta     move_source
+        lda     #>MC_VARREFS
+        sta     move_source+1
+mc_patch_var_loop:
+        lda     move_source
+        cmp     mc_var_ref_ptr
+        bne     :+
+        lda     move_source+1
+        cmp     mc_var_ref_ptr+1
+        beq     mc_patch_var_done
+:
+        ldy     #0
+        lda     (move_source),y
+        sta     tmp1
+        iny
+        lda     (move_source),y
+        sta     tmp1+1
+        clc
+        lda     tmp1
+        adc     #<bytecode_start
+        sta     tmp1
+        lda     tmp1+1
+        adc     #>bytecode_start
+        sta     tmp1+1
+        ldy     #0
+        lda     (tmp1),y
+        clc
+        adc     mc_heap_page
+        sta     (tmp1),y
+        inc     move_source
+        bne     :+
+        inc     move_source+1
+:       inc     move_source
+        bne     mc_patch_var_loop
+        inc     move_source+1
+        jmp     mc_patch_var_loop
+mc_patch_var_done:
+        rts
+
 ; Write the runtime chunk and the generated code chunk.
 mc_write_xex:
         .assert __RUNTIME_LOAD__ = $2000, error, "MC runtime must start at $2000"
@@ -2708,10 +2807,8 @@ xex_write_header:
 ; The patched routines are not used again by the compiler after codegen.
 xex_patch_runtime:
         .assert (>MC_PMGBASE) = (>MC_PMGMODE), error, "P/M page differs"
-        lda     #$40
+        lda     mc_heap_page
         sta     compiled_var_page
-        lda     #>MC_VAR_PAGE
-        sta     var_page
         lda     var_count
         sta     compiled_num_vars
         lda     #<MC_PMGBASE
