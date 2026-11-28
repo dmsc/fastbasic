@@ -219,7 +219,14 @@ bytecode_start:
         ; blocks.  CSTRING data is not extracted here; it stays in the IR for
         ; the peephole and is copied by the code generator.
         jsr     mc_extract_data
-        jsr     mc_reloc_data
+        lda     mc_gen_err
+        beq     :+
+        jmp     mc_data_error
+:       jsr     mc_reloc_data
+        lda     mc_gen_err
+        beq     :+
+        jmp     mc_data_error
+:
 .endif
 .ifdef MC_RUN_PASSES
         jsr     mc_const_prop
@@ -315,6 +322,12 @@ mc_nomem:
         lda     #$9B
         jsr     putc
         jmp     mc_exit
+
+.ifdef MC_WRITE_XEX
+mc_data_error:
+        jsr     mc_write_xex
+        jmp     mc_exit
+.endif
 
 mc_error:
         lda     #<err_line

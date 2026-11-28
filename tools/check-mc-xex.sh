@@ -86,6 +86,26 @@ run_case()
     checked=$((checked + 1))
 }
 
+run_error_case()
+{
+    name=$1
+    source=$2
+    expect=$3
+
+    printf '%s\n' "$source" | LC_ALL=C awk '{ printf "%s%c", $0, 155 }' > "$tmp/$name.atb"
+    status=0
+    timeout 20s "$ATARISIM" -b -o noeditor "$FBCIMC" \
+            < "$tmp/$name.atb" > "$tmp/$name.out" 2> "$tmp/$name.err" || status=$?
+    cat "$tmp/$name.out" "$tmp/$name.err" > "$tmp/$name.diag"
+    if [ "$status" -eq 124 ] || ! grep -Fq "$expect" "$tmp/$name.diag"; then
+        echo "check-mc-xex: $name: expected error '$expect' (status $status)" >&2
+        cat "$tmp/$name.diag" >&2
+        fail=1
+        return
+    fi
+    checked=$((checked + 1))
+}
+
 run_case one '? 1' '319b'
 run_case zero '? 0' '309b'
 run_case add '? 2+3' '359b'
@@ -219,6 +239,15 @@ while [ $i -lt 40 ]; do
     i=$((i + 1))
 done
 run_case many "$many_src" "$many_expect"
+
+data_overflow_src=
+i=0
+while [ "$i" -lt 65 ]; do
+    data_overflow_src="${data_overflow_src}DATA D${i}() BYTE = 1
+"
+    i=$((i + 1))
+done
+run_error_case data-map-overflow "$data_overflow_src" "program data too large"
 
 if [ "$fail" -ne 0 ]; then
     echo "check-mc-xex: FAILED ($checked cases)" >&2
