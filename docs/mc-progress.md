@@ -1754,6 +1754,9 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
 - Removed the unused `src/interp/mc_call.asm` generic shim and its
   `FB_MC_SHIM` build hook. Generated MC output has no `MC_CALL` references;
   stale shim objects remain listed for cleanup.
+- Folded trailing `$9B` characters into counted banner, file-error, and
+  codegen-error messages, removing separate `putc` calls. This saves 22 MCGEN
+  bytes per production compiler.
 - Unsupported tokens, bad label operands, and undefined code labels now all
   report `internal error`. DATA overflow reuses `program too large for MC`;
   branch-fixup overflow keeps its dedicated message. Diagnostic-only token and
@@ -1762,6 +1765,6 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
   46 cases each; corpus 14, parser 139, simple peephole 46, FOR 17, constant
   propagation 3, and all eight unit binaries pass. PI, SIEVE, and POKE output
   remains byte-identical.
-- Final maps: integer `CODE $3C8D`, `MCGEN $1514`, `BSS $0AAE`, `HEAP $8E00`;
-  FP `CODE $3F21`, `MCGEN $153B`, `BSS $0AAF`, `HEAP $9500`. The FP heap remains
+- Final maps: integer `CODE $3C8D`, `MCGEN $14FE`, `BSS $0AAE`, `HEAP $8E00`;
+  FP `CODE $3F21`, `MCGEN $1525`, `BSS $0AAF`, `HEAP $9500`. The FP heap remains
   below the `$9A4C` Phase 4 gate.

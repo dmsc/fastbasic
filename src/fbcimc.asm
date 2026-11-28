@@ -229,14 +229,10 @@ mc_compiler_start:
         lda     #<banner_msg
         ldx     #>banner_msg
         jsr     EXE_PRINT_STR
-        lda     #$9B
-        jsr     putc
         jsr     mc_open_input
         lda     #<compiling_msg
         ldx     #>compiling_msg
         jsr     EXE_PRINT_STR
-        lda     #$9B
-        jsr     putc
 .endif
 
         ; Parser memory starts at the page-aligned HEAP segment.
@@ -368,8 +364,6 @@ mc_io_error_msg:
         lda     #<err_io_msg
         ldx     #>err_io_msg
         jsr     EXE_PRINT_STR
-        lda     #$9B
-        jsr     putc
         jmp     mc_exit
 .endif
 
@@ -377,8 +371,6 @@ mc_nomem:
         lda     #<err_nomem_msg
         ldx     #>err_nomem_msg
         jsr     EXE_PRINT_STR
-        lda     #$9B
-        jsr     putc
         jmp     mc_exit
 
 .ifdef MC_WRITE_XEX
@@ -425,21 +417,21 @@ ok_refs:   .byte 6, " refs="
 .endif
 err_line:  .byte 9, " at line "
 err_pos:   .byte 8, " column "
-err_nomem_msg: .byte 13, "out of memory"
+err_nomem_msg: .byte 14, "out of memory", $9B
 .ifndef MC_FILE_IO
-err_io_msg:    .byte 9, "I/O error"
+err_io_msg:    .byte 10, "I/O error", $9B
 .endif
 
 .ifdef MC_FILE_IO
 ; DOS filename interface, matching src/cmdline.bas.  Sparta-compatible DOS
 ; supplies successive names through CRNAME; otherwise each name is read from
 ; IOCB #0.  The filename buffer uses LBUFF while pass scratch is dead.
-banner_msg:    .byte 21, "FastBasic MC Compiler"
-compiling_msg: .byte 12, "Compiling..."
+banner_msg:    .byte 22, "FastBasic MC Compiler", $9B
+compiling_msg: .byte 13, "Compiling...", $9B
 basic_prompt:  .byte 17, "BASIC  File Name "
 output_prompt: .byte 18, "Output  File Name "
-file_error_msg:.byte 10, "FILE ERROR"
-press_msg:     .byte 22, "Press any key to exit."
+file_error_msg:.byte 11, "FILE ERROR", $9B
+press_msg:     .byte 23, "Press any key to exit.", $9B
 
 mc_open_input:
         lda     #<basic_prompt
@@ -628,13 +620,9 @@ mc_file_error:
         lda     #<file_error_msg
         ldx     #>file_error_msg
         jsr     EXE_PRINT_STR
-        lda     #$9B
-        jsr     putc
         lda     #<press_msg
         ldx     #>press_msg
         jsr     EXE_PRINT_STR
-        lda     #$9B
-        jsr     putc
         lda     #1
         jsr     EXE_CLOSE
         ldx     #0
@@ -2697,8 +2685,6 @@ xex_error_fixfull:
         ldx     #>xex_fix_full
 xex_error_msg:
         jsr     EXE_PRINT_STR
-        lda     #$9B
-        jsr     putc
         rts
 xex_write_start:
 .ifdef MC_FILE_IO
@@ -2877,9 +2863,9 @@ xex_done:
         rts
 
 ; Code-generation error messages in runtime counted-string format.
-xex_internal:  .byte 14, "internal error"
-xex_too_large: .byte 24, "program too large for MC"
-xex_fix_full:  .byte 22, "too many branch fixups"
+xex_internal:  .byte 15, "internal error", $9B
+xex_too_large: .byte 25, "program too large for MC", $9B
+xex_fix_full:  .byte 23, "too many branch fixups", $9B
 .endif
 
 
