@@ -1814,9 +1814,15 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
 - Array/heap space starts after the variables and grows to MEMTOP.  This
   removes the fixed `$4000` variable page and gives back the unused gap for
   programs whose code/data does not reach it.
-- The fixed CODE staging cap (`$3800 - bytecode_start`) remains for now.  The
-  next Phase 5 step is the gap-buffer expansion in the IR heap; a prototype
-  was tested but reverted because it corrupted label-heavy IRs.
+- The fixed CODE staging cap is now `$4800 - bytecode_start`: 8,480 bytes for
+  INT MC and 7,504 bytes for FP MC.  The label/fix/varref overlays moved from
+  `$3800` to `$4800`; `MC_VARREFS_END` is `$6300`.  This fixes the FP compiler
+  refusing JOYAS.BAS, whose code exceeds the old 3,408-byte FP window.  The
+  remaining Phase 5 step is the gap-buffer expansion in the IR heap; a
+  prototype was tested but reverted because it corrupted label-heavy IRs.
+- JOYAS now compiles with FBC to a 6,575-byte XEX; its main chunk ends at
+  `$3995`, above the old `$3800` staging limit, and variables start at the
+  following page.  No runtime diagnostics appear in a short headless run.
 - Current maps: integer `CODE $3C8D`, `MCGEN $1570`, `BSS $0AB2`, `HEAP $8E00`;
   FP `CODE $3F21`, `MCGEN $1597`, `BSS $0AB3`, `HEAP $9600`.  Both full suites
   pass 182/182; integer and FP XEX/CLI checks pass 46 each; corpus 14, parser

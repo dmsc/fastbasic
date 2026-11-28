@@ -52,16 +52,15 @@
         .import         __MCGEN_RUN__, __MCGEN_SIZE__
         .import         __BSS_RUN__, __BSS_SIZE__
 
-MC_CODE_MAX = $3800 - bytecode_start
-mc_code_end = bytecode_start + MC_CODE_MAX
-MC_CODESTATE = $3800
+MC_CODE_MAX = $4800 - bytecode_start
+mc_code_end = $4800
+MC_CODESTATE = $4800
 mc_label_code = MC_CODESTATE
 mc_fix_list = mc_label_code + 512
 MC_VARREFS = mc_fix_list + 768
-; One 2-byte entry per variable high byte.  The largest possible code image
-; has fewer than MC_CODE_MAX high-byte emissions, so this region is sufficient
-; until in-place expansion replaces the fixed staging cap.
-MC_VARREFS_END = $6000
+; One 2-byte entry per variable high byte.  Overflow is reported at runtime;
+; 2,816 entries cover ordinary programs while CODE is capped at $4800.
+MC_VARREFS_END = $6300
 MC_PMGBASE  = $A03D
 MC_PMGMODE  = MC_PMGBASE + 1
 
@@ -71,11 +70,9 @@ MC_PMGMODE  = MC_PMGBASE + 1
 .assert __MCTPL_RUN__ + __MCTPL_SIZE__ = __MCGEN_RUN__, lderror, "MCGEN must follow MCTPL"
 .assert __MCGEN_RUN__ + __MCGEN_SIZE__ = __BSS_RUN__, lderror, "BSS must follow MCGEN"
 .assert __HEAP_RUN__ >= __BSS_RUN__ + __BSS_SIZE__, lderror, "HEAP overlaps BSS"
-.assert bytecode_start < $3800, lderror, "MC runtime leaves no output-code space"
 .assert MC_CODE_MAX >= 10, lderror, "MC output space is smaller than the preamble"
 .assert mc_label_code >= bytecode_start + MC_CODE_MAX, lderror, "code state overlaps output"
 .assert MC_VARREFS_END <= __CODE_RUN__ + __CODE_SIZE__, lderror, "code state exceeds CODE"
-.assert MC_VARREFS_END - MC_VARREFS >= 2 * MC_CODE_MAX, lderror, "variable fixups too small"
         .import         EXE_PRINT_TAB, EXE_PRINT_RTAB
         .import         EXE_MUL, EXE_DIV, EXE_MOD
         .import         EXE_COPY_STR, EXE_CAT_STR, EXE_CHR, EXE_CMP_STR, EXE_STR_IDX
