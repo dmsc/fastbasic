@@ -1772,43 +1772,23 @@ match_loop:
         jmp     match_fail
 :       jsr     mc_pat_fetch
         cmp     #192
-        bne     :+
-        jmp     match_end
-:       cmp     #193
-        bne     :+
-        jmp     match_w
-:       cmp     #194
-        bne     :+
-        jmp     match_w
-:
-        cmp     #196
-        bne     :+
-        jmp     match_b
-:       cmp     #197
-        bne     :+
-        jmp     match_b
-:
-        cmp     #195
-        bne     :+
-        jmp     match_c
-:       cmp     #198
-        bne     :+
-        jmp     match_v
-:       cmp     #199
-        bne     :+
-        jmp     match_l
-:       cmp     #200
-        bne     :+
-        jmp     match_L
-:       cmp     #201
-        bne     :+
-        jmp     match_s
-:       cmp     #203
-        bne     :+
-        jmp     match_span
-:       cmp     #192
         bcc     match_literal
-        jmp     match_fail
+        eor     #192
+        tax
+        lda     match_tab_hi,x
+        pha
+        lda     match_tab_lo,x
+        pha
+        rts
+
+match_tab_lo:
+        .byte   <(match_end-1), <(match_w-1), <(match_w-1), <(match_c-1)
+        .byte   <(match_b-1), <(match_b-1), <(match_v-1), <(match_l-1)
+        .byte   <(match_L-1), <(match_s-1), <(match_fail-1), <(match_span-1)
+match_tab_hi:
+        .byte   >(match_end-1), >(match_w-1), >(match_w-1), >(match_c-1)
+        .byte   >(match_b-1), >(match_b-1), >(match_v-1), >(match_l-1)
+        .byte   >(match_L-1), >(match_s-1), >(match_fail-1), >(match_span-1)
 
 match_literal:
         sta     mc_m_tmp
