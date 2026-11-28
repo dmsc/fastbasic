@@ -190,9 +190,8 @@ mc_data_len_hi: .res    64
 mc_data_copy_len: .res  2
 mc_data_orig_len: .res  2
 mc_reloc_idx:   .res    2
+; Current CSTRING offset in the extracted data area; advanced in IR order.
 mc_str_addr:    .res    2
-mc_str_len:     .res    1
-mc_str_idx:     .res    1
 mc_fix_count:   .res    2
 mc_fix_label:   .res    1
 mc_fix_off:     .res    2
@@ -267,8 +266,8 @@ mc_compiler_start:
 .ifdef MC_WRITE_XEX
         ; DATA extraction and address relocation must run before the FOR pass:
         ; NUM operands still hold absolute IR addresses and FOR can move DATA
-        ; blocks.  CSTRING data is not extracted here; it stays in the IR for
-        ; the peephole and is copied by the code generator.
+        ; blocks.  CSTRING data stays in the IR until after the peephole, then
+        ; is extracted before code generation.
         jsr     mc_extract_data
         lda     mc_gen_err
         beq     :+
@@ -297,7 +296,13 @@ mc_compiler_start:
 :       jsr     mc_remove_unused_labels
 
 .ifdef MC_WRITE_XEX
-        jsr     mc_gen_code
+        ; CSTRINGs are dead to the peephole now.  Extract them before codegen
+        ; so mc_data_len is final when code generation starts.
+        jsr     mc_extract_cstrings
+        lda     mc_gen_err
+        beq     :+
+        jmp     mc_data_error
+:       jsr     mc_gen_code
         jsr     mc_write_xex
         jmp     mc_exit
 .endif
@@ -1987,10 +1992,10 @@ mc_data_fits:
         lda     tmp3
         clc
         adc     #3
-        sta     tmp3
-        bcc     :+
-        inc     tmp3+1
-:
+        sta     move_source
+        lda     tmp3+1
+        adc     #0
+        sta     move_source+1
         ; Destination pointer = mc_data_buf + mc_data_len.
         clc
         lda     #<mc_data_buf
@@ -1999,25 +2004,7 @@ mc_data_fits:
         lda     #>mc_data_buf
         adc     mc_data_len+1
         sta     move_dest+1
-        ldy     #0
-mc_data_copy_loop:
-        lda     mc_data_copy_len
-        ora     mc_data_copy_len+1
-        beq     mc_data_copy_done
-        lda     (tmp3),y
-        sta     (move_dest),y
-        inc     tmp3
-        bne     :+
-        inc     tmp3+1
-:       inc     move_dest
-        bne     :+
-        inc     move_dest+1
-:       lda     mc_data_copy_len
-        bne     :+
-        dec     mc_data_copy_len+1
-:       dec     mc_data_copy_len
-        jmp     mc_data_copy_loop
-mc_data_copy_done:
+        jsr     mc_copy_data
         clc
         lda     mc_data_len
         adc     mc_data_orig_len
@@ -2036,6 +2023,107 @@ mc_data_scan_next:
         jsr     mc_walk_next
         jmp     mc_data_scan
 mc_data_scan_done:
+        rts
+
+; Copy mc_data_copy_len bytes from move_source to move_dest.  Y stays zero.
+mc_copy_data:
+        ldy     #0
+mc_copy_data_loop:
+        lda     mc_data_copy_len
+        ora     mc_data_copy_len+1
+        beq     mc_copy_data_done
+        lda     (move_source),y
+        sta     (move_dest),y
+        inc     move_source
+        bne     :+
+        inc     move_source+1
+:       inc     move_dest
+        bne     :+
+        inc     move_dest+1
+:       lda     mc_data_copy_len
+        bne     :+
+        dec     mc_data_copy_len+1
+:       dec     mc_data_copy_len
+        jmp     mc_copy_data_loop
+mc_copy_data_done:
+        rts
+
+; Copy CSTRING data in IR order after the DATA blocks.  Code generation sees
+; the same order and advances mc_str_addr by one length byte plus characters.
+mc_extract_cstrings:
+        lda     mc_data_len
+        sta     mc_str_addr
+        lda     mc_data_len+1
+        sta     mc_str_addr+1
+        jsr     mc_walk_first
+mc_cstr_scan:
+        cmp     #IR_END
+        bne     :+
+        jmp     mc_cstr_scan_done
+:       cmp     #IR_TOKEN
+        bne     mc_cstr_scan_next
+        lda     mc_w_tok
+        cmp     #TOK_CSTRING
+        bne     mc_cstr_scan_next
+        ; Copy [length][bytes] from the IR to the data buffer.
+        lda     mc_w_ptr
+        sta     tmp1
+        lda     mc_w_ptr+1
+        sta     tmp1+1
+        ldy     #1
+        lda     (tmp1),y
+        sta     mc_data_orig_len
+        lda     #0
+        sta     mc_data_orig_len+1
+        inc     mc_data_orig_len
+        bne     :+
+        inc     mc_data_orig_len+1
+:
+        ; Bounds: data buffer is 2048 bytes.
+        clc
+        lda     mc_data_len
+        adc     mc_data_orig_len
+        lda     mc_data_len+1
+        adc     mc_data_orig_len+1
+        cmp     #$08
+        bcs     mc_cstr_overflow
+
+        lda     mc_w_ptr
+        clc
+        adc     #1
+        sta     move_source
+        lda     mc_w_ptr+1
+        adc     #0
+        sta     move_source+1
+        clc
+        lda     #<mc_data_buf
+        adc     mc_data_len
+        sta     move_dest
+        lda     #>mc_data_buf
+        adc     mc_data_len+1
+        sta     move_dest+1
+        lda     mc_data_orig_len
+        sta     mc_data_copy_len
+        lda     mc_data_orig_len+1
+        sta     mc_data_copy_len+1
+        jsr     mc_copy_data
+
+        clc
+        lda     mc_data_len
+        adc     mc_data_orig_len
+        sta     mc_data_len
+        lda     mc_data_len+1
+        adc     mc_data_orig_len+1
+        sta     mc_data_len+1
+mc_cstr_scan_next:
+        jsr     mc_walk_next
+        jmp     mc_cstr_scan
+mc_cstr_overflow:
+        lda     #1
+        sta     mc_gen_err
+        lda     #3
+        sta     mc_err_kind
+mc_cstr_scan_done:
         rts
 
 ; Relocate tmp2/tmp3 if they point at a DATA block.
@@ -2498,84 +2586,34 @@ mc_gen_res_done:
         rts
 
 mc_gen_cstring:
-        ; Address of the new string: $3800 + current data length.
+        ; Address of the pre-extracted string: $3800 + mc_str_addr.
         clc
         lda     #$00
-        adc     mc_data_len
-        sta     mc_str_addr
-        lda     #$38
-        adc     mc_data_len+1
-        sta     mc_str_addr+1
-
-        ; Destination pointer in tmp1.
-        clc
-        lda     #<mc_data_buf
-        adc     mc_data_len
+        adc     mc_str_addr
         sta     tmp1
-        lda     #>mc_data_buf
-        adc     mc_data_len+1
-        sta     tmp1+1
-        lda     mc_w_ptr
-        sta     move_source
-        lda     mc_w_ptr+1
-        sta     move_source+1
+        lda     #$38
+        adc     mc_str_addr+1
+        sta     tmp2
 
-        ; Copy length byte + characters.
-        ldy     #1
-        lda     (move_source),y
-        sta     mc_str_len
-        ; Bounds: 2048-byte data buffer.
-        clc
-        lda     mc_data_len
-        adc     mc_str_len
-        adc     #1
-        lda     mc_data_len+1
-        adc     #0
-        cmp     #$08
-        bcs     mc_gen_cstr_overflow
-        ldy     #0
-        lda     mc_str_len
-        sta     (tmp1),y
-        beq     mc_gen_cstr_done
-        lda     #1
-        sta     mc_str_idx
-mc_gen_cstr_loop:
-        ldy     mc_str_idx
-        iny
-        lda     (move_source),y
-        ldy     mc_str_idx
-        sta     (tmp1),y
-        inc     mc_str_idx
-        dec     mc_str_len
-        bne     mc_gen_cstr_loop
-        jmp     mc_gen_cstr_done
-mc_gen_cstr_overflow:
-        lda     #1
-        sta     mc_gen_err
-        lda     #3
-        sta     mc_err_kind
-        jmp     mc_gen_next
-mc_gen_cstr_done:
-        ; Advance data length by 1 + string length.
-        ldy     #0
-        lda     (tmp1),y
-        clc
-        adc     #1
-        adc     mc_data_len
-        sta     mc_data_len
-        bcc     :+
-        inc     mc_data_len+1
-:
-        ; Emit the string address.
         lda     #$A9
         jsr     mc_emit_code
-        lda     mc_str_addr
+        lda     tmp1
         jsr     mc_emit_code
         lda     #$A2
         jsr     mc_emit_code
-        lda     mc_str_addr+1
+        lda     tmp2
         jsr     mc_emit_code
-        jmp     mc_gen_next
+
+        ; Advance by one length byte plus the characters.
+        ldy     #1
+        lda     (mc_w_ptr),y
+        clc
+        adc     #1
+        adc     mc_str_addr
+        sta     mc_str_addr
+        bcc     :+
+        inc     mc_str_addr+1
+:       jmp     mc_gen_next
 mc_gen_next:
         lda     mc_gen_err
         bne     :+
