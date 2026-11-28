@@ -20,7 +20,7 @@
 ; fbcimc.asm: Atari-hosted MC compiler front end
 ; ----------------------------------------------
 ;
-; Reads BASIC source from IOCB #0 through a 512-byte buffer, feeds the
+; Reads BASIC source from IOCB #0 through a 256-byte buffer, feeds the
 ; existing parser one line at a time, and exits.  No XEX writer yet.
 
         .export         mc_next_line, mc_compiler_start
@@ -122,7 +122,7 @@ MC_RUN_PASSES = 1
 .endif
 
         .segment "BSS"
-mc_buf:         .res    512
+mc_buf:         .res    256
 mc_len:         .res    2
 mc_have_line:   .res    1
 mc_eof:         .res    1
@@ -1714,8 +1714,10 @@ mc_no_line:
         jmp     mc_read
 
 mc_eof_line:
+        ; A full final line cannot receive an EOL inside the buffer.
+        lda     mc_len+1
+        bne     mc_long_line
         lda     mc_len
-        ora     mc_len+1
         bne     mc_final_line
         ; parse_eof will advance laddr_buf through the table; keep its start.
         lda     laddr_buf
@@ -1759,7 +1761,7 @@ mc_long_line:
         rts
 
 mc_read:
-        ; CIO GETCHR on IOCB #0, length 256, into mc_buf + mc_len.
+        ; CIO GETCHR on IOCB #0, length = 256 - mc_len.
         lda     #<mc_buf
         clc
         adc     mc_len
@@ -1767,9 +1769,12 @@ mc_read:
         lda     #>mc_buf
         adc     mc_len+1
         sta     ICBAH
+        sec
         lda     #0
+        sbc     mc_len
         sta     ICBLL
         lda     #1
+        sbc     mc_len+1
         sta     ICBLH
         lda     #GETCHR
         sta     ICCOM
@@ -1804,7 +1809,13 @@ mc_read_got:
         lda     mc_len+1
         adc     ICBLH
         sta     mc_len+1
-        jmp     mc_scan
+        ; Preserve 256 as non-zero so it is not mistaken for an empty buffer.
+        lda     mc_len
+        ora     mc_len+1
+        bne     :+
+        lda     #1
+        sta     mc_len+1
+:       jmp     mc_scan
 
 .ifdef MC_WRITE_XEX
 ; Temporary Phase 5 bring-up: compile the small supported token subset into a

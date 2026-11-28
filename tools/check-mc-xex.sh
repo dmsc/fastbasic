@@ -106,6 +106,48 @@ run_error_case()
     checked=$((checked + 1))
 }
 
+run_eof_case()
+{
+    name=$1
+    source=$2
+    expect=$3
+
+    printf '%s' "$source" > "$tmp/$name.atb"
+    if ! timeout 20s "$ATARISIM" -b -o noeditor "$FBCIMC" \
+            < "$tmp/$name.atb" > "$tmp/$name.xex" 2> "$tmp/$name.gen.err"; then
+        echo "check-mc-xex: $name: compiler failed" >&2
+        cat "$tmp/$name.gen.err" >&2
+        fail=1
+        return
+    fi
+    if [ -s "$tmp/$name.gen.err" ]; then
+        echo "check-mc-xex: $name: compiler diagnostics" >&2
+        cat "$tmp/$name.gen.err" >&2
+        fail=1
+        return
+    fi
+    if ! timeout 20s "$ATARISIM" -b -o noeditor "$tmp/$name.xex" \
+            > "$tmp/$name.out" 2> "$tmp/$name.err"; then
+        echo "check-mc-xex: $name: emitted program failed to run" >&2
+        cat "$tmp/$name.err" >&2
+        fail=1
+        return
+    fi
+    if [ -s "$tmp/$name.err" ]; then
+        echo "check-mc-xex: $name: runtime diagnostics" >&2
+        cat "$tmp/$name.err" >&2
+        fail=1
+        return
+    fi
+    got=$(od -v -An -tx1 "$tmp/$name.out" | tr -d ' \n')
+    if [ "$got" != "$expect" ]; then
+        echo "check-mc-xex: $name: expected output '$expect', got '$got'" >&2
+        fail=1
+        return
+    fi
+    checked=$((checked + 1))
+}
+
 run_case one '? 1' '319b'
 run_case zero '? 0' '309b'
 run_case add '? 2+3' '359b'
@@ -272,6 +314,25 @@ while [ "$i" -lt 600 ]; do
     i=$((i + 1))
 done
 run_error_case code-overflow "$code_overflow_src" "program too large for MC"
+
+line255="'"
+i=0
+while [ "$i" -lt 254 ]; do
+    line255="${line255}x"
+    i=$((i + 1))
+done
+run_case line255 "${line255}
+? 1" '319b'
+
+line256="'"
+i=0
+while [ "$i" -lt 255 ]; do
+    line256="${line256}x"
+    i=$((i + 1))
+done
+run_error_case line256 "${line256}
+? 1" "too long"
+run_eof_case eof-no-eol '? 1' '319b'
 
 data_overflow_src=
 i=0
