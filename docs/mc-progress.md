@@ -1795,3 +1795,30 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
   exclusions, and the current design record for the new names.  All 182 tests
   pass in both normal and MC modes; both MC XEX/CLI checks pass 46/46, and the
   corpus passes 14/14.
+
+## 2026-11-28 — MC output layout: DATA before CODE, variables after CODE
+
+- CSTRING data is now collected before code generation.  `mc_data_len` is
+  final before the first generated instruction, so the DATA and CODE bases can
+  be fixed: DATA at `bytecode_start`, CODE at
+  `bytecode_start + data_len`.
+- The XEX main chunk is contiguous: runtime, DATA, then CODE.  The separate
+  DATA header is gone; DATA programs use two headers (main `$2000` and the
+  `$0080` interpreter).  The main header end is `code_base + code_len - 1`.
+- Generated code uses `code_base` for PROC/label and USR addresses while still
+  being staged and patched relative to the compiler's expansion base.
+- Variables now start at the page after CODE.  `mc_var_addr` emits the fixed
+  low byte and a page carry; a high-byte fixup list in dead CODE is patched
+  with the final heap page.  `compiled_var_page` and `compiled_num_vars` are
+  patched into the runtime; the obsolete `var_page` output patch was removed.
+- Array/heap space starts after the variables and grows to MEMTOP.  This
+  removes the fixed `$4000` variable page and gives back the unused gap for
+  programs whose code/data does not reach it.
+- The fixed CODE staging cap (`$3800 - bytecode_start`) remains for now.  The
+  next Phase 5 step is the gap-buffer expansion in the IR heap; a prototype
+  was tested but reverted because it corrupted label-heavy IRs.
+- Current maps: integer `CODE $3C8D`, `MCGEN $1570`, `BSS $0AB2`, `HEAP $8E00`;
+  FP `CODE $3F21`, `MCGEN $1597`, `BSS $0AB3`, `HEAP $9600`.  Both full suites
+  pass 182/182; integer and FP XEX/CLI checks pass 46 each; corpus 14, parser
+  139, peephole 46, FOR 17, constant propagation 3, and all eight unit binaries
+  pass.
