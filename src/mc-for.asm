@@ -356,21 +356,18 @@ for_test_const_step:
         rts
 for_test_word:
         lda     mc_for_step
-        bmi     :+
-        lda     #TOK_CMP_GT_W
-        bne     :++
-:       lda     #TOK_CMP_LT_W
-:       sta     mc_new_ir+2
+        asl                     ; sign -> carry
+        lda     #0
+        rol                     ; carry -> 1/0
+        tax
+        lda     cmp_tab_1,x
+        sta     mc_new_ir+2
         lda     mc_for_limit
         sta     mc_new_ir+3
         lda     mc_for_limit+1
         sta     mc_new_ir+4
-        lda     mc_for_step
-        bmi     :+
-        lda     #TOK_BRANCH_NV1
-        bne     :++
-:       lda     #TOK_BRANCH_NV0
-:       sta     mc_new_ir+5
+        lda     cmp_tab_2,x
+        sta     mc_new_ir+5
         lda     mc_for_exit_label
         sta     mc_new_ir+6
         lda     #0
@@ -378,6 +375,9 @@ for_test_word:
         lda     #8
         sta     mc_m_new_len
         rts
+
+cmp_tab_1: .byte TOK_CMP_GT_W, TOK_CMP_LT_W
+cmp_tab_2: .byte TOK_BRANCH_NV1, TOK_BRANCH_NV0
 
 ; Build update+JUMP at mc_new_ir; returns length in A.
 mc_for_build_next:
