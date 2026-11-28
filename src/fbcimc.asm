@@ -52,26 +52,20 @@
         .import         __MCGEN_RUN__, __MCGEN_SIZE__
         .import         __BSS_RUN__, __BSS_SIZE__
 
-MC_CODE_MAX = $4800 - bytecode_start
-mc_code_end = $4800
 MC_CODESTATE = $4800
 mc_label_code = MC_CODESTATE
 mc_fix_list = mc_label_code + 512
 MC_VARREFS = mc_fix_list + 768
-; One 2-byte entry per variable high byte.  Overflow is reported at runtime;
-; 2,816 entries cover ordinary programs while CODE is capped at $4800.
+; One 2-byte entry per variable high byte.  Overflow is reported at runtime.
 MC_VARREFS_END = $6300
 MC_PMGBASE  = $A03D
 MC_PMGMODE  = MC_PMGBASE + 1
 
 .assert bytecode_start = __CODE_RUN__, lderror, "bytecode_start must start CODE"
-.assert __CODE_SIZE__ >= MC_CODE_MAX, lderror, "CODE staging area too small"
 .assert __CODE_RUN__ + __CODE_SIZE__ = __MCTOK_RUN__, lderror, "MCTOK must follow CODE"
 .assert __MCTPL_RUN__ + __MCTPL_SIZE__ = __MCGEN_RUN__, lderror, "MCGEN must follow MCTPL"
 .assert __MCGEN_RUN__ + __MCGEN_SIZE__ = __BSS_RUN__, lderror, "BSS must follow MCGEN"
 .assert __HEAP_RUN__ >= __BSS_RUN__ + __BSS_SIZE__, lderror, "HEAP overlaps BSS"
-.assert MC_CODE_MAX >= 10, lderror, "MC output space is smaller than the preamble"
-.assert mc_label_code >= bytecode_start + MC_CODE_MAX, lderror, "code state overlaps output"
 .assert MC_VARREFS_END <= __CODE_RUN__ + __CODE_SIZE__, lderror, "code state exceeds CODE"
         .import         EXE_PRINT_TAB, EXE_PRINT_RTAB
         .import         EXE_MUL, EXE_DIV, EXE_MOD
@@ -313,6 +307,13 @@ mc_compiler_start:
         jsr     mc_extract_cstrings
         lda     mc_gen_err
         beq     :+
+        jmp     mc_data_error
+:       jsr     mc_move_ir_to_top
+        bcc     :+
+        lda     #1
+        sta     mc_gen_err
+        lda     #3
+        sta     mc_err_kind
         jmp     mc_data_error
 :       clc
         lda     #<bytecode_start
@@ -1699,7 +1700,8 @@ mc_read_got:
 .ifdef MC_WRITE_XEX
 ; Temporary Phase 5 bring-up: compile the small supported token subset into a
 ; runnable XEX.  The runtime image is copied from the compiler at the same
-; output addresses; the program code is placed at bytecode_start.
+; output addresses; the program code is expanded in the IR heap and loaded at
+; mc_code_base.
 ;
 ; Supported IR: END, NUM, BYTE, 0, 1, INT_STR, PRINT_STR, BYTE_PUT.
 ; Other tokens are reported as unsupported.
@@ -1708,13 +1710,9 @@ mc_emit_code:
         sta     mc_emit_byte
         lda     mc_code_full
         bne     mc_emit_full_done
-        ; Check mc_code_ptr >= mc_code_end before storing.
+        ; Check mc_code_ptr against the page-aligned IR base.
         lda     mc_code_ptr+1
-        cmp     #>mc_code_end
-        bcc     mc_emit_store
-        bne     mc_emit_full
-        lda     mc_code_ptr
-        cmp     #<mc_code_end
+        cmp     mc_ir_page
         bcs     mc_emit_full
 mc_emit_store:
         lda     mc_code_ptr
@@ -1944,11 +1942,11 @@ mc_emit_var_hi:
         ldy     #0
         sec
         lda     mc_code_ptr
-        sbc     #<bytecode_start
+        sbc     #<__HEAP_RUN__
         sta     (tmp1),y
         iny
         lda     mc_code_ptr+1
-        sbc     #>bytecode_start
+        sbc     #>__HEAP_RUN__
         sta     (tmp1),y
         inc     mc_var_ref_ptr
         bne     :+
@@ -2110,6 +2108,52 @@ mc_copy_data_loop:
 :       dec     mc_data_copy_len
         jmp     mc_copy_data_loop
 mc_copy_data_done:
+        rts
+
+; Copy mc_data_copy_len bytes from move_source to move_dest, backwards.
+; Requires dest > source; used to move the IR and tables to high memory.
+mc_move_up:
+        clc
+        lda     move_source
+        adc     mc_data_copy_len
+        sta     tmp1
+        lda     move_source+1
+        adc     mc_data_copy_len+1
+        sta     tmp1+1
+        clc
+        lda     move_dest
+        adc     mc_data_copy_len
+        sta     tmp2
+        lda     move_dest+1
+        adc     mc_data_copy_len+1
+        sta     tmp2+1
+        lda     tmp1
+        bne     :+
+        dec     tmp1+1
+:       dec     tmp1
+        lda     tmp2
+        bne     :+
+        dec     tmp2+1
+:       dec     tmp2
+        ldy     #0
+mc_move_up_loop:
+        lda     (tmp1),y
+        sta     (tmp2),y
+        lda     tmp1
+        bne     :+
+        dec     tmp1+1
+:       dec     tmp1
+        lda     tmp2
+        bne     :+
+        dec     tmp2+1
+:       dec     tmp2
+        lda     mc_data_copy_len
+        bne     :+
+        dec     mc_data_copy_len+1
+:       dec     mc_data_copy_len
+        lda     mc_data_copy_len
+        ora     mc_data_copy_len+1
+        bne     mc_move_up_loop
         rts
 
 ; Copy CSTRING data in IR order after the DATA blocks.  Code generation sees
@@ -2319,9 +2363,9 @@ mc_reloc_done:
         rts
 
 mc_gen_code:
-        lda     #<bytecode_start
+        lda     #<__HEAP_RUN__
         sta     mc_code_ptr
-        lda     #>bytecode_start
+        lda     #>__HEAP_RUN__
         sta     mc_code_ptr+1
         lda     #0
         sta     mc_gen_err
@@ -2442,16 +2486,23 @@ mc_gen_usr_call:
         clc
         lda     mc_code_ptr
         adc     #13
-        sta     mc_src_lo
+        sta     tmp1
         lda     mc_code_ptr+1
         adc     #0
-        sta     mc_src_hi
+        sta     tmp2
+        sec
+        lda     tmp1
+        sbc     #<__HEAP_RUN__
+        sta     tmp1
+        lda     tmp2
+        sbc     #>__HEAP_RUN__
+        sta     tmp2
         clc
-        lda     mc_src_lo
-        adc     mc_data_len
+        lda     tmp1
+        adc     mc_code_base
         sta     mc_src_lo
-        lda     mc_src_hi
-        adc     mc_data_len+1
+        lda     tmp2
+        adc     mc_code_base+1
         sta     mc_src_hi
         lda     #$A9
         jsr     mc_emit_code
@@ -2537,15 +2588,15 @@ mc_add_fix:
         lda     #>mc_fix_list
         adc     tmp1+1
         sta     tmp1+1
-        ; Store the patch offset relative to bytecode_start.
+        ; Store the patch offset relative to the expansion base.
         sec
         lda     mc_code_ptr
-        sbc     #<bytecode_start
+        sbc     #<__HEAP_RUN__
         ldy     #0
         sta     (tmp1),y
         iny
         lda     mc_code_ptr+1
-        sbc     #>bytecode_start
+        sbc     #>__HEAP_RUN__
         sta     (tmp1),y
         iny
         lda     mc_fix_label
@@ -2588,12 +2639,12 @@ mc_gen_label:
         jsr     mc_label_code_ptr
         sec
         lda     mc_code_ptr
-        sbc     #<bytecode_start
+        sbc     #<__HEAP_RUN__
         ldy     #0
         sta     (tmp1),y
         iny
         lda     mc_code_ptr+1
-        sbc     #>bytecode_start
+        sbc     #>__HEAP_RUN__
         sta     (tmp1),y
         jmp     mc_gen_next
 
@@ -2636,10 +2687,10 @@ mc_gen_res_loop:
         ; Patch address = staging base + fix offset.
         clc
         lda     mc_fix_off
-        adc     #<bytecode_start
+        adc     #<__HEAP_RUN__
         sta     move_dest
         lda     mc_fix_off+1
-        adc     #>bytecode_start
+        adc     #>__HEAP_RUN__
         sta     move_dest+1
         ldy     #0
         lda     tmp2
@@ -2711,14 +2762,74 @@ mc_gen_done:
         jsr     mc_gen_resolve
 :       rts
 
+; Move the IR and retained tables to a page-aligned top of RAM.  Generated
+; code then expands from __HEAP_RUN__ up to the moved IR page.
+mc_move_ir_to_top:
+        lda     mc_tables_end
+        sta     mc_data_copy_len
+        sec
+        lda     mc_tables_end+1
+        sbc     #>__HEAP_RUN__
+        sta     mc_data_copy_len+1
+        sec
+        lda     MEMTOP
+        sbc     mc_data_copy_len
+        lda     MEMTOP+1
+        sbc     mc_data_copy_len+1
+        sta     mc_ir_page
+        bcc     mc_ir_no_room
+        cmp     #>__HEAP_RUN__
+        bcc     mc_ir_no_room
+        beq     mc_ir_no_room
+
+        lda     #<__HEAP_RUN__
+        sta     move_source
+        lda     #>__HEAP_RUN__
+        sta     move_source+1
+        lda     #0
+        sta     move_dest
+        lda     mc_ir_page
+        sta     move_dest+1
+        jsr     mc_move_up
+
+        lda     mc_ir_page
+        sec
+        sbc     #>__HEAP_RUN__
+        sta     tmp1
+        clc
+        lda     mc_ir_end+1
+        adc     tmp1
+        sta     mc_ir_end+1
+        ; mc_target_base aliases mc_ir_end, so it is adjusted above.
+        clc
+        lda     mc_ref_base+1
+        adc     tmp1
+        sta     mc_ref_base+1
+        clc
+        lda     mc_label_order_base+1
+        adc     tmp1
+        sta     mc_label_order_base+1
+        clc
+        lda     mc_tables_end+1
+        adc     tmp1
+        sta     mc_tables_end+1
+        clc
+        rts
+mc_ir_no_room:
+        sec
+        rts
+
 ; Compute the page-aligned heap after CODE and patch variable high bytes.
 mc_finish_layout:
+        ; code_end = mc_code_base + (mc_code_ptr - __HEAP_RUN__).
         clc
-        lda     mc_code_ptr
-        adc     mc_data_len
+        lda     mc_code_base
+        adc     mc_code_ptr
         sta     tmp1
-        lda     mc_code_ptr+1
-        adc     mc_data_len+1
+        lda     mc_code_base+1
+        adc     mc_code_ptr+1
+        sec
+        sbc     #>__HEAP_RUN__
         sta     tmp2
         lda     tmp2
         sta     mc_heap_page
@@ -2746,10 +2857,10 @@ mc_patch_var_loop:
         sta     tmp1+1
         clc
         lda     tmp1
-        adc     #<bytecode_start
+        adc     #<__HEAP_RUN__
         sta     tmp1
         lda     tmp1+1
-        adc     #>bytecode_start
+        adc     #>__HEAP_RUN__
         sta     tmp1+1
         ldy     #0
         lda     (tmp1),y
@@ -2842,13 +2953,15 @@ xex_write_start:
         jsr     putc
 
         ; Main chunk: runtime, DATA at bytecode_start, CODE at mc_code_base.
-        ; The end is (mc_code_ptr + mc_data_len) - 1.
+        ; The end is mc_code_base + (mc_code_ptr - __HEAP_RUN__) - 1.
         clc
-        lda     mc_code_ptr
-        adc     mc_data_len
+        lda     mc_code_base
+        adc     mc_code_ptr
         sta     xex_main_header+2
-        lda     mc_code_ptr+1
-        adc     mc_data_len+1
+        lda     mc_code_base+1
+        adc     mc_code_ptr+1
+        sec
+        sbc     #>__HEAP_RUN__
         sta     xex_main_header+3
         lda     xex_main_header+2
         bne     :+
@@ -2888,16 +3001,16 @@ xex_write_start:
 
         ; Staged generated code.
 xex_code_chunk:
-        lda     #<bytecode_start
+        lda     #<__HEAP_RUN__
         sta     move_source
-        lda     #>bytecode_start
+        lda     #>__HEAP_RUN__
         sta     move_source+1
         sec
         lda     mc_code_ptr
-        sbc     #<bytecode_start
+        sbc     #<__HEAP_RUN__
         sta     mc_xex_left
         lda     mc_code_ptr+1
-        sbc     #>bytecode_start
+        sbc     #>__HEAP_RUN__
         sta     mc_xex_left+1
         jsr     xex_write_bytes
 
