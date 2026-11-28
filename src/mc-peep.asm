@@ -2414,12 +2414,10 @@ target_loop:
         ldy     #0
         lda     (tmp1),y
         sta     tmp2
+        cmp     mc_m_old_end
         iny
         lda     (tmp1),y
         sta     tmp2+1
-        lda     tmp2
-        cmp     mc_m_old_end
-        lda     tmp2+1
         sbc     mc_m_old_end+1
         bcc     target_next
         ; X is the label index; preserve it across the AX arithmetic call.
