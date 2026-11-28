@@ -1945,26 +1945,25 @@ span_loop:
         cmp     mc_m_span_term
         beq     span_found
         lda     mc_w_tok
+        bne     :+
+        jmp     match_fail          ; END
+:
         cmp     #TOK_POKE
-        bne     :+
+        bcc     span_not_poke
+        cmp     #TOK_DPOKE + 1
+        bcs     span_not_poke
         jmp     match_fail
-:
-        cmp     #TOK_DPOKE
-        bne     :+
+span_not_poke:
+        cmp     #TOK_BYTE_POKE
+        bcc     span_not_byte
+        cmp     #TOK_NUM_POKE + 1
+        bcs     span_not_byte
         jmp     match_fail
-:       cmp     #TOK_BYTE_POKE
-        bne     :+
+span_not_byte:
+        cmp     #TOK_PUT
+        bne     span_not_put
         jmp     match_fail
-:       cmp     #TOK_NUM_POKE
-        bne     :+
-        jmp     match_fail
-:       cmp     #TOK_PUT
-        bne     :+
-        jmp     match_fail
-:       cmp     #TOK_END
-        bne     :+
-        jmp     match_fail
-:
+span_not_put:
         jsr     mc_walk_next
         cmp     #IR_TOKEN
         beq     span_loop
