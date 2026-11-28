@@ -36,7 +36,7 @@
         .exportzp       mc_w_off, mc_w_ptr, mc_w_tok, mc_w_have
         .exportzp       mc_w_next, mc_w_label, mc_w_ir_len
 
-        .import         __HEAP_RUN__
+        .import         mc_ir_page
         .import         mc_ir_end, mc_target_base
         .import         mc_label_order_base, mc_label_order_count
         .import         mc_tok_size
@@ -77,12 +77,11 @@ mc_walk_first:
         sta     mc_w_off+1
         sta     mc_w_next
         sta     mc_w_have
-        sec
         lda     mc_ir_end
-        sbc     #<__HEAP_RUN__
         sta     mc_w_ir_len
+        sec
         lda     mc_ir_end+1
-        sbc     #>__HEAP_RUN__
+        sbc     mc_ir_page
         sta     mc_w_ir_len+1
         jsr     mc_update_ptr
         jmp     mc_check_labels
@@ -167,12 +166,11 @@ mc_walk_seek:
         sta     mc_w_off
         stx     mc_w_off+1
         ; Refresh the IR length after a rewrite.
-        sec
         lda     mc_ir_end
-        sbc     #<__HEAP_RUN__
         sta     mc_w_ir_len
+        sec
         lda     mc_ir_end+1
-        sbc     #>__HEAP_RUN__
+        sbc     mc_ir_page
         sta     mc_w_ir_len+1
         lda     #0
         sta     mc_w_next
@@ -401,13 +399,13 @@ mc_ptr_tmp1:
         sta     tmp1+1
         rts
 
-; mc_w_ptr = __HEAP_RUN__ + mc_w_off.
+; mc_w_ptr = (mc_ir_page << 8) + mc_w_off.
 mc_update_ptr:
         lda     mc_w_off
         sta     mc_w_ptr
         lda     mc_w_off+1
         clc
-        adc     #>__HEAP_RUN__
+        adc     mc_ir_page
         sta     mc_w_ptr+1
         rts
 

@@ -26,6 +26,7 @@
 ; the streaming IOCB #0 interface.
 
         .export         mc_next_line, mc_compiler_start, mc_laddr_start
+        .export         mc_ir_page
         .export         mc_ir_end, mc_target_base, mc_ref_base
         .export         mc_ref_count, mc_ref_limit, mc_tables_end, mc_patch
         .export         mc_label_order_base, mc_label_order_count
@@ -166,6 +167,9 @@ mc_scan_target: .res    2
 mc_scan_patch:  .res    2
 mc_scan_label:  .res    1
 mc_scan_off:    .res    2
+; Page of the current IR base.  The IR starts page-aligned and may be moved
+; to the top of RAM before code generation.
+mc_ir_page:     .res    1
 ; Contiguous heap-table boundaries.  The target table starts at the IR end.
 mc_ir_end:      .res    2
 mc_ref_base:    .res    2
@@ -247,6 +251,7 @@ mc_compiler_start:
         ; Parser memory starts at the page-aligned HEAP segment.
         lda     #<__HEAP_RUN__
         ldy     #>__HEAP_RUN__
+        sty     mc_ir_page
         jsr     parser_alloc_init
 
         jsr     parser_start
