@@ -38,7 +38,7 @@
 .ifdef MC_WRITE_XEX
         .import         start, compiled_var_page, compiled_num_vars
         .import         __RUNTIME_LOAD__, __RUNTIME_SIZE__
-        .import         __INTERP_START__, __INTERP_SIZE__
+        .import         __INTERP_RUN__, __INTERP_SIZE__
         .import         EXE_INT_STR, EXE_PRINT_STR
         .import         EXE_PRINT_TAB, EXE_PRINT_RTAB
         .import         EXE_MUL, EXE_DIV, EXE_MOD
@@ -2797,17 +2797,17 @@ xex_no_data:
         jsr     putc
         lda     #$FF
         jsr     putc
-        lda     #<__INTERP_START__
+        lda     #<__INTERP_RUN__
         jsr     putc
-        lda     #>__INTERP_START__
+        lda     #>__INTERP_RUN__
         jsr     putc
-        lda     #<(__INTERP_START__ + __INTERP_SIZE__ - 1)
+        lda     #<(__INTERP_RUN__ + __INTERP_SIZE__ - 1)
         jsr     putc
-        lda     #>(__INTERP_START__ + __INTERP_SIZE__ - 1)
+        lda     #>(__INTERP_RUN__ + __INTERP_SIZE__ - 1)
         jsr     putc
-        lda     #<__INTERP_START__
+        lda     #<__INTERP_RUN__
         sta     move_source
-        lda     #>__INTERP_START__
+        lda     #>__INTERP_RUN__
         sta     move_source+1
         lda     #<__INTERP_SIZE__
         sta     mc_xex_left

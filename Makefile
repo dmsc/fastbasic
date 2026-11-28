@@ -211,6 +211,7 @@ CMD_AS_SRC=$(COMPILER_AS_SRC)\
 BASE_AS_SRC=\
     src/alloc.asm\
     src/interpreter.asm\
+    src/runtime.asm\
     src/interp/clearmem.asm\
     src/interp/absneg.asm\
     src/interp/addsub.asm\

@@ -25,14 +25,14 @@
         .include "atari.inc"
 
         ; Linker vars
-        .import __INTERP_START__, __INTERP_SIZE__
+        .import __INTERP_RUN__, __INTERP_SIZE__
         .import __JUMPTAB_RUN__, __RUNTIME_RUN__, __RUNTIME_SIZE__
         .import __DATA_SIZE__
 
         .import bytecode_start, start
 
         ; Interpreter locations exported as ZP to the BASIC sources
-ZP_INTERP_LOAD = < __INTERP_START__
+ZP_INTERP_LOAD = < __INTERP_RUN__
 ZP_INTERP_SIZE = < __INTERP_SIZE__
 
         ; Start of relocated bytecode
@@ -53,8 +53,8 @@ COMP_HEAD_1:
         .word   RUNAD+1
         .word   start
         ; Chunk 2: interpreter at page 0
-        .word   __INTERP_START__
-        .word   __INTERP_START__ + __INTERP_SIZE__- 1
+        .word   __INTERP_RUN__
+        .word   __INTERP_RUN__ + __INTERP_SIZE__- 1
 
         .segment "PREHEAD"
         .export COMP_HEAD_2
