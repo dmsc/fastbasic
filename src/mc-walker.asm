@@ -32,6 +32,7 @@
 ; The next call advances over the token and its operands first.
 
         .export         mc_walk_first, mc_walk_next, mc_walk_seek, mc_sort_label_order
+        .export         mc_order_offset
         .exportzp       mc_w_off, mc_w_ptr, mc_w_tok, mc_w_have
         .exportzp       mc_w_next, mc_w_label, mc_w_ir_len
 
@@ -152,7 +153,10 @@ skip1:  clc
 skip2:  lda     (tmp1),y
         tax
         iny
-        lda     (tmp1),y
+        bne     :+
+        ; Label 255 wraps Y; the high byte is one page above the pointer.
+        inc     tmp1+1
+:       lda     (tmp1),y
         rts
 
 ;----------------------------------------------------------------------

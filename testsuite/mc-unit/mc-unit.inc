@@ -8,6 +8,11 @@ MC_UNIT_INC = 1
         .importzp       IOCHN
         .include        "atari.inc"
 
+        .segment "BSS"
+mc_test_id:     .res    1
+mc_test_actual: .res    2
+mc_test_expected: .res  2
+
         .segment "MCGEN"
 
 mc_test_init:
@@ -24,6 +29,7 @@ mc_test_pass:
 
 ; A = failing test ID.  Print F followed by the hexadecimal ID.
 mc_test_fail:
+        lda     mc_test_id
         pha
         lda     #'F'
         jsr     putc

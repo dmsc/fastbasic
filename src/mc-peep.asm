@@ -32,6 +32,7 @@
         .export         mc_m_rule, mc_cap_lo, mc_cap_hi, mc_cap_kind
         .export         mc_m_start, mc_m_end, mc_m_new_len, mc_new_ir
         .export         mc_label_target_ptr, mc_ret_off
+        .export         mc_add_delta, mc_m_delta
 
         .import         mc_walk_first, mc_walk_next, mc_walk_seek
         .importzp       mc_w_off, mc_w_ptr, mc_w_tok, mc_w_have
