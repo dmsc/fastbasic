@@ -17,7 +17,7 @@
 #
 
 # Main compilation rules
-all: $(ATR) $(COMPILER_COMMON) $(COMPILER_TARGET) $(COMPILER_MANIFESTS) $(MC_LIBS) $(MC_TOKEN_ENUMS) $(MC_RULE_ASMS) $(MC_CODEGEN_ASM) $(MC_CODEGEN_H) build/bin/fbcimc.xex build/bin/fbcmc.xex build/bin/fbcimc-parse.xex build/bin/fbcimc-dumpfull.xex
+all: $(ATR) $(COMPILER_COMMON) $(COMPILER_TARGET) $(COMPILER_MANIFESTS) $(MC_LIBS) $(MC_TOKEN_ENUMS) $(MC_RULE_ASMS) $(MC_CODEGEN_ASM) $(MC_CODEGEN_H) build/bin/fbci.xex build/bin/fbc.xex build/bin/fbcimc-parse.xex build/bin/fbcimc-dumpfull.xex
 
 dist: $(ATR) $(ZIPFILE)
 
@@ -31,6 +31,7 @@ clean:
 	$(Q)rm -f $(FILES)
 	$(Q)rm -f $(ATR) $(ZIPFILE)
 	$(Q)rm -f $(XEXS) $(MAPS) $(LBLS)
+	$(Q)rm -f $(STALE_PROGS) $(STALE_PROGS:.xex=.map) $(STALE_PROGS:.xex=.lbl) $(STALE_DISK)
 	$(Q)rm -f $(MC_LIBS)
 	$(Q)rm -f $(SYNTP) $(COMPILER_HOST)
 	$(Q)rm -f $(FASTBASIC_TARGET_OBJ) $(FASTBASIC_HOST_OBJ)
@@ -286,14 +287,14 @@ build/bin/fb.xex: $(IDE_OBJS_FP) $(A800_FP_OBJS) $(IDE_BAS_OBJS_FP) | build/bin 
 	@$(SED) -n -e 's/^[^ ]* 00\([0-9A-F]*\) .*HEAP_RUN.*/\1/p' $(@:.xex=.lbl)
 	@printf "\e[0m"
 
-build/bin/fbc.xex: $(CMD_OBJS_FP) $(A800_FP_OBJS) $(CMD_BAS_OBJS_FP) | build/bin $(LD65_HOST)
+build/bin/fbcb.xex: $(CMD_OBJS_FP) $(A800_FP_OBJS) $(CMD_BAS_OBJS_FP) | build/bin $(LD65_HOST)
 	$(ECHO) "Linking command line compiler"
 	$(Q)$(LD65_HOST) $(LD65_FLAGS) -Ln $(@:.xex=.lbl) -vm -m $(@:.xex=.map) -o $@ $^
 	@printf "\e[1;33mCOMMAND LINE COMPILER HEAP START: "
 	@$(SED) -n -e 's/^[^ ]* 00\([0-9A-F]*\) .*HEAP_RUN.*/\1/p' $(@:.xex=.lbl)
 	@printf "\e[0m"
 
-build/bin/fbci.xex: $(CMD_OBJS_INT) $(A800_OBJS) $(CMD_BAS_OBJS_INT) | build/bin $(LD65_HOST)
+build/bin/fbcib.xex: $(CMD_OBJS_INT) $(A800_OBJS) $(CMD_BAS_OBJS_INT) | build/bin $(LD65_HOST)
 	$(ECHO) "Linking command line integer compiler"
 	$(Q)$(LD65_HOST) $(LD65_FLAGS) -Ln $(@:.xex=.lbl) -vm -m $(@:.xex=.map) -o $@ $^
 	@printf "\e[1;33mCOMMAND LINE INTEGER COMPILER HEAP START: "
@@ -347,14 +348,14 @@ build/bin/fbcimc-parse.xex: $(MC_COMP_PARSE_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJ
 	$(ECHO) "Linking Atari MC compiler (parse mode)"
 	$(Q)$(LD65_HOST) $(LD65_MC_FLAGS) -o $@ $(filter-out compiler/fastbasic-mc.cfg,$^)
 
-build/bin/fbcimc.xex: $(MC_COMP_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) $(MC_CODEGEN_OBJ) $(LIB_MC_INT) compiler/fastbasic-mc.cfg | build/bin $(LD65_HOST)
+build/bin/fbci.xex: $(MC_COMP_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) $(MC_CODEGEN_OBJ) $(LIB_MC_INT) compiler/fastbasic-mc.cfg | build/bin $(LD65_HOST)
 	$(ECHO) "Linking Atari MC compiler"
 	$(Q)$(LD65_HOST) $(LD65_MC_FLAGS) -Ln $(@:.xex=.lbl) -m $(@:.xex=.map) -o $@ $(filter-out compiler/fastbasic-mc.cfg,$^)
 	@printf "\e[1;33mMC COMPILER HEAP START: "
 	@$(SED) -n -e 's/^[^ ]* 00\([0-9A-F]*\) .*HEAP_RUN.*/\1/p' $(@:.xex=.lbl)
 	@printf "\e[0m"
 
-build/bin/fbcmc.xex: $(MC_COMP_FP_OBJS) $(MC_FP_TOKEN_OBJS) $(MC_FP_RULE_OBJS) $(MC_FP_CODEGEN_OBJ) $(LIB_MC_FP) compiler/fastbasic-mc.cfg | build/bin $(LD65_HOST)
+build/bin/fbc.xex: $(MC_COMP_FP_OBJS) $(MC_FP_TOKEN_OBJS) $(MC_FP_RULE_OBJS) $(MC_FP_CODEGEN_OBJ) $(LIB_MC_FP) compiler/fastbasic-mc.cfg | build/bin $(LD65_HOST)
 	$(ECHO) "Linking Atari FP MC compiler"
 	$(Q)$(LD65_HOST) $(LD65_MC_FLAGS) -Ln $(@:.xex=.lbl) -m $(@:.xex=.map) -o $@ $(filter-out compiler/fastbasic-mc.cfg,$^)
 	@printf "\e[1;33mFP MC COMPILER HEAP START: "

@@ -40,10 +40,10 @@ TESTS := $(sort $(wildcard testsuite/tests/*.chk))
 TESTS_DEPS=\
 	build/bin/fb.xex\
 	build/bin/fbi.xex\
-	build/bin/fbc.xex\
+	build/bin/fbcb.xex\
+	build/bin/fbcib.xex\
 	build/bin/fbci.xex\
-	build/bin/fbcimc.xex\
-	build/bin/fbcmc.xex\
+	build/bin/fbc.xex\
 	build/bin/fastbasic$(HOST_EXT)\
 	build/bin/ca65$(HOST_EXT)\
 	build/bin/ld65$(HOST_EXT)\
@@ -165,12 +165,12 @@ testsuite/mini65/build/atarisim: | testsuite/mini65/src
 	$(Q)$(MAKE) -C testsuite/mini65
 
 .PHONY: check-mc-xex
-check-mc-xex: build/bin/fbcimc.xex
+check-mc-xex: build/bin/fbci.xex
 	$(Q)$(SHELL) tools/check-mc-xex.sh
 
 MC_XEX_CORPUS=mc-loops mc-cmp-var mc-cmp-const mc-vars200 mc-recursion mc-proc-args mc-byte-cond mc-array-mod mc-strings-data mc-usr3 mc-arrays mc-for-return mc-for-const mc-for-var
 .PHONY: check-mc-corpus
-check-mc-corpus: build/bin/fbcimc.xex \
+check-mc-corpus: build/bin/fbci.xex \
                  $(MC_XEX_CORPUS:%=build/tests/%.stamp)
 	$(Q)$(SHELL) tools/check-mc-corpus.sh
 

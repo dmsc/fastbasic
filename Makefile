@@ -104,8 +104,11 @@ include version.mk
 
 ATR=build/fastbasic.atr
 ZIPFILE=build/fastbasic.zip
-PROGS=build/bin/fb.xex build/bin/fbi.xex build/bin/fbc.xex build/bin/fbci.xex \
-      build/bin/fbcimc.xex build/bin/fbcmc.xex
+PROGS=build/bin/fb.xex build/bin/fbi.xex build/bin/fbcb.xex build/bin/fbcib.xex \
+      build/bin/fbci.xex build/bin/fbc.xex
+# Compiler paths used before the MC/bytecode rename.  Keep clean exhaustive.
+STALE_PROGS=build/bin/fbcimc.xex build/bin/fbcmc.xex
+STALE_DISK=build/disk/fbci.com
 
 # To allow cross-compilation (ie, from Linux to Windows), we build two versions
 # of the compiler, one for the host (build machine) and one for the target.
@@ -156,7 +159,6 @@ SAMPLE_X_BAS=$(SAMPLE_FP_BAS:fp/%=%) $(SAMPLE_INT_BAS:int/%=%)
 FILES=\
     build/disk/fb.com \
     build/disk/fbc.com \
-    build/disk/fbci.com \
     build/disk/fbi.com \
     build/disk/readme \
     build/disk/manual.txt \

@@ -55,10 +55,10 @@ static char *xstrndup(const char *s, size_t n)
 
 // Flags
 static int verbose;
-static const char *fb_atari_comp_int = "build/bin/fbci.xex";
-static const char *fb_atari_comp_fp  = "build/bin/fbc.xex";
-static const char *fb_atari_mc_int   = "build/bin/fbcimc.xex";
-static const char *fb_atari_mc_fp    = "build/bin/fbcmc.xex";
+static const char *fb_atari_comp_int = "build/bin/fbcib.xex";
+static const char *fb_atari_comp_fp  = "build/bin/fbcb.xex";
+static const char *fb_atari_mc_int   = "build/bin/fbci.xex";
+static const char *fb_atari_mc_fp    = "build/bin/fbc.xex";
 static const char *fb_atari_ide_int  = "build/bin/fbi.xex";
 static const char *fb_atari_ide_fp   = "build/bin/fb.xex";
 static const char *fb_compiler       = "build" PATH_SEP "bin" PATH_SEP "fastbasic";

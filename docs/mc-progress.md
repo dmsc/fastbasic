@@ -1781,3 +1781,17 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
 - Final maps: integer `CODE $3C8D`, `MCGEN $1410`, `BSS $0AAE`, `HEAP $8E00`;
   FP `CODE $3F21`, `MCGEN $1437`, `BSS $0AAF`, `HEAP $9400`. The FP heap remains
   below the `$9A4C` Phase 4 gate.
+
+## 2026-11-28 — command-line compiler names and disk contents
+
+- Renamed the command-line binaries by backend: FP bytecode `fbc` -> `fbcb`,
+  integer bytecode `fbci` -> `fbcib`, integer MC `fbcimc` -> `fbci`, and FP MC
+  `fbcmc` -> `fbc`.  The bytecode builds remain available for conformance but
+  are no longer the names used by the MC command-line path.
+- The disk image now ships only the FP MC compiler as `FBC.COM`; the integer
+  and bytecode command-line compilers remain build artifacts.  `FB.COM` and
+  `FBI.COM` (the IDEs) are unchanged.
+- Updated `fbtest`, `tests.mak`, the XEX/corpus tool defaults, the baseline
+  exclusions, and the current design record for the new names.  All 182 tests
+  pass in both normal and MC modes; both MC XEX/CLI checks pass 46/46, and the
+  corpus passes 14/14.

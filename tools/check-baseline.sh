@@ -25,12 +25,13 @@
 #
 # The reference is a sha256sum file with paths relative to the repository
 # root.  Only outputs that must stay byte-identical are included:
-#   - build/bin/*.xex, *.com, *.rom (except the Atari MC compiler
-#     fbcimc.xex and its fbcimc-dump*.xex test binaries)
+#   - build/bin/*.xex, *.com, *.rom (except the Atari MC compilers
+#     fbc.xex/fbci.xex and their fbcimc-dump*.xex test binaries)
 #   - build/gen/{int,fp}/*.asm
 #   - build/tests/*.{xex,com,rom,asm,atb}
 #
-# fbcimc.xex is an MC artifact covered by the MC checks, not bytecode output.
+# fbc.xex and fbci.xex are MC artifacts covered by the MC checks, not bytecode
+# output.  Keep the old names excluded for trees built before the rename.
 # Archives (*.lib) are deliberately excluded: ar65 stores object file
 # modification times in the archive, so they are not reproducible.
 #
@@ -57,9 +58,10 @@ trap 'rm -f "$tmp"' EXIT HUP INT TERM
 (
     find build/bin -maxdepth 1 -type f \
         \( -name '*.xex' -o -name '*.com' -o -name '*.rom' \) \
-        ! -name 'fbcimc.xex' ! -name 'fbcimc-dump.xex' \
-        ! -name 'fbcimc-dumpfull.xex' ! -name 'fbcimc-xextest.xex' \
-        ! -name 'fbcimc-parse.xex' -print
+        ! -name 'fbc.xex' ! -name 'fbci.xex' \
+        ! -name 'fbcimc.xex' ! -name 'fbcmc.xex' \
+        ! -name 'fbcimc-dump.xex' ! -name 'fbcimc-dumpfull.xex' \
+        ! -name 'fbcimc-xextest.xex' ! -name 'fbcimc-parse.xex' -print
     find build/gen/int build/gen/fp -maxdepth 1 -type f \
         \( -name '*.asm' -o -name '*.inc' \) -print
     find build/tests -maxdepth 1 -type f \

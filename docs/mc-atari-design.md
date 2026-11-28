@@ -112,7 +112,7 @@ Cross compiler (reference):
         -> ca65/ld65 with fastbasic-mc-*.lib -> XEX
         (selective runtime: only referenced modules)
 
-Atari MC compiler (fbcimc/fbcmc, later fbci/fbc):
+Atari MC compiler (fbci/fbc; bytecode compilers are fbcib/fbcb):
   IOCB#0 -> streaming reader -> parser (MC token enum) -> IR
         -> peephole/whole-program (in place)
         -> in-place IR-to-MC template expansion (gap buffer)
@@ -1147,7 +1147,8 @@ no full-source buffer; bytecode builds unchanged.
 
 ### Phase 6: int end-to-end and native/cross gate
 
-- integrate the optimizer/expander/writer in `fbcimc`;
+- integrate the optimizer/expander/writer in the MC compiler
+  (`src/fbcimc.asm`);
 - run the int corpus on Atari;
 - measure native/cross size and cycles;
 - finalize memory/compile-time numbers.
@@ -1158,7 +1159,8 @@ no full-source buffer; bytecode builds unchanged.
 
 ### Phase 8: replace the command-line compilers
 
-- switch `fbci` then `fbc` to MC;
+- switch the command-line compilers to MC (`fbci`/`fbc`, with the bytecode
+  builds retained as `fbcib`/`fbcb`);
 - final CLI `fbc.xex [output.xex]`, source stdin, output prompt;
 - retire `cmdline.bas`, `cmdmenu.asm`, `CMD_*` bytecode rules;
 - keep `editor.bas`, `compile.asm`, `comp_header.asm`, the IDE and the
