@@ -41,6 +41,8 @@
 .ifdef MC_WRITE_XEX
         .import         bytecode_start
         .import         start, compiled_var_page, compiled_num_vars, var_page
+        .import         compiled_code_lo, compiled_code_hi
+        .import         compiled_entry_lo, compiled_entry_hi
         .import         __RUNTIME_LOAD__, __RUNTIME_SIZE__
         .import         __INTERP_RUN__, __INTERP_SIZE__
         .import         __CODE_RUN__, __CODE_SIZE__
@@ -175,7 +177,9 @@ mc_label_order_count: .res 1
 mc_global_labels: .res 1
 .ifdef MC_WRITE_XEX
 mc_xex_left:    .res    2
+; mc_code_ptr is the staging pointer; mc_code_base is the final load address.
 mc_code_ptr:    .res    2
+mc_code_base:   .res    2
 mc_gen_err:     .res    1
 ; String/DATA storage remains live through codegen.
 mc_data_buf:    .res    2048
@@ -302,7 +306,14 @@ mc_compiler_start:
         lda     mc_gen_err
         beq     :+
         jmp     mc_data_error
-:       jsr     mc_gen_code
+:       clc
+        lda     #<bytecode_start
+        adc     mc_data_len
+        sta     mc_code_base
+        lda     #>bytecode_start
+        adc     mc_data_len+1
+        sta     mc_code_base+1
+        jsr     mc_gen_code
         jsr     mc_write_xex
         jmp     mc_exit
 .endif
@@ -1741,6 +1752,17 @@ mc_code_operand:
         lda     (tmp1),y
         rts
 
+; A = offset after mc_code_base.  Returns low in A and high in X.
+mc_code_addr:
+        clc
+        adc     mc_code_base
+        pha
+        lda     mc_code_base+1
+        adc     #0
+        tax
+        pla
+        rts
+
 ; Emit a template.  A/X = address; the first byte is the data length and the
 ; following bytes are emitted in order.
 ; Emit a generated template.  A/X = template address.  The format is a
@@ -2169,10 +2191,10 @@ mc_data_lookup_loop:
         sta     tmp3
         clc
         lda     tmp2
-        adc     #$00
+        adc     #<bytecode_start
         sta     tmp2
         lda     tmp3
-        adc     #$38
+        adc     #>bytecode_start
         sta     tmp3
         rts
 mc_data_lookup_next:
@@ -2270,15 +2292,17 @@ mc_gen_code:
         ; code starts at +10.
         lda     #$4C
         jsr     mc_emit_code
-        lda     #<(bytecode_start + 10)
+        lda     #10
+        jsr     mc_code_addr
         jsr     mc_emit_code
-        lda     #>(bytecode_start + 10)
+        txa
         jsr     mc_emit_code
         lda     #$6C
         jsr     mc_emit_code
-        lda     #<(bytecode_start + 6)
+        lda     #6
+        jsr     mc_code_addr
         jsr     mc_emit_code
-        lda     #>(bytecode_start + 6)
+        txa
         jsr     mc_emit_code
         lda     #0
         jsr     mc_emit_code
@@ -2339,31 +2363,36 @@ mc_gen_bad_token:
 mc_gen_usr_addr:
         lda     #$8D
         jsr     mc_emit_code
-        lda     #<(bytecode_start + 8)
+        lda     #8
+        jsr     mc_code_addr
         jsr     mc_emit_code
-        lda     #>(bytecode_start + 8)
+        txa
         jsr     mc_emit_code
         lda     #$8E
         jsr     mc_emit_code
-        lda     #<(bytecode_start + 9)
+        lda     #9
+        jsr     mc_code_addr
         jsr     mc_emit_code
-        lda     #>(bytecode_start + 9)
+        txa
         jsr     mc_emit_code
         lda     #$A9
         jsr     mc_emit_code
-        lda     #>(bytecode_start + 2)
+        lda     #2
+        jsr     mc_code_addr
+        txa
         jsr     mc_emit_code
         lda     #$48
         jsr     mc_emit_code
         lda     #$A9
         jsr     mc_emit_code
-        lda     #<(bytecode_start + 2)
+        lda     #2
+        jsr     mc_code_addr
         jsr     mc_emit_code
         lda     #$48
         jsr     mc_emit_code
         jmp     mc_gen_next
 mc_gen_usr_call:
-        ; Continuation is 13 bytes after the current end.
+        ; Continuation is 13 bytes after the staging end, loaded at code_base.
         clc
         lda     mc_code_ptr
         adc     #13
@@ -2371,15 +2400,23 @@ mc_gen_usr_call:
         lda     mc_code_ptr+1
         adc     #0
         sta     mc_src_hi
+        clc
+        lda     mc_src_lo
+        adc     mc_data_len
+        sta     mc_src_lo
+        lda     mc_src_hi
+        adc     mc_data_len+1
+        sta     mc_src_hi
         lda     #$A9
         jsr     mc_emit_code
         lda     mc_src_lo
         jsr     mc_emit_code
         lda     #$8D
         jsr     mc_emit_code
-        lda     #<(bytecode_start + 6)
+        lda     #6
+        jsr     mc_code_addr
         jsr     mc_emit_code
-        lda     #>(bytecode_start + 6)
+        txa
         jsr     mc_emit_code
         lda     #$A9
         jsr     mc_emit_code
@@ -2387,15 +2424,17 @@ mc_gen_usr_call:
         jsr     mc_emit_code
         lda     #$8D
         jsr     mc_emit_code
-        lda     #<(bytecode_start + 7)
+        lda     #7
+        jsr     mc_code_addr
         jsr     mc_emit_code
-        lda     #>(bytecode_start + 7)
+        txa
         jsr     mc_emit_code
         lda     #$6C
         jsr     mc_emit_code
-        lda     #<(bytecode_start + 8)
+        lda     #8
+        jsr     mc_code_addr
         jsr     mc_emit_code
-        lda     #>(bytecode_start + 8)
+        txa
         jsr     mc_emit_code
         jmp     mc_gen_next
 .ifdef FASTBASIC_FP
@@ -2542,13 +2581,13 @@ mc_gen_res_loop:
 :       clc
         ldy     #0
         lda     (tmp1),y
-        adc     #<bytecode_start
+        adc     mc_code_base
         sta     tmp2
         iny
         lda     (tmp1),y
-        adc     #>bytecode_start
+        adc     mc_code_base+1
         sta     tmp3
-        ; Patch address = bytecode_start + fix offset.
+        ; Patch address = staging base + fix offset.
         clc
         lda     mc_fix_off
         adc     #<bytecode_start
@@ -2586,12 +2625,12 @@ mc_gen_res_done:
         rts
 
 mc_gen_cstring:
-        ; Address of the pre-extracted string: $3800 + mc_str_addr.
+        ; Address of the pre-extracted string: bytecode_start + mc_str_addr.
         clc
-        lda     #$00
+        lda     #<bytecode_start
         adc     mc_str_addr
         sta     tmp1
-        lda     #$38
+        lda     #>bytecode_start
         adc     mc_str_addr+1
         sta     tmp2
 
@@ -2682,6 +2721,12 @@ xex_patch_runtime:
         lda     #>MC_PMGBASE
         sta     pmgbase_addr_hi
         sta     pmgmode_addr_hi
+        lda     mc_code_base
+        sta     compiled_code_lo
+        sta     compiled_entry_lo
+        lda     mc_code_base+1
+        sta     compiled_code_hi
+        sta     compiled_entry_hi
         rts
 
 xex_write_start:
@@ -2697,29 +2742,63 @@ xex_write_start:
         lda     #$FF
         jsr     putc
 
-        ; Main chunk $2000 .. code_end.  The generated code follows the
-        ; compiler runtime at bytecode_start.
+        ; Main chunk: runtime, DATA at bytecode_start, CODE at mc_code_base.
+        ; The end is (mc_code_ptr + mc_data_len) - 1.
+        clc
         lda     mc_code_ptr
-        sec
-        sbc     #1
+        adc     mc_data_len
         sta     xex_main_header+2
         lda     mc_code_ptr+1
-        sbc     #0
+        adc     mc_data_len+1
         sta     xex_main_header+3
+        lda     xex_main_header+2
+        bne     :+
+        dec     xex_main_header+3
+:       dec     xex_main_header+2
         lda     #<xex_main_header
         ldx     #>xex_main_header
         jsr     xex_write_header
 
+        ; Runtime image up to the staging base.
         lda     #<__RUNTIME_LOAD__
         sta     move_source
         lda     #>__RUNTIME_LOAD__
         sta     move_source+1
         sec
-        lda     mc_code_ptr
+        lda     #<bytecode_start
         sbc     #<__RUNTIME_LOAD__
         sta     mc_xex_left
-        lda     mc_code_ptr+1
+        lda     #>bytecode_start
         sbc     #>__RUNTIME_LOAD__
+        sta     mc_xex_left+1
+        jsr     xex_write_bytes
+
+        ; DATA bytes, if any.
+        lda     mc_data_len
+        ora     mc_data_len+1
+        beq     xex_code_chunk
+        lda     #<mc_data_buf
+        sta     move_source
+        lda     #>mc_data_buf
+        sta     move_source+1
+        lda     mc_data_len
+        sta     mc_xex_left
+        lda     mc_data_len+1
+        sta     mc_xex_left+1
+        jsr     xex_write_bytes
+
+        ; Staged generated code.
+xex_code_chunk:
+        lda     #<bytecode_start
+        sta     move_source
+        lda     #>bytecode_start
+        sta     move_source+1
+        sec
+        lda     mc_code_ptr
+        sbc     #<bytecode_start
+        sta     mc_xex_left
+        lda     mc_code_ptr+1
+        sbc     #>bytecode_start
         sta     mc_xex_left+1
         jsr     xex_write_bytes
 
@@ -2734,31 +2813,6 @@ xex_interp_loop:
         iny
         cpy     #<__INTERP_SIZE__
         bne     xex_interp_loop
-
-        ; Optional DATA chunk at $3800.
-        lda     mc_data_len
-        ora     mc_data_len+1
-        beq     xex_done
-        ; Header end = $3800 + length - 1 = length + $37FF.
-        lda     mc_data_len
-        clc
-        adc     #$FF
-        sta     xex_data_header+2
-        lda     mc_data_len+1
-        adc     #$37
-        sta     xex_data_header+3
-        lda     #<xex_data_header
-        ldx     #>xex_data_header
-        jsr     xex_write_header
-        lda     #<mc_data_buf
-        sta     move_source
-        lda     #>mc_data_buf
-        sta     move_source+1
-        lda     mc_data_len
-        sta     mc_xex_left
-        lda     mc_data_len+1
-        sta     mc_xex_left+1
-        jsr     xex_write_bytes
 
 xex_done:
 .ifdef MC_FILE_IO
@@ -2789,10 +2843,9 @@ xex_internal:  .byte 15, "internal error", $9B
 xex_too_large: .byte 25, "program too large for MC", $9B
 xex_fix_full:  .byte 23, "too many branch fixups", $9B
 
-; Main, interpreter, and DATA chunk headers.
+; Main and interpreter chunk headers.  DATA is part of the main chunk.
 xex_main_header:   .word __RUNTIME_LOAD__, 0
 xex_interp_header: .word __INTERP_RUN__, __INTERP_RUN__ + __INTERP_SIZE__ - 1
-xex_data_header:   .word $3800, 0
 .endif
 
 

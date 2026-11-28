@@ -29,6 +29,7 @@
 ; The bytecode dispatcher itself remains in interpreter.asm.
 
         .export         start, interpreter_run, pushAX
+        .export         compiled_code_lo, compiled_code_hi
         .export         stack_l, stack_h, stack_end
 
         .exportzp       interpreter_cptr
@@ -38,6 +39,7 @@
 .ifdef FB_MC
         .exportzp       sptr, cptr, next_ins_incsp, next_instruction
         .exportzp       mc_a, mc_x, mc_vec
+        .export         compiled_entry_lo, compiled_entry_hi
 .else
         .importzp       sptr, cptr, next_instruction
 .endif
@@ -127,7 +129,9 @@ move_ins        =       move_loop::ins
         ; Main start for a compiled program, runs the bytecode/MC code.
 start:
         lda     #<bytecode_start
+::compiled_code_lo = * - 1
         ldx     #>bytecode_start
+::compiled_code_hi = * - 1
 
         ; Main interpreter call
         ;  AX : address of code start
@@ -198,6 +202,8 @@ start:
         ; established (Y = sptr).
         ldy     sptr
         jmp     bytecode_start
+::compiled_entry_lo = * - 2
+::compiled_entry_hi = * - 1
 .else
         ; Interpret opcodes
         jmp     next_instruction
