@@ -18,7 +18,7 @@
 
 ; MC constant propagation and helpers.
 
-        .export         mc_const_prop, mc_cp_get_varn, mc_cp_flags
+        .export         mc_const_prop, mc_cp_get_varn, mc_cp_flags, mc_cp_is_barrier
         .import         mc_walk_first, mc_walk_next, mc_walk_seek
         .importzp       mc_w_off, mc_w_ptr, mc_w_tok
         .import         mc_ir_end
@@ -277,32 +277,27 @@ cpv_word:
 ; Carry set when the current token is a control-flow barrier.
 mc_cp_is_barrier:
         lda     mc_w_tok
-        cmp     #TOK_END
-        beq     cpb_yes
+        beq     cpb_yes             ; END
         cmp     #TOK_RET
-        beq     cpb_yes
-        cmp     #TOK_CRET
-        beq     cpb_yes
-        cmp     #TOK_CNRET
-        beq     cpb_yes
-        cmp     #TOK_CRET_Z
-        beq     cpb_yes
+        bcc     cpb_label
+        cmp     #TOK_FOR_EXIT + 1
+        bcs     cpb_zero_ret
+        sec                         ; RET through FOR_EXIT
+        rts
+cpb_zero_ret:
         cmp     #TOK_CNRET_Z
         beq     cpb_yes
-        cmp     #TOK_FOR
-        beq     cpb_yes
-        cmp     #TOK_FOR_NEXT
-        beq     cpb_yes
-        cmp     #TOK_FOR_EXIT
-        beq     cpb_yes
+        cmp     #TOK_CRET_Z
+        bne     cpb_label
+cpb_yes:
+        sec
+        rts
+cpb_label:
         ldx     mc_w_tok
         lda     mc_tok_label_offset,x
         cmp     #$FF
         bne     cpb_yes
         clc
-        rts
-cpb_yes:
-        sec
         rts
 
 ; A = varn; carry set when the variable can be replaced by its constant.
