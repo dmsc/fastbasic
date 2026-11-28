@@ -1730,3 +1730,7 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
 - The front end adds MCGEN/BSS state but does not change `CODE` or generated
   runtime addresses. Integer `HEAP` is `$9100`; FP `HEAP` is `$9800`, still
   below the `$9A4C` Phase 4 gate.
+- The filename UI reuses `EXE_PRINT_STR`, `EXE_INPUT_STR`, and `EXE_CLOSE`,
+  with `LBUFF` holding counted filename strings while pass scratch is dead.
+  This saves 49 MCGEN bytes per compiler versus the initial file front end;
+  final MCGEN sizes are `$171C` integer and `$1743` FP.

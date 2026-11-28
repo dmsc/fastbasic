@@ -131,9 +131,10 @@ mc_input_iocb:  .res    1
 mc_return_stack:.res    1
 .ifdef MC_FILE_IO
 mc_file_status: .res    1
-; Filenames are needed only while opening/closing a channel.  Reuse the source
-; buffer so the persistent compiler footprint does not grow by another 64 bytes.
-mc_file_name = mc_buf
+; Filenames are needed only before parsing or after code generation, when the
+; $0400 pass overlays are dead.  LBUFF is also EXE_INPUT_STR's string buffer.
+mc_file_name = LBUFF
+mc_file_str  = LBUFF - 1
 .endif
 ; Saved start of the parser label-address table.  parse_eof advances
 ; laddr_buf to the end of the table, so the reader saves the start at EOF.
@@ -226,14 +227,14 @@ mc_compiler_start:
         sta     reloc_addr+1
 .ifdef MC_FILE_IO
         lda     #<banner_msg
-        ldy     #>banner_msg
-        jsr     mc_report_str
+        ldx     #>banner_msg
+        jsr     EXE_PRINT_STR
         lda     #$9B
         jsr     putc
         jsr     mc_open_input
         lda     #<compiling_msg
-        ldy     #>compiling_msg
-        jsr     mc_report_str
+        ldx     #>compiling_msg
+        jsr     EXE_PRINT_STR
         lda     #$9B
         jsr     putc
 .endif
@@ -412,17 +413,17 @@ err_io_msg:    .byte "I/O error", 0
 .ifdef MC_FILE_IO
 ; DOS filename interface, matching src/cmdline.bas.  Sparta-compatible DOS
 ; supplies successive names through CRNAME; otherwise each name is read from
-; IOCB #0.  The filename buffer aliases mc_buf because it is dead after OPEN.
-banner_msg:    .byte "FastBasic MC Compiler", 0
-compiling_msg: .byte "Compiling...", 0
-basic_prompt:  .byte "BASIC  File Name ", 0
-output_prompt: .byte "Output  File Name ", 0
-file_error_msg:.byte "FILE ERROR: ", 0
-press_msg:     .byte "Press any key to exit.", 0
+; IOCB #0.  The filename buffer uses LBUFF while pass scratch is dead.
+banner_msg:    .byte 21, "FastBasic MC Compiler"
+compiling_msg: .byte 12, "Compiling..."
+basic_prompt:  .byte 17, "BASIC  File Name "
+output_prompt: .byte 18, "Output  File Name "
+file_error_msg:.byte 12, "FILE ERROR: "
+press_msg:     .byte 22, "Press any key to exit."
 
 mc_open_input:
         lda     #<basic_prompt
-        ldy     #>basic_prompt
+        ldx     #>basic_prompt
         jsr     mc_get_filename
         ldx     #$10
         lda     #<mc_file_name
@@ -447,10 +448,8 @@ mc_open_input:
 ; Close IOCB #1 without changing the parser result in carry.
 mc_close_input:
         php
-        ldx     #$10
-        lda     #CLOSE
-        sta     ICCOM,x
-        jsr     CIOV
+        lda     #1
+        jsr     EXE_CLOSE
         lda     #0
         sta     mc_input_iocb
         plp
@@ -458,7 +457,7 @@ mc_close_input:
 
 mc_open_output:
         lda     #<output_prompt
-        ldy     #>output_prompt
+        ldx     #>output_prompt
         jsr     mc_get_filename
         ldx     #$10
         lda     #<mc_file_name
@@ -485,13 +484,12 @@ mc_open_output:
 mc_close_output:
         lda     IOERROR
         sta     mc_file_status
-        ldx     #$10
-        lda     #CLOSE
-        sta     ICCOM,x
-        jsr     CIOV
-        cpy     #1
+        lda     #1
+        jsr     EXE_CLOSE
+        lda     IOERROR
+        cmp     #1
         beq     :+
-        sty     mc_file_status
+        sta     mc_file_status
 :       lda     #0
         sta     IOCHN
         lda     mc_file_status
@@ -500,11 +498,11 @@ mc_close_output:
         jmp     mc_file_error
 :       rts
 
-; Print a prompt and obtain one EOL-terminated filename.
+; Print a counted prompt in AX and obtain one filename.  Sparta CRNAME
+; returns an EOL-terminated name; console input uses EXE_INPUT_STR's counted
+; string in LBUFF.  Both paths finish with an EOL for CIO OPEN.
 mc_get_filename:
-        sta     tmp1
-        sty     tmp1+1
-        jsr     mc_report_str
+        jsr     EXE_PRINT_STR
         lda     $700
         cmp     #'S'
         bne     mf_console
@@ -535,11 +533,15 @@ mf_cmd_copy:
         cpx     #28
         bcc     mf_cmd_copy
 mf_cmd_done:
-        lda     #$9B
-        sta     mc_file_name,x
+        stx     mc_file_str
         cpx     #4
         bcc     mf_console
-        jsr     mc_print_filename
+        lda     #<mc_file_str
+        ldx     #>mc_file_str
+        jsr     EXE_PRINT_STR
+        lda     #$9B
+        jsr     putc
+        ldx     mc_file_str
         jmp     mf_prefix
 
 mf_console:
@@ -547,59 +549,33 @@ mf_console:
         jsr     putc
         lda     #' '
         jsr     putc
-        ldx     #0
-        lda     #<mc_file_name
-        sta     ICBAL,x
-        lda     #>mc_file_name
-        sta     ICBAH,x
-        lda     #127
-        sta     ICBLL,x
-        lda     #0
-        sta     ICBLH,x
-        lda     #GETREC
-        sta     ICCOM,x
-        jsr     CIOV
-        cpy     #1
+        jsr     EXE_INPUT_STR
+        lda     IOERROR
+        cmp     #1
         beq     :+
-        tya
         jmp     mc_file_error
 :
-        jmp     mf_prefix
+        ldx     mc_file_str
+        cpx     #128
+        bcc     mf_prefix
+        lda     #TRNRCD
+        jmp     mc_file_error
 
 ; CRNAME tail call; tmp1 holds its address.
 mf_crname:
         jmp     (tmp1)
 
-mc_print_filename:
-        ldy     #0
-:       lda     mc_file_name,y
-        cmp     #$9B
-        beq     :+
-        jsr     putc
-        iny
-        bne     :-
-:       lda     #$9B
-        jsr     putc
-        rts
-
 ; Add D: unless the name already has a device colon in position 2 or 3.
+; X is the counted-string length; finish with the EOL required by CIO OPEN.
 mf_prefix:
-        ldx     #0
-mf_len:
-        lda     mc_file_name,x
-        cmp     #$9B
-        beq     mf_have_len
-        inx
-        bne     mf_len
-mf_have_len:
         cpx     #3
         bcc     mf_default
         lda     mc_file_name+1
         cmp     #':'
-        beq     mf_done
+        beq     mf_finish
         lda     mc_file_name+2
         cmp     #':'
-        beq     mf_done
+        beq     mf_finish
 mf_default:
         txa
         beq     mf_insert
@@ -615,9 +591,14 @@ mf_insert:
         sta     mc_file_name
         lda     #':'
         sta     mc_file_name+1
+        txa
+        clc
+        adc     #2
+        tax
+mf_finish:
         lda     #$9B
-        sta     mc_file_name+2,x
-mf_done:
+        sta     mc_file_name,x
+        stx     mc_file_str
         clc
         rts
 
@@ -626,21 +607,19 @@ mc_file_error:
         lda     #0
         sta     IOCHN
         lda     #<file_error_msg
-        ldy     #>file_error_msg
-        jsr     mc_report_str
+        ldx     #>file_error_msg
+        jsr     EXE_PRINT_STR
         lda     mc_file_status
         jsr     mc_report_dec8
         lda     #$9B
         jsr     putc
         lda     #<press_msg
-        ldy     #>press_msg
-        jsr     mc_report_str
+        ldx     #>press_msg
+        jsr     EXE_PRINT_STR
         lda     #$9B
         jsr     putc
-        ldx     #$10
-        lda     #CLOSE
-        sta     ICCOM,x
-        jsr     CIOV
+        lda     #1
+        jsr     EXE_CLOSE
         ldx     #0
         lda     #GETCHR
         sta     ICCOM,x
