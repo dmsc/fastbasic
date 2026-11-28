@@ -48,6 +48,7 @@
         ror
         sta     tmp1
 
+mul_fixup:
         lda     #0
         sta     tmp2+1
         ldy     #16             ; Number of bits
@@ -74,6 +75,9 @@
         ldx     tmp1+1
         NEXT_INCSP
 .endproc
+
+.export mul_fixup
+mul_fixup = EXE_MUL::mul_fixup
 
         .include "deftok.inc"
         deftoken_mc "MUL"

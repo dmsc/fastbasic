@@ -146,6 +146,18 @@ B=B
 run_case divide 'A=8
 B=2
 ? A/B' '349b'
+run_case const-arith '? -7*-3
+? -7/3
+? 7/-3
+? -7 MOD 3
+? 7 MOD -3
+? -7/0
+? 7/0
+? -7 MOD 0
+? 7 MOD 0
+? 32767*2
+? -32768/-1
+? -32768 MOD -1' '32319b2d329b2d329b2d319b319b319b2d319b2d379b379b2d329b2d33323736389b309b'
 run_case varlimit 'A=4
 A=A
 FOR I=1 TO A

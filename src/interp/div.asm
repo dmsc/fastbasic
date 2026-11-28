@@ -74,12 +74,16 @@ y_pos:  sta     tmp1
         ldy     sptr
         lda     stack_l, y
         ldx     stack_h, y
+divmod_op1:
         bpl     x_pos
         jsr     neg_AX
         dec     divmod_sign
 x_pos:  sta     tmp3
         stx     tmp3+1
 .endproc        ; Fall through
+
+.export divmod_fixup
+divmod_fixup = divmod_sign_adjust::divmod_op1
 
 ; Divide TMP3 / TMP1, result in TMP3 and remainder in A:TMP2+1
 .proc   udiv16

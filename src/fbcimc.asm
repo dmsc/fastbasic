@@ -37,7 +37,7 @@
         .import         mc_sort_label_order
 .ifdef MC_WRITE_XEX
         .import         bytecode_start
-        .import         start, compiled_var_page, compiled_num_vars
+        .import         start, compiled_var_page, compiled_num_vars, var_page
         .import         __RUNTIME_LOAD__, __RUNTIME_SIZE__
         .import         __INTERP_RUN__, __INTERP_SIZE__
         .import         __CODE_RUN__, __CODE_SIZE__
@@ -50,6 +50,8 @@ MC_CODE_MAX = $3800 - bytecode_start
 mc_code_end = bytecode_start + MC_CODE_MAX
 MC_PMGBASE  = $A03D
 MC_PMGMODE  = MC_PMGBASE + 1
+; Preserve the established generated-runtime bytes while compiler BSS/HEAP move.
+MC_VAR_PAGE = $A100
 
 .assert bytecode_start = __CODE_RUN__, lderror, "bytecode_start must start CODE"
 .assert __CODE_SIZE__ >= MC_CODE_MAX, lderror, "CODE staging area too small"
@@ -2714,6 +2716,14 @@ mc_xex_get_byte:
         cmp     #>compiled_var_page
         bne     :+
         lda     #$40
+        rts
+:       lda     move_source
+        cmp     #<var_page
+        bne     :+
+        lda     move_source+1
+        cmp     #>var_page
+        bne     :+
+        lda     #>MC_VAR_PAGE
         rts
 :       lda     move_source
         cmp     #<compiled_num_vars

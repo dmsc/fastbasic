@@ -66,8 +66,7 @@
         .importzp       TOK_INC, TOK_DEC, TOK_COPY_STR
         .importzp       TOK_CALL, TOK_POP, TOK_CSTRING
         .importzp       TOK_USR_CALL
-        .import         EXE_MUL, EXE_DIV, EXE_MOD
-        .import         stack_l, stack_h
+        .import         mul_fixup, divmod_fixup
         .importzp       sptr
         .importzp       PRINT_COLOR
         .import         mc_tok_label_offset
@@ -76,8 +75,8 @@
         .import         mc_rule_rep_lo, mc_rule_rep_hi
         .import         mc_first_start, mc_first_rules
         .importzp       label_count, var_count
-        .importzp       tmp1, tmp2, tmp3, move_source, move_dest
-        .import         move_dwn
+        .importzp       tmp1, tmp2, tmp3, divmod_sign, move_source, move_dest
+        .import         move_dwn, neg_AX
         .import         __HEAP_RUN__
 
         .include        "mc-walker.inc"
@@ -102,7 +101,6 @@ mc_m_op:        .res    2
 mc_m_pat_left:  .res    1
 mc_m_rep_left:  .res    1
 mc_m_tmp:       .res    1
-mc_math_sptr:   .res    1
 mc_ref_patch:   .res    2
 mc_ret_label:   .res    1
 mc_ret_new:     .res    1
@@ -2946,70 +2944,109 @@ action_store_num:
         sec
         rts
 
-; Like action_store_num, but restores sptr saved by action_math_setup.
-action_restore_store:
-        sta     mc_new_ir+1
-        stx     mc_new_ir+2
-        lda     #1
-        sta     mc_new_ir
-        lda     #3
-        sta     mc_m_new_len
-        lda     mc_math_sptr
-        sta     sptr
-        sec
+; Compiler-only arithmetic wrappers.  These enter the runtime fixups after
+; their interpreter-stack reads, so constant folding does not touch stack_l/h.
+
+; tmp1/tmp1+1 = capture 0 (x), A/X = capture 1 (y).
+do_mul:
+        sta     tmp3
+        lsr     tmp1+1
+        ror     tmp1
+        jsr     mul_fixup
+        dec     sptr                 ; mul_fixup executed NEXT_INCSP
         rts
 
-; Put x at stack[0], y in AX, set sptr=0, and save the old sptr in BSS.
-; Caller must restore with action_restore_store.
-action_math_setup:
-        lda     sptr
-        sta     mc_math_sptr
-        lda     #0
-        sta     sptr
-        tay
-        lda     mc_cap_lo
-        sta     stack_l
-        lda     mc_cap_hi
-        sta     stack_h
-        lda     mc_cap_lo+1
-        ldx     mc_cap_hi+1
+; A/X = capture 0 (dividend), tmp1/tmp1+1 = capture 1 (divisor).
+do_divmod_setup:
+        sta     tmp2
+        stx     tmp2+1
+        lda     tmp1
+        ldx     tmp1+1
+        ldy     #0
+        cpx     #$80
+        bcc     do_divmod_divisor_pos
+        ldy     #$80
+        jsr     neg_AX
+do_divmod_divisor_pos:
+        sta     tmp1
+        stx     tmp1+1
+        sty     divmod_sign
+        lda     tmp2
+        ldx     tmp2+1
+        jmp     divmod_fixup
+
+do_div:
+        jsr     do_divmod_setup
+        lda     tmp3
+        ldx     tmp3+1
+        bit     divmod_sign
+        bpl     do_div_pos
+        jsr     neg_AX
+do_div_pos:
+        rts
+
+do_mod:
+        jsr     do_divmod_setup
+        ldx     tmp2+1
+        bit     divmod_sign
+        bvc     do_mod_pos
+        jsr     neg_AX
+do_mod_pos:
         rts
 
 ; NUM x PUSH NUM y MUL -> NUM x*y
 action_mul:
-        jsr     action_math_setup
-        jsr     EXE_MUL
-        jmp     action_restore_store
+        lda     mc_cap_lo
+        sta     tmp1
+        lda     mc_cap_hi
+        sta     tmp1+1
+        lda     mc_cap_lo+1
+        ldx     mc_cap_hi+1
+        jsr     do_mul
+        jmp     action_store_num
 
 ; NUM x PUSH NUM y DIV -> NUM x/y
 action_div:
         lda     mc_cap_lo+1
         ora     mc_cap_hi+1
-        bne     :+
+        bne     action_div_nonzero
         ; host behavior for x/0: 1 when x < 0, -1 otherwise
         lda     mc_cap_hi
-        bmi     :++
+        bmi     action_div_negative_zero
         lda     #$FF
         ldx     #$FF
         jmp     action_store_num
-:       jsr     action_math_setup
-        jsr     EXE_DIV
-        jmp     action_restore_store
-:       lda     #1
+action_div_negative_zero:
+        lda     #1
         ldx     #0
+        jmp     action_store_num
+action_div_nonzero:
+        lda     mc_cap_lo+1
+        sta     tmp1
+        lda     mc_cap_hi+1
+        sta     tmp1+1
+        lda     mc_cap_lo
+        ldx     mc_cap_hi
+        jsr     do_div
         jmp     action_store_num
 
 ; NUM x PUSH NUM y MOD -> NUM x%y
 action_mod:
         lda     mc_cap_lo+1
         ora     mc_cap_hi+1
-        bne     :+
+        bne     action_mod_nonzero
         lda     mc_cap_lo
         ldx     mc_cap_hi
         jmp     action_store_num
-:       jsr     action_math_setup
-        jsr     EXE_MOD
-        jmp     action_restore_store
+action_mod_nonzero:
+        lda     mc_cap_lo+1
+        sta     tmp1
+        lda     mc_cap_hi+1
+        sta     tmp1+1
+        lda     mc_cap_lo
+        ldx     mc_cap_hi
+        jsr     do_mod
+        jmp     action_store_num
 
 ;;; Side-effect helpers.
 
@@ -4107,7 +4144,7 @@ span_found:
         bne     :+
         jmp     match_fail
 :
-:       lda     #1
+        lda     #1
         sta     mc_m_span_pending
         lda     #1
         sta     mc_m_caps
