@@ -136,6 +136,10 @@ check-mc-peep-simple: build/bin/fbcimc-parse.xex build/bin/fbcimc-dump.xex
 check-mc-for: build/bin/fbcimc-dumpfull.xex build/bin/fastbasic build/tests/mc-loops.atb
 	$(Q)$(SHELL) tools/check-mc-for.sh
 
+.PHONY: check-mc-const
+check-mc-const: build/bin/fbcimc-dumpfull.xex build/bin/fastbasic
+	$(Q)$(SHELL) tools/check-mc-const.sh
+
 testsuite/mini65/build/atarisim: | testsuite/mini65/src
 	$(Q)$(MAKE) -C testsuite/mini65
 

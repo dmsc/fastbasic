@@ -282,7 +282,7 @@ int compiler::compile_file(std::string iname, std::string output_filename,
     if(optimize)
     {
         if(!mc_dump_ir_file.empty() || !mc_dump_ir_ops_file.empty())
-            do_peephole_rules(s.full_code(), true);
+            do_peephole_rules(s.full_code(), true, s.vars.size());
         else
             do_peephole(s.full_code(), mc, &s);
     }

@@ -998,7 +998,7 @@ static void remove_proc_call_args(parse &s)
 void do_peephole(std::vector<codew> &code, bool mc, parse *s)
 {
     if(mc)
-        mc_propagate_constants(code);
+        mc_propagate_constants(code, s ? s->vars.size() : 0);
     peephole pp(code, mc);
     if(mc)
         mc_rewrite_for_loops(code);
@@ -1006,13 +1006,13 @@ void do_peephole(std::vector<codew> &code, bool mc, parse *s)
         remove_proc_call_args(*s);
 }
 
-void do_peephole_rules(std::vector<codew> &code, bool mc)
+void do_peephole_rules(std::vector<codew> &code, bool mc, size_t var_count)
 {
     // Debug/conformance path: include the MC whole-program passes that
     // normally run after the peephole rules.
     if(mc && std::getenv("FASTBASIC_MC_FULL_FOR"))
     {
-        mc_propagate_constants(code);
+        mc_propagate_constants(code, var_count);
         peephole pp(code, mc);
         mc_rewrite_for_loops(code);
         return;

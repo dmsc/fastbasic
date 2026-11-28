@@ -429,7 +429,8 @@ MC_COMP_AS_SRC=\
     src/memptr.asm\
     src/vars.asm\
     src/mc-walker.asm\
-    src/mc-peep.asm
+    src/mc-peep.asm\
+    src/mc-const.asm
 MC_COMP_OBJS=$(MC_COMP_AS_SRC:src/%.asm=build/obj/mc-comp/%.o)
 MC_COMP_DUMP_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-dump.o)
 MC_COMP_DUMPFULL_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-dumpfull.o)

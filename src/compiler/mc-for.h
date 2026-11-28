@@ -54,8 +54,10 @@ class ir_editor;
 for_analysis analyze_for_loops(ir_editor &ed);
 
 // Propagates conservative single-assignment constants.  Runs before the
-// peephole so that expressions such as `Q-1` fold into literals.
-void mc_propagate_constants(std::vector<codew> &code);
+// peephole so that expressions such as `Q-1` fold into literals.  The native
+// compiler has 96 CP slots; larger variable maps skip the pass on both sides.
+constexpr size_t MC_CP_MAX_VARS = 96;
+void mc_propagate_constants(std::vector<codew> &code, size_t var_count);
 
 // Rewrites FOR loops over a direct variable to a pre-tested direct loop when
 // the limit and step are constants or plain variables that the loop body does

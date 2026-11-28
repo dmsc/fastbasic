@@ -418,8 +418,11 @@ static void dump_for_analysis(const for_analysis &a)
 }
 } // namespace
 
-void mc_propagate_constants(std::vector<codew> &code)
+void mc_propagate_constants(std::vector<codew> &code, size_t var_count)
 {
+    if(var_count > MC_CP_MAX_VARS)
+        return;
+
     ir_editor ed(code);
     const_state state(ed.size());
 
