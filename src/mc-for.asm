@@ -129,6 +129,12 @@ mc_for_check_limit_store:
         beq     mfcls_check
         cmp     #TOK_DECVAR
         beq     mfcls_check
+        cmp     #TOK_DIM
+        beq     mfcls_check
+        cmp     #TOK_VAR_ADDR
+        beq     mfcls_check
+        cmp     #TOK_VAR_SADDR
+        beq     mfcls_check
         cmp     #TOK_ADD_VAR_STORE
         beq     mfcls_check_dest
         cmp     #TOK_SUB_VAR_STORE
@@ -181,6 +187,12 @@ mc_for_check_step_store:
         cmp     #TOK_INCVAR
         beq     mfcss_check
         cmp     #TOK_DECVAR
+        beq     mfcss_check
+        cmp     #TOK_DIM
+        beq     mfcss_check
+        cmp     #TOK_VAR_ADDR
+        beq     mfcss_check
+        cmp     #TOK_VAR_SADDR
         beq     mfcss_check
         cmp     #TOK_ADD_VAR_STORE
         beq     mfcss_check_dest

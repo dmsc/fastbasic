@@ -136,6 +136,24 @@ FOR I=0 TO 6 STEP S
 NEXT
 BAS
 
+check_src varstep_addr <<'BAS'
+S=2
+S=S
+FOR I=0 TO 4 STEP S
+ DPOKE &S,1
+ ? I
+NEXT
+BAS
+
+check_src varlimit_addr <<'BAS'
+A=3
+A=A
+FOR I=1 TO A
+ DPOKE &A,1
+ ? I
+NEXT
+BAS
+
 check_src nested <<'BAS'
 FOR I=1 TO 2
  FOR J=1 TO 3
