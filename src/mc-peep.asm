@@ -82,6 +82,7 @@
         .import         move_dwn, neg_AX
         .import         __HEAP_RUN__
 
+        .include        "atari.inc"
         .include        "mc-walker.inc"
 
         .segment "BSS"
@@ -2206,6 +2207,10 @@ mc_emit_byte:
 ;----------------------------------------------------------------------
 ; Apply the built replacement.  Returns carry set when the IR changed.
 ;----------------------------------------------------------------------
+apply_noop:
+        clc
+        rts
+
 mc_apply_rule:
         sec
         lda     mc_m_end
@@ -2243,6 +2248,22 @@ mc_apply_rule:
         jmp     apply_copy
 
 apply_grow:
+        ; Reject growth that would reach or exceed the parser's memory top.
+        clc
+        lda     mc_tables_end
+        adc     mc_m_delta
+        sta     tmp1
+        lda     mc_tables_end+1
+        adc     #0
+        sta     tmp1+1
+        bcc     grow_check_top
+        jmp     apply_noop
+grow_check_top:
+        lda     tmp1
+        cmp     MEMTOP
+        lda     tmp1+1
+        sbc     MEMTOP+1
+        bcs     apply_noop
         jsr     mc_adjust_targets
         jsr     mc_move_tail_up
         jmp     apply_copy
@@ -2261,17 +2282,15 @@ apply_same_len:
 apply_cmp_loop:
         lda     mc_m_tmp
         cmp     mc_m_new_len
-        beq     apply_noop
+        bne     :+
+        jmp     apply_noop
+:
         ldy     mc_m_tmp
         lda     (tmp2),y
         cmp     mc_new_ir,y
         bne     apply_copy
         inc     mc_m_tmp
         jmp     apply_cmp_loop
-
-apply_noop:
-        clc
-        rts
 
 apply_copy:
         clc

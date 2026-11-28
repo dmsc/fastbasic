@@ -18,6 +18,10 @@ mc_test_start:
         jsr     test_grow
         jsr     setup_state
         jsr     test_shrink
+        jsr     setup_state
+        jsr     test_grow_page_cross
+        jsr     setup_state
+        jsr     test_grow_memtop_reject
         jmp     mc_test_pass
 
 ; Initial layout:
@@ -426,6 +430,87 @@ shrink_carry_ok:
         lda     #2
         jsr     expect_byte
         rts
+
+; Growth from $xxFF to $xx00 is allowed when MEMTOP is one byte higher.
+test_grow_page_cross:
+        lda     #<(__HEAP_RUN__+$101)
+        sta     MEMTOP
+        lda     #>(__HEAP_RUN__+$101)
+        sta     MEMTOP+1
+        lda     #<(__HEAP_RUN__+$FF)
+        sta     mc_tables_end
+        lda     #>(__HEAP_RUN__+$FF)
+        sta     mc_tables_end+1
+        lda     #0
+        sta     mc_m_start
+        sta     mc_m_start+1
+        lda     #1
+        sta     mc_m_end
+        lda     #0
+        sta     mc_m_end+1
+        lda     #2
+        sta     mc_m_new_len
+        lda     #TOK_0
+        sta     mc_new_ir
+        lda     #TOK_1
+        sta     mc_new_ir+1
+        jsr     mc_apply_rule
+        bcc     grow_mem_fail
+        lda     #$50
+        sta     mc_test_id
+        lda     mc_tables_end
+        cmp     #<(__HEAP_RUN__+$100)
+        beq     :+
+        jmp     grow_mem_fail
+:       lda     mc_tables_end+1
+        cmp     #>(__HEAP_RUN__+$100)
+        beq     :+
+        jmp     grow_mem_fail
+:       rts
+
+; Growth that would end exactly at MEMTOP must be rejected without changes.
+test_grow_memtop_reject:
+        lda     #<(__HEAP_RUN__+$100)
+        sta     MEMTOP
+        lda     #>(__HEAP_RUN__+$100)
+        sta     MEMTOP+1
+        lda     #<(__HEAP_RUN__+$FF)
+        sta     mc_tables_end
+        lda     #>(__HEAP_RUN__+$FF)
+        sta     mc_tables_end+1
+        lda     #0
+        sta     mc_m_start
+        sta     mc_m_start+1
+        lda     #1
+        sta     mc_m_end
+        lda     #0
+        sta     mc_m_end+1
+        lda     #2
+        sta     mc_m_new_len
+        lda     #TOK_0
+        sta     mc_new_ir
+        lda     #TOK_1
+        sta     mc_new_ir+1
+        jsr     mc_apply_rule
+        bcs     grow_mem_fail
+        lda     #$51
+        sta     mc_test_id
+        lda     mc_tables_end
+        cmp     #<(__HEAP_RUN__+$FF)
+        beq     :+
+        jmp     grow_mem_fail
+:       lda     mc_tables_end+1
+        cmp     #>(__HEAP_RUN__+$FF)
+        beq     :+
+        jmp     grow_mem_fail
+:       lda     __HEAP_RUN__
+        cmp     #TOK_NUM
+        beq     :+
+        jmp     grow_mem_fail
+:       rts
+
+grow_mem_fail:
+        jmp     mc_test_fail
 
 grow_fail:
         jmp     mc_test_fail
