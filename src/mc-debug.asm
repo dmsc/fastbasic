@@ -23,8 +23,7 @@
         .export         mc_debug_convert, mc_debug_after_passes
         .export         dbg_print_str, dbg_print_hex8, dbg_print_hex16
         .export         mc_dump_i, mc_dump_size, mc_dump_lab
-        .import         putc
-        .import         mc_report_str, mc_report_hex8, mc_report_hex16
+        .import         putc, EXE_PRINT_STR
         .importzp       mem_end, label_count
         .import         mc_laddr_start
 .ifdef MC_DUMP_IR
@@ -41,19 +40,42 @@ mc_dump_lab:    .res    1
 
         .segment "MCGEN"
 
-; Debug names used by the dump modules.  Production diagnostics remain in
-; mc-report.asm and are shared without linking this debug module.
+; Debug strings use the runtime counted-string format.  Hexadecimal formatting
+; stays local to the dump tools so production does not link a report module.
 dbg_print_str:
-        jmp     mc_report_str
+        jmp     EXE_PRINT_STR
+
 dbg_print_hex8:
-        jmp     mc_report_hex8
+        pha
+        lsr
+        lsr
+        lsr
+        lsr
+        jsr     dbg_print_nibble
+        pla
+        and     #$0F
+        jsr     dbg_print_nibble
+        rts
+
 dbg_print_hex16:
-        jmp     mc_report_hex16
+        pha
+        txa
+        jsr     dbg_print_hex8
+        pla
+        jmp     dbg_print_hex8
+
+dbg_print_nibble:
+        clc
+        adc     #'0'
+        cmp     #':'
+        bcc     :+
+        adc     #6
+:       jmp     putc
 
 mc_debug_convert:
 .ifdef MC_LABEL_DEBUG
         lda     #<dbg_c
-        ldy     #>dbg_c
+        ldx     #>dbg_c
         jsr     dbg_print_str
         lda     mc_laddr_start
         ldx     mc_laddr_start+1
@@ -88,6 +110,6 @@ mc_debug_after_passes:
         clc
         rts
 
-dbg_c:  .byte "C ", 0
+dbg_c:  .byte 2, "C "
 
 ; vi:syntax=asm_ca65

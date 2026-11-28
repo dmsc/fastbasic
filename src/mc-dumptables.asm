@@ -78,7 +78,7 @@ dump_tloop:
         cmp     label_count
         beq     dump_refs
         lda     #<dump_t
-        ldy     #>dump_t
+        ldx     #>dump_t
         jsr     dbg_print_str
         lda     mc_patch
         jsr     dbg_print_hex8
@@ -122,7 +122,7 @@ dump_rloop:
         ora     tmp2+1
         beq     dump_done
         lda     #<dump_r
-        ldy     #>dump_r
+        ldx     #>dump_r
         jsr     dbg_print_str
         ldy     #0
         lda     (move_source),y
@@ -154,8 +154,8 @@ dump_rloop:
 dump_done:
         rts
 
-dump_t: .byte "T ", 0
-dump_r: .byte "R ", 0
+dump_t: .byte 2, "T "
+dump_r: .byte 2, "R "
 .endif
 
 ; vi:syntax=asm_ca65

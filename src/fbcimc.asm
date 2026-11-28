@@ -31,8 +31,7 @@
         .export         mc_label_order_base, mc_label_order_count
         .import         parser_start, parser_alloc_init
         .import         putc, EXE_END
-        .import         mc_report_str, mc_report_dec8, mc_report_dec16
-        .import         mc_report_hex8, mc_report_hex16
+        .import         EXE_PRINT_STR, EXE_INT_STR
         .import         __HEAP_RUN__
         .importzp       buf_ptr, end_ptr, saved_cpu_stack
         .importzp       opos, var_count, label_count, linenum, bpos, bmax, prog_ptr
@@ -70,7 +69,6 @@ MC_VAR_PAGE = $A100
 .assert MC_CODE_MAX >= 10, lderror, "MC output space is smaller than the preamble"
 .assert mc_label_code >= bytecode_start + MC_CODE_MAX, lderror, "code state overlaps output"
 .assert mc_fix_list + 768 <= __CODE_RUN__ + __CODE_SIZE__, lderror, "code state exceeds CODE"
-        .import         EXE_INT_STR, EXE_PRINT_STR
         .import         EXE_PRINT_TAB, EXE_PRINT_RTAB
         .import         EXE_MUL, EXE_DIV, EXE_MOD
         .import         EXE_COPY_STR, EXE_CAT_STR, EXE_CHR, EXE_CMP_STR, EXE_STR_IDX
@@ -118,9 +116,18 @@ MC_VAR_PAGE = $A100
         .importzp       tmp1, tmp2, tmp3, move_source, move_dest
 
         .include        "atari.inc"
+        .include        "mc-scratch.inc"
+
+; The streaming source buffer overlaps the pass-private scratch overlay.
+; Filename input finishes before source reading starts, and parsing finishes
+; before any pass reuses this area.  This keeps 256 bytes out of persistent BSS
+; and leaves LBUFF available for runtime string formatting on error paths.
+mc_buf = MC_SCRATCH_BASE + $200
+.assert mc_buf >= LBUFF + 128, lderror, "source buffer overlaps parser LBUFF"
+.assert mc_buf >= $480 + 80, lderror, "source buffer overlaps runtime stack"
+.assert mc_buf + 256 <= MC_SCRATCH_BASE + MC_SCRATCH_SIZE, lderror, "source buffer exceeds scratch"
 
         .segment "BSS"
-mc_buf:         .res    256
 mc_len:         .res    2
 mc_have_line:   .res    1
 mc_eof:         .res    1
@@ -130,7 +137,6 @@ mc_input_iocb:  .res    1
 ; fatal file-I/O paths can exit safely from inside nested helper calls.
 mc_return_stack:.res    1
 .ifdef MC_FILE_IO
-mc_file_status: .res    1
 ; Filenames are needed only before parsing or after code generation, when the
 ; $0400 pass overlays are dead.  LBUFF is also EXE_INPUT_STR's string buffer.
 mc_file_name = LBUFF
@@ -194,9 +200,6 @@ mc_repl_arg:    .res    1
 mc_emit_byte:   .res    1
 mc_code_full:   .res    1
 mc_err_kind:    .res    1
-mc_err_tok:     .res    1
-mc_err_lo:      .res    1
-mc_err_hi:      .res    1
 mc_src_lo:      .res    1
 mc_src_hi:      .res    1
 .endif
@@ -216,9 +219,6 @@ mc_compiler_start:
         sta     mc_eof
         sta     mc_io_error
         sta     mc_input_iocb
-.ifdef MC_FILE_IO
-        sta     mc_file_status
-.endif
 
         ; The linker addresses the IR at __HEAP_RUN__, so labels are stored
         ; relative to that base.  The command-line compiler uses reloc_addr;
@@ -253,7 +253,6 @@ mc_compiler_start:
 :       lda     mc_io_error
         beq     :+
 .ifdef MC_FILE_IO
-        lda     mc_file_status
         jmp     mc_file_error
 .else
         jmp     mc_io_error_msg
@@ -314,15 +313,17 @@ mc_compiler_start:
 debug_after_passes:
 .endif
 
+.ifndef MC_WRITE_XEX
         ; Success: report the parser state for the conformance harness.
         lda     #<ok_msg
-        ldy     #>ok_msg
-        jsr     mc_report_str
+        ldx     #>ok_msg
+        jsr     EXE_PRINT_STR
         lda     opos
-        jsr     mc_report_hex8
+        ldx     #0
+        jsr     mc_print_dec8
         lda     #<ok_ir
-        ldy     #>ok_ir
-        jsr     mc_report_str
+        ldx     #>ok_ir
+        jsr     EXE_PRINT_STR
         lda     mc_ir_end
         sec
         sbc     #<__HEAP_RUN__
@@ -332,44 +333,50 @@ debug_after_passes:
         sta     tmp2
         lda     tmp1
         ldx     tmp2
-        jsr     mc_report_hex16
+        jsr     mc_print_dec16
         lda     #<ok_vars
-        ldy     #>ok_vars
-        jsr     mc_report_str
+        ldx     #>ok_vars
+        jsr     EXE_PRINT_STR
         lda     var_count
-        jsr     mc_report_hex8
+        ldx     #0
+        jsr     mc_print_dec8
         lda     #<ok_labels
-        ldy     #>ok_labels
-        jsr     mc_report_str
+        ldx     #>ok_labels
+        jsr     EXE_PRINT_STR
         lda     label_count
-        jsr     mc_report_hex8
+        ldx     #0
+        jsr     mc_print_dec8
         lda     #<ok_glabels
-        ldy     #>ok_glabels
-        jsr     mc_report_str
+        ldx     #>ok_glabels
+        jsr     EXE_PRINT_STR
         lda     mc_global_labels
-        jsr     mc_report_hex8
+        ldx     #0
+        jsr     mc_print_dec8
         lda     #<ok_refs
-        ldy     #>ok_refs
-        jsr     mc_report_str
+        ldx     #>ok_refs
+        jsr     EXE_PRINT_STR
         lda     mc_ref_count
         ldx     mc_ref_count+1
-        jsr     mc_report_hex16
+        jsr     mc_print_dec16
         lda     #$9B
         jsr     putc
         jmp     mc_exit
+.endif
 
+.ifndef MC_FILE_IO
 mc_io_error_msg:
         lda     #<err_io_msg
-        ldy     #>err_io_msg
-        jsr     mc_report_str
+        ldx     #>err_io_msg
+        jsr     EXE_PRINT_STR
         lda     #$9B
         jsr     putc
         jmp     mc_exit
+.endif
 
 mc_nomem:
         lda     #<err_nomem_msg
-        ldy     #>err_nomem_msg
-        jsr     mc_report_str
+        ldx     #>err_nomem_msg
+        jsr     EXE_PRINT_STR
         lda     #$9B
         jsr     putc
         jmp     mc_exit
@@ -382,16 +389,17 @@ mc_data_error:
 
 mc_error:
         lda     #<err_line
-        ldy     #>err_line
-        jsr     mc_report_str
+        ldx     #>err_line
+        jsr     EXE_PRINT_STR
         lda     linenum
         ldx     linenum+1
-        jsr     mc_report_dec16
+        jsr     mc_print_dec16
         lda     #<err_pos
-        ldy     #>err_pos
-        jsr     mc_report_str
+        ldx     #>err_pos
+        jsr     EXE_PRINT_STR
         lda     bmax
-        jsr     mc_report_dec8
+        ldx     #0
+        jsr     mc_print_dec8
         lda     #$9B
         jsr     putc
 mc_exit:
@@ -399,16 +407,28 @@ mc_exit:
         sta     saved_cpu_stack
         jmp     EXE_END
 
-ok_msg:    .byte "OK opos=", 0
-ok_ir:     .byte " ir=", 0
-ok_vars:   .byte " vars=", 0
-ok_labels: .byte " labels=", 0
-ok_glabels: .byte " glabels=", 0
-ok_refs:   .byte " refs=", 0
-err_line:  .byte " at line ", 0
-err_pos:   .byte " column ", 0
-err_nomem_msg: .byte "out of memory", 0
-err_io_msg:    .byte "I/O error", 0
+; AX -> decimal string -> console, using the runtime's existing formatter.
+mc_print_dec16:
+        jsr     EXE_INT_STR
+        jmp     EXE_PRINT_STR
+mc_print_dec8:
+        ldx     #0
+        jmp     mc_print_dec16
+
+.ifndef MC_WRITE_XEX
+ok_msg:    .byte 8, "OK opos="
+ok_ir:     .byte 4, " ir="
+ok_vars:   .byte 6, " vars="
+ok_labels: .byte 8, " labels="
+ok_glabels: .byte 9, " glabels="
+ok_refs:   .byte 6, " refs="
+.endif
+err_line:  .byte 9, " at line "
+err_pos:   .byte 8, " column "
+err_nomem_msg: .byte 13, "out of memory"
+.ifndef MC_FILE_IO
+err_io_msg:    .byte 9, "I/O error"
+.endif
 
 .ifdef MC_FILE_IO
 ; DOS filename interface, matching src/cmdline.bas.  Sparta-compatible DOS
@@ -418,7 +438,7 @@ banner_msg:    .byte 21, "FastBasic MC Compiler"
 compiling_msg: .byte 12, "Compiling..."
 basic_prompt:  .byte 17, "BASIC  File Name "
 output_prompt: .byte 18, "Output  File Name "
-file_error_msg:.byte 12, "FILE ERROR: "
+file_error_msg:.byte 10, "FILE ERROR"
 press_msg:     .byte 22, "Press any key to exit."
 
 mc_open_input:
@@ -483,16 +503,16 @@ mc_open_output:
 
 mc_close_output:
         lda     IOERROR
-        sta     mc_file_status
+        sta     mc_io_error
         lda     #1
         jsr     EXE_CLOSE
         lda     IOERROR
         cmp     #1
         beq     :+
-        sta     mc_file_status
+        sta     mc_io_error
 :       lda     #0
         sta     IOCHN
-        lda     mc_file_status
+        lda     mc_io_error
         cmp     #1
         beq     :+
         jmp     mc_file_error
@@ -603,14 +623,11 @@ mf_finish:
         rts
 
 mc_file_error:
-        sta     mc_file_status
         lda     #0
         sta     IOCHN
         lda     #<file_error_msg
         ldx     #>file_error_msg
         jsr     EXE_PRINT_STR
-        lda     mc_file_status
-        jsr     mc_report_dec8
         lda     #$9B
         jsr     putc
         lda     #<press_msg
@@ -1633,9 +1650,6 @@ mc_read:
         beq     mc_read_status
         cpy     #136
         beq     mc_read_eof
-.ifdef MC_FILE_IO
-        sty     mc_file_status
-.endif
         lda     #1
         sta     mc_io_error
         sta     mc_eof
@@ -1848,14 +1862,8 @@ mc_repl_label:
         lda     mc_fix_label
         jmp     mc_add_fix
 mc_repl_label_bad:
-        sta     mc_err_hi
-        lda     mc_fix_label
-        sta     mc_err_lo
-        lda     mc_w_tok
-        sta     mc_err_tok
         lda     #1
         sta     mc_gen_err
-        lda     #4
         sta     mc_err_kind
         rts
 
@@ -2033,7 +2041,7 @@ mc_data_copy_done:
 mc_data_overflow:
         lda     #1
         sta     mc_gen_err
-        lda     #7
+        lda     #3
         sta     mc_err_kind
         rts
 mc_data_scan_next:
@@ -2179,7 +2187,6 @@ mc_gen_code:
         sta     mc_gen_err
         sta     mc_code_full
         sta     mc_err_kind
-        sta     mc_err_tok
         sta     mc_fix_count
         sta     mc_fix_count+1
         ; Preamble: JMP main, USR trampoline JMP (usr_ret), a 2-byte
@@ -2249,8 +2256,6 @@ mc_gen_action:
         sta     tmp1+1
         jmp     (tmp1)
 mc_gen_bad_token:
-        lda     mc_w_tok
-        sta     mc_err_tok
         lda     #1
         sta     mc_err_kind
         sta     mc_gen_err
@@ -2448,8 +2453,6 @@ mc_gen_res_loop:
         sta     mc_fix_off+1
         iny
         lda     (move_source),y
-        sta     mc_err_tok
-        lda     mc_err_tok
         jsr     mc_label_code_ptr
         ldy     #1
         lda     (tmp1),y
@@ -2502,7 +2505,6 @@ mc_gen_res_loop:
 mc_gen_res_bad:
         lda     #1
         sta     mc_gen_err
-        lda     #6
         sta     mc_err_kind
 mc_gen_res_done:
         rts
@@ -2562,7 +2564,7 @@ mc_gen_cstr_loop:
 mc_gen_cstr_overflow:
         lda     #1
         sta     mc_gen_err
-        lda     #7
+        lda     #3
         sta     mc_err_kind
         jmp     mc_gen_next
 mc_gen_cstr_done:
@@ -2680,64 +2682,21 @@ mc_write_xex:
 :
         lda     mc_err_kind
         cmp     #1
-        beq     xex_error_token
-        cmp     #4
-        beq     xex_error_badlab
+        beq     xex_error_internal
         cmp     #5
         beq     xex_error_fixfull
-        cmp     #6
-        beq     xex_error_undef
-        cmp     #7
-        beq     xex_error_data
         lda     #<xex_too_large
-        ldy     #>xex_too_large
+        ldx     #>xex_too_large
         jmp     xex_error_msg
-xex_error_badlab:
-        lda     #<xex_bad_label
-        ldy     #>xex_bad_label
-        jsr     mc_report_str
-        lda     mc_err_tok
-        jsr     mc_report_hex8
-        lda     #' '
-        jsr     putc
-        lda     mc_err_hi
-        jsr     mc_report_hex8
-        lda     mc_err_lo
-        jsr     mc_report_hex8
-        lda     #$9B
-        jsr     putc
-        rts
+xex_error_internal:
+        lda     #<xex_internal
+        ldx     #>xex_internal
+        jmp     xex_error_msg
 xex_error_fixfull:
         lda     #<xex_fix_full
-        ldy     #>xex_fix_full
-        jmp     xex_error_msg
-xex_error_undef:
-        lda     #<xex_undef_label
-        ldy     #>xex_undef_label
-        jsr     mc_report_str
-        lda     mc_err_tok
-        jsr     mc_report_hex8
-        lda     #$9B
-        jsr     putc
-        rts
-xex_error_data:
-        lda     #<xex_data_full
-        ldy     #>xex_data_full
-        jmp     xex_error_msg
-xex_error_token:
-        lda     #<xex_bad_token
-        ldy     #>xex_bad_token
-        jsr     mc_report_str
-        lda     mc_err_tok
-        jsr     mc_report_hex8
-        lda     #$9B
-        jsr     putc
-        rts
-xex_error_link:
-        lda     #<xex_unsupported
-        ldy     #>xex_unsupported
+        ldx     #>xex_fix_full
 xex_error_msg:
-        jsr     mc_report_str
+        jsr     EXE_PRINT_STR
         lda     #$9B
         jsr     putc
         rts
@@ -2917,14 +2876,10 @@ xex_done:
 .endif
         rts
 
-; Code-generation templates.  The first byte is the emitted length.
-xex_unsupported: .byte "unsupported MC token", 0
-xex_too_large:   .byte "program too large for MC", 0
-xex_bad_token:   .byte "unsupported MC token $", 0
-xex_bad_label:   .byte "bad label operand on token $", 0
-xex_fix_full:    .byte "too many branch fixups", 0
-xex_undef_label: .byte "undefined code label $", 0
-xex_data_full:   .byte "program data too large", 0
+; Code-generation error messages in runtime counted-string format.
+xex_internal:  .byte 14, "internal error"
+xex_too_large: .byte 24, "program too large for MC"
+xex_fix_full:  .byte 22, "too many branch fixups"
 .endif
 
 

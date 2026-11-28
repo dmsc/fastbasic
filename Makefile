@@ -424,7 +424,6 @@ MC_FP_OBJS=$(MC_FP_AS_SRC:src/%.asm=build/obj/mc-fp/%.o)
 MC_COMP_AS_SRC=\
     src/mc-start.asm\
     src/fbcimc.asm\
-    src/mc-report.asm\
     src/parse.asm\
     src/actions.asm\
     src/errors.asm\
@@ -462,11 +461,12 @@ MC_FP_CODEGEN_H=build/gen/atari-fp/mc-codegen.h
 MC_FP_CODEGEN_OBJ=build/gen/atari-fp/mc-codegen.o
 MC_RULE_OBJS=build/gen/atari-int/mc-rules.o
 MC_FP_RULE_OBJS=build/gen/atari-fp/mc-rules.o
-# Objects that may be present from an FB_MC_SHIM build or a previous MC
-# source list; always clean them.
+# Objects that may be present from older MC source lists; always clean them.
 MC_SHIM_OBJS=\
     build/obj/mc-int/interp/mc_call.o\
-    build/obj/mc-fp/interp/mc_call.o
+    build/obj/mc-fp/interp/mc_call.o\
+    build/obj/mc-comp/mc-report.o\
+    build/obj/mc-comp-fp/mc-report.o
 MC_EXCLUDED_OBJS=\
     $(MC_EXCLUDE_AS_SRC:src/%.asm=build/obj/mc-int/%.o)\
     $(MC_EXCLUDE_AS_SRC:src/%.asm=build/obj/mc-fp/%.o)

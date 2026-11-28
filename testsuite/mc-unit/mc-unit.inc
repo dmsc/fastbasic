@@ -4,7 +4,6 @@
 MC_UNIT_INC = 1
 
         .import         putc
-        .import         mc_report_hex8, mc_report_hex16
         .importzp       IOCHN
         .include        "atari.inc"
 
@@ -35,9 +34,28 @@ mc_test_fail:
         lda     #'F'
         jsr     putc
         pla
-        jsr     mc_report_hex8
+        jsr     mc_test_hex8
         lda     #$9B
         jsr     putc
         jmp     (DOSVEC)
+
+mc_test_hex8:
+        pha
+        lsr
+        lsr
+        lsr
+        lsr
+        jsr     mc_test_nibble
+        pla
+        and     #$0F
+        jsr     mc_test_nibble
+        rts
+mc_test_nibble:
+        clc
+        adc     #'0'
+        cmp     #':'
+        bcc     :+
+        adc     #6
+:       jmp     putc
 
 .endif

@@ -1734,3 +1734,31 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
   with `LBUFF` holding counted filename strings while pass scratch is dead.
   This saves 49 MCGEN bytes per compiler versus the initial file front end;
   final MCGEN sizes are `$171C` integer and `$1743` FP.
+
+## 2026-11-28 — MC diagnostics and source-buffer overlay
+
+- The 256-byte streaming source buffer now lives at `$0600-$06FF`, inside the
+  existing `$0400-$06FF` pass-scratch overlay, instead of persistent BSS. It
+  is disjoint from the FastBasic runtime stack at `$0480` and parser `LBUFF`
+  at `$0580`. Filename input finishes before source reading starts; parsing
+  finishes before optimizer passes reuse the overlay.
+- Production messages use runtime counted strings and `EXE_PRINT_STR`.
+  Parse errors retain line/column numbers through `EXE_INT_STR`, which is safe
+  once parsing has aborted and the source buffer is dead. Successful production
+  compilations do not print numbers. File errors print `FILE ERROR` without a
+  CIO status number.
+- Removed `src/mc-report.asm`. Debug dump hex formatting now lives only in
+  `mc-debug.asm`; the unit-test harness has its own status-byte formatter.
+  The parse-only conformance summary is decimal, and its label-free check was
+  updated accordingly.
+- Unsupported tokens, bad label operands, and undefined code labels now all
+  report `internal error`. DATA overflow reuses `program too large for MC`;
+  branch-fixup overflow keeps its dedicated message. Diagnostic-only token and
+  label bytes were removed from BSS.
+- Validation: both full suites pass 182/182; integer and FP XEX/CLI checks pass
+  46 cases each; corpus 14, parser 139, simple peephole 46, FOR 17, constant
+  propagation 3, and all eight unit binaries pass. PI, SIEVE, and POKE output
+  remains byte-identical.
+- Final maps: integer `CODE $3C8D`, `MCGEN $1514`, `BSS $0AAE`, `HEAP $8E00`;
+  FP `CODE $3F21`, `MCGEN $153B`, `BSS $0AAF`, `HEAP $9500`. The FP heap remains
+  below the `$9A4C` Phase 4 gate.

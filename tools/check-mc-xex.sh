@@ -417,15 +417,15 @@ while [ "$i" -lt 65 ]; do
 "
     i=$((i + 1))
 done
-run_error_case data-map-overflow "$data_overflow_src" "program data too large"
+run_error_case data-map-overflow "$data_overflow_src" "program too large for MC"
 
 # Filename interface: command line, console fallback for one or both names,
 # implicit D:, and clean file-error exits.
 run_case cli-console '? 42' '34329b' console
 run_case cli-console-device '? 44' '34349b' console-device
 run_case cli-output-prompt '? 43' '34339b' output
-run_file_error_case cli-missing-input - "FILE ERROR: 170"
-run_file_error_case cli-output-error '? 1' "FILE ERROR: 170" missing-dir/result.xex
+run_file_error_case cli-missing-input - "FILE ERROR"
+run_file_error_case cli-output-error '? 1' "FILE ERROR" missing-dir/result.xex
 
 if [ "$fail" -ne 0 ]; then
     echo "check-mc-xex: FAILED ($checked cases)" >&2

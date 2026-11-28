@@ -74,7 +74,7 @@ for atb in build/tests/*.atb; do
     esac
     norm=$(run_atari "$FBCIMC" "$atb")
     case $norm in
-        OK\ *glabels=00*) ;;
+        OK\ *glabels=0\ *) ;;
         *) continue ;;
     esac
 
