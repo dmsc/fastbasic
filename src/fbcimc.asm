@@ -93,9 +93,10 @@ MC_VAR_PAGE = $A100
         .export         mc_repl_var_addr, mc_repl_var_addr_p1
         .export         mc_gen_cstring, mc_gen_usr_addr, mc_gen_usr_call
         .importzp       sptr, saddr, move_dest
-        .import         mc_walk_first, mc_walk_next, mc_w_tok, mc_w_ptr
-        .import         mc_w_label
-        .import         mc_w_off
+        .import         mc_walk_first, mc_walk_next
+        .importzp       mc_w_tok, mc_w_ptr
+        .importzp       mc_w_label
+        .importzp       mc_w_off
         .include        "mc-walker.inc"
 .endif
         .import         mc_tok_size, mc_tok_label_offset
@@ -104,13 +105,13 @@ MC_VAR_PAGE = $A100
         .import         mc_remove_proc_call_args, mc_for_rewrite
 .ifdef MC_DUMP_IR
         .import         mc_walk_first, mc_walk_next
-        .import         mc_w_tok, mc_w_label, mc_w_ptr
+        .importzp       mc_w_tok, mc_w_label, mc_w_ptr
         .include        "mc-walker.inc"
 .endif
         .importzp       tmp1, tmp2, tmp3, move_source, move_dest
 .ifdef MC_LABEL_DEBUG
         .import         mc_walk_first, mc_walk_next
-        .import         mc_w_tok, mc_w_label
+        .importzp       mc_w_tok, mc_w_label
         .import         mc_m_rule
         .include        "mc-walker.inc"
 .endif

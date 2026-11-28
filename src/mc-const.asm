@@ -20,7 +20,7 @@
 
         .export         mc_const_prop, mc_cp_get_varn, mc_cp_flags
         .import         mc_walk_first, mc_walk_next, mc_walk_seek
-        .import         mc_w_off, mc_w_ptr, mc_w_tok
+        .importzp       mc_w_off, mc_w_ptr, mc_w_tok
         .import         mc_ir_end
         .import         mc_tok_label_offset
         .import         mc_tok_varn0, mc_tok_varn1, mc_tok_varn2

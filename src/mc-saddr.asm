@@ -22,7 +22,7 @@
         .import         mc_apply_rule
         .import         mc_m_start, mc_m_end, mc_m_new_len
         .import         mc_walk_first, mc_walk_next
-        .import         mc_w_off, mc_w_tok
+        .importzp       mc_w_off, mc_w_tok
         .importzp       TOK_POKE, TOK_DPOKE, TOK_NUM_POKE, TOK_BYTE_POKE
         .importzp       TOK_COPY_STR, TOK_INC, TOK_DEC, TOK_END
         .importzp       TOK_SADDR, TOK_VAR_SADDR, TOK_ADD_VAR_SADDR

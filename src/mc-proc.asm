@@ -23,7 +23,7 @@
         .import         mc_apply_rule, mc_label_target_ptr
         .import         mc_m_start, mc_m_end, mc_m_new_len, mc_ret_off
         .import         mc_walk_first, mc_walk_next
-        .import         mc_w_off, mc_w_ptr, mc_w_tok
+        .importzp       mc_w_off, mc_w_ptr, mc_w_tok
         .import         mc_ir_end
         .import         mc_label_order_base, mc_label_order_count
         .importzp       label_count

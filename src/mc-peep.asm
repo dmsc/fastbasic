@@ -34,8 +34,8 @@
         .export         mc_label_target_ptr, mc_ret_off
 
         .import         mc_walk_first, mc_walk_next, mc_walk_seek
-        .import         mc_w_off, mc_w_ptr, mc_w_tok, mc_w_have
-        .import         mc_w_next, mc_w_label, mc_w_ir_len
+        .importzp       mc_w_off, mc_w_ptr, mc_w_tok, mc_w_have
+        .importzp       mc_w_next, mc_w_label, mc_w_ir_len
         .import         mc_ir_end, mc_target_base, mc_ref_base
         .import         mc_label_order_base, mc_label_order_count
         .import         mc_rebuild_label_order, mc_sort_label_order

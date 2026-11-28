@@ -21,7 +21,7 @@
 ; ------------------------------------------------------
 ;
 ; Presents the IR as a stream of IR_TOKEN, IR_LABEL and IR_END items.
-; The walker state is in BSS and can be saved/restored by copying it.
+; The walker state is in zero page and can be saved/restored by copying it.
 ;
 ; Item return values (A, Z=1 only for IR_END):
 ;   IR_TOKEN = 1   token at mc_w_ptr, operands follow
@@ -32,8 +32,8 @@
 ; The next call advances over the token and its operands first.
 
         .export         mc_walk_first, mc_walk_next, mc_walk_seek, mc_sort_label_order
-        .export         mc_w_off, mc_w_ptr, mc_w_tok, mc_w_have
-        .export         mc_w_next, mc_w_label, mc_w_ir_len
+        .exportzp       mc_w_off, mc_w_ptr, mc_w_tok, mc_w_have
+        .exportzp       mc_w_next, mc_w_label, mc_w_ir_len
 
         .import         __HEAP_RUN__
         .import         mc_ir_end, mc_target_base
@@ -44,7 +44,7 @@
 
         .include        "mc-walker.inc"
 
-        .segment "BSS"
+        .segment "MCZP": zeropage
 mc_w_off:       .res    2
 mc_w_ptr:       .res    2
 mc_w_tok:       .res    1
@@ -54,6 +54,8 @@ mc_w_label:     .res    1
 mc_w_ir_len:    .res    2
 mc_sort_i:      .res    1
 mc_sort_j:      .res    1
+
+        .segment "BSS"
 mc_sort_off:    .res    2
 
         .segment "MCGEN"
