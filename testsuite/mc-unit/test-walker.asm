@@ -2,6 +2,7 @@
 
         .import         mc_walk_first, mc_walk_next, mc_walk_seek
         .import         mc_ir_end, mc_target_base
+        .import         mc_ir_page
         .import         mc_label_order_base, mc_label_order_count
         .importzp       mc_w_tok, mc_w_label, mc_w_off, mc_w_ir_len
         .importzp       TOK_NUM, TOK_0, TOK_CSTRING, TOK_DATA, TOK_END
@@ -99,6 +100,8 @@ mc_test_start:
         lda     #11
         sta     __HEAP_RUN__+64
 
+        lda     #>__HEAP_RUN__
+        sta     mc_ir_page
         lda     #$01
         sta     mc_test_id
         jsr     mc_walk_first
