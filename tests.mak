@@ -98,7 +98,7 @@ MC_UNIT_COMMON_OBJS=$(MC_COMP_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) \
 # compiler and the Atari MC compiler; the .chk "mc" flag selects the native
 # MC corpus.
 .PHONY: test
-test: $(TESTS_STAMP) $(RUNTEST)
+test: $(TESTS_STAMP) $(RUNTEST) check-mc-unit
 
 # Runs the test suite with machine-code output (XEX only)
 .PHONY: test-mc
