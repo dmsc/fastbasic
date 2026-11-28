@@ -334,19 +334,16 @@ for_test_const_step:
         beq     for_test_word
         ; CMP_xx_V limitvar
         lda     mc_for_step
-        bmi     :+
-        lda     #TOK_CMP_GT_V
-        bne     :++
-:       lda     #TOK_CMP_LT_V
-:       sta     mc_new_ir+2
+        asl                     ; sign -> carry
+        lda     #0
+        rol                     ; carry -> 1/0
+        tax
+        lda     cmp_tab_v,x
+        sta     mc_new_ir+2
         lda     mc_for_limit_var
         sta     mc_new_ir+3
-        lda     mc_for_step
-        bmi     :+
-        lda     #TOK_BRANCH_NV1
-        bne     :++
-:       lda     #TOK_BRANCH_NV0
-:       sta     mc_new_ir+4
+        lda     cmp_tab_2,x
+        sta     mc_new_ir+4
         lda     mc_for_exit_label
         sta     mc_new_ir+5
         lda     #0
@@ -376,6 +373,7 @@ for_test_word:
         sta     mc_m_new_len
         rts
 
+cmp_tab_v: .byte TOK_CMP_GT_V, TOK_CMP_LT_V
 cmp_tab_1: .byte TOK_CMP_GT_W, TOK_CMP_LT_W
 cmp_tab_2: .byte TOK_BRANCH_NV1, TOK_BRANCH_NV0
 
