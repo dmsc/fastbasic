@@ -25,6 +25,14 @@ delta_loop:
         iny
         lda     (tmp1),y
         tax
+        iny
+        lda     (tmp1),y
+        beq     delta_carry_clear
+        sec
+        bne     delta_carry_ready
+delta_carry_clear:
+        clc
+delta_carry_ready:
         lda     tmp3
         jsr     mc_add_delta
         sta     mc_test_actual
@@ -46,21 +54,25 @@ delta_fail:
 
         .segment "DATA"
 delta_vectors:
-; id, delta, input low, input high, expected low, expected high
-        .byte $01, $00, $34, $12, $34, $12
-        .byte $02, $01, $FF, $00, $00, $01
-        .byte $03, $01, $FF, $FF, $00, $00
-        .byte $04, $7F, $FF, $00, $7E, $01
-        .byte $05, $7F, $FF, $FF, $7E, $00
-        .byte $06, $FF, $00, $01, $FF, $00
-        .byte $07, $FF, $00, $00, $FF, $FF
-        .byte $08, $80, $80, $00, $00, $00
-        .byte $09, $80, $00, $01, $80, $00
-        .byte $0A, $80, $80, $FF, $00, $FF
-        .byte $0B, $01, $FF, $7F, $00, $80
-        .byte $0C, $FF, $00, $80, $FF, $7F
-        .byte $0D, $7F, $01, $80, $80, $80
-        .byte $0E, $80, $80, $80, $00, $80
+; id, delta, input low, input high, incoming carry, expected low, expected high
+        .byte $01, $00, $34, $12, 0, $34, $12
+        .byte $02, $01, $FF, $00, 0, $00, $01
+        .byte $03, $01, $FF, $FF, 0, $00, $00
+        .byte $04, $7F, $FF, $00, 0, $7E, $01
+        .byte $05, $7F, $FF, $FF, 0, $7E, $00
+        .byte $06, $FF, $00, $01, 0, $FF, $00
+        .byte $07, $FF, $00, $00, 0, $FF, $FF
+        .byte $08, $80, $80, $00, 0, $00, $00
+        .byte $09, $80, $00, $01, 0, $80, $00
+        .byte $0A, $80, $80, $FF, 0, $00, $FF
+        .byte $0B, $01, $FF, $7F, 0, $00, $80
+        .byte $0C, $FF, $00, $80, 0, $FF, $7F
+        .byte $0D, $7F, $01, $80, 0, $80, $80
+        .byte $0E, $80, $80, $80, 0, $00, $80
+        .byte $0F, $00, $34, $12, 1, $34, $12
+        .byte $10, $01, $FF, $00, 1, $00, $01
+        .byte $11, $FF, $00, $01, 1, $FF, $00
+        .byte $12, $80, $80, $00, 1, $00, $00
 delta_vectors_end:
 
 ; vi:syntax=asm_ca65

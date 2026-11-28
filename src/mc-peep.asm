@@ -2383,6 +2383,8 @@ move_down_done:
         rts
 
 ; Add signed delta in mc_m_delta to AX and return the result in AX.
+; ADC/SBC do not sign-extend an 8-bit delta.  For a negative delta, the
+; low-byte carry directly says whether the high byte stays or decrements.
 mc_add_delta:
         sta     tmp2
         lda     mc_m_delta
@@ -2396,13 +2398,8 @@ mc_add_delta:
         lda     tmp2
         rts
 add_delta_neg:
-        eor     #$FF
         clc
-        adc     #1
-        sta     tmp3
-        sec
-        lda     tmp2
-        sbc     tmp3
+        adc     tmp2
         sta     tmp2
         txa
         sbc     #0
