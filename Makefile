@@ -442,6 +442,13 @@ MC_COMP_DUMP_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fb
 MC_COMP_DUMPFULL_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-dumpfull.o)
 MC_COMP_XEXTEST_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-xextest.o)
 MC_COMP_PARSE_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-parse.o)
+MC_DEBUG_AS_SRC=\
+    src/mc-debug.asm\
+    src/mc-dumpir.asm\
+    src/mc-dumptables.asm\
+    src/mc-dumpwalk.asm
+MC_DEBUG_DUMP_OBJS=$(MC_DEBUG_AS_SRC:src/%.asm=build/obj/mc-debug-dump/%.o)
+MC_DEBUG_DUMPFULL_OBJS=$(MC_DEBUG_AS_SRC:src/%.asm=build/obj/mc-debug-dumpfull/%.o)
 MC_TOKEN_OBJS=build/gen/atari-int/mc-tokens.o
 MC_FP_TOKEN_OBJS=build/gen/atari-fp/mc-tokens.o
 MC_TOKEN_DEFS=build/gen/atari-int/mc-tokens.def
@@ -819,6 +826,8 @@ BUILD_FOLDERS=\
  $(MC_AS_FOLDERS:src%=build/obj/mc-fp%)\
  build/obj/mc-comp\
  build/obj/mc-comp-fp\
+ build/obj/mc-debug-dump\
+ build/obj/mc-debug-dumpfull\
  build/bin\
  build/compiler/asminc\
  build/compiler/syntax\

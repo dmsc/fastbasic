@@ -23,9 +23,9 @@
 ; Reads BASIC source from IOCB #0 through a 256-byte buffer, feeds the
 ; existing parser one line at a time, and exits.  No XEX writer yet.
 
-        .export         mc_next_line, mc_compiler_start
+        .export         mc_next_line, mc_compiler_start, mc_laddr_start
         .export         mc_ir_end, mc_target_base, mc_ref_base
-        .export         mc_ref_count, mc_ref_limit, mc_tables_end
+        .export         mc_ref_count, mc_ref_limit, mc_tables_end, mc_patch
         .export         mc_label_order_base, mc_label_order_count
         .import         parser_start, parser_alloc_init
         .import         putc, EXE_END
@@ -107,28 +107,12 @@ MC_VAR_PAGE = $A100
         .import         mc_peep_run, mc_rebuild_refs, mc_remove_unused_labels
         .import         mc_const_prop, mc_remove_saddr_saves
         .import         mc_remove_proc_call_args, mc_for_rewrite
-.ifdef MC_DUMP_IR
-        .import         mc_walk_first, mc_walk_next
-        .importzp       mc_w_tok, mc_w_label, mc_w_ptr
-        .include        "mc-walker.inc"
+.ifdef MC_DEBUG
+        .import         mc_debug_convert, mc_debug_after_passes
 .endif
         .importzp       tmp1, tmp2, tmp3, move_source, move_dest
-.ifdef MC_LABEL_DEBUG
-        .import         mc_walk_first, mc_walk_next
-        .importzp       mc_w_tok, mc_w_label
-        .import         mc_m_rule
-        .include        "mc-walker.inc"
-.endif
 
         .include        "atari.inc"
-
-.ifdef MC_DUMP_FULL
-MC_RUN_PASSES = 1
-.else
-.ifndef MC_DUMP_IR
-MC_RUN_PASSES = 1
-.endif
-.endif
 
         .segment "BSS"
 mc_buf:         .res    256
@@ -167,9 +151,6 @@ mc_patch:       .res    2
 mc_target_count:.res    2
 mc_label_order_count: .res 1
 mc_global_labels: .res 1
-mc_dump_i:      .res    1
-mc_dump_size:   .res    1
-mc_dump_lab:    .res    1
 .ifdef MC_WRITE_XEX
 mc_xex_left:    .res    2
 mc_code_ptr:    .res    2
@@ -285,16 +266,11 @@ mc_compiler_start:
         jmp     mc_exit
 .endif
 
-.ifdef MC_DUMP_IR
-        jsr     mc_dump_items
+.ifdef MC_DEBUG
+        jsr     mc_debug_after_passes
+        bcc     debug_after_passes
         jmp     mc_exit
-.endif
-
-.ifdef MC_LABEL_DEBUG
-        jsr     mc_dump_layout
-        jsr     mc_dump_tables
-        jsr     mc_dump_ir
-        jsr     mc_dump_walk
+debug_after_passes:
 .endif
 
         ; Success: report the parser state for the conformance harness.
@@ -412,24 +388,8 @@ err_io_msg:    .byte "I/O error", 0
 mc_convert_labels:
         lda     label_count
         sta     mc_global_labels
-.ifdef MC_LABEL_DEBUG
-        lda     #<dbg_c
-        ldy     #>dbg_c
-        jsr     mc_report_str
-        lda     mc_laddr_start
-        ldx     mc_laddr_start+1
-        jsr     mc_report_hex16
-        lda     #' '
-        jsr     putc
-        lda     mem_end
-        ldx     mem_end+1
-        jsr     mc_report_hex16
-        lda     #' '
-        jsr     putc
-        lda     label_count
-        jsr     mc_report_hex8
-        lda     #$9B
-        jsr     putc
+.ifdef MC_DEBUG
+        jsr     mc_debug_convert
 .endif
         ; IR end = prog_ptr + opos
         clc
@@ -1208,310 +1168,6 @@ add_local_overflow:
         rts
 .export mc_add_local_labels
 
-
-.ifdef MC_DUMP_IR
-; Compact post-optimization item stream for the conformance harness.
-mc_dump_items:
-        jsr     mc_walk_first
-dump_item_loop:
-        cmp     #IR_END
-        beq     dump_item_done
-        cmp     #IR_TOKEN
-        beq     dump_item_token
-        lda     #'L'
-        jsr     putc
-        lda     mc_w_label
-        jsr     mc_report_hex8
-        lda     #' '
-        jsr     putc
-        jmp     dump_item_next
-dump_item_token:
-        lda     #'T'
-        jsr     putc
-        lda     mc_w_tok
-        jsr     mc_report_hex8
-.ifdef MC_DUMP_OPERANDS
-        jsr     mc_dump_operands
-.endif
-        lda     #' '
-        jsr     putc
-dump_item_next:
-        jsr     mc_walk_next
-        jmp     dump_item_loop
-dump_item_done:
-        lda     #$9B
-        jsr     putc
-        rts
-
-.ifdef MC_DUMP_OPERANDS
-; Print the current token's operands as :XX, with :L for label operands.
-mc_dump_operands:
-        lda     mc_w_ptr
-        sta     move_source
-        lda     mc_w_ptr+1
-        sta     move_source+1
-        ldx     mc_w_tok
-        lda     mc_tok_size,x
-        cmp     #$FF
-        beq     dump_ops_string
-        cmp     #$FE
-        beq     dump_ops_data
-        sta     mc_dump_size
-        lda     mc_tok_label_offset,x
-        sta     mc_dump_lab
-        lda     #0
-        sta     mc_dump_i
-dump_ops_loop:
-        lda     mc_dump_i
-        cmp     mc_dump_size
-        beq     dump_ops_done
-        cmp     mc_dump_lab
-        bne     dump_ops_byte
-        lda     #':'
-        jsr     putc
-        lda     #'L'
-        jsr     putc
-        lda     mc_dump_i
-        clc
-        adc     #2
-        sta     mc_dump_i
-        jmp     dump_ops_loop
-dump_ops_byte:
-        lda     #':'
-        jsr     putc
-        ldy     mc_dump_i
-        iny
-        lda     (move_source),y
-        jsr     mc_report_hex8
-        inc     mc_dump_i
-        jmp     dump_ops_loop
-dump_ops_string:
-        lda     #':'
-        jsr     putc
-        ldy     #1
-        lda     (move_source),y
-        jsr     mc_report_hex8
-        sta     mc_dump_size
-        lda     #2
-        sta     mc_dump_i
-dump_ops_str_loop:
-        lda     mc_dump_size
-        beq     dump_ops_done
-        lda     #':'
-        jsr     putc
-        ldy     mc_dump_i
-        lda     (move_source),y
-        jsr     mc_report_hex8
-        inc     mc_dump_i
-        dec     mc_dump_size
-        jmp     dump_ops_str_loop
-dump_ops_data:
-        lda     #':'
-        jsr     putc
-        lda     #'?'
-        jsr     putc
-dump_ops_done:
-        rts
-.endif
-
-.endif
-
-.ifdef MC_LABEL_DEBUG
-; Print the walker item stream: "Txx " or "Lxx ".
-mc_dump_walk:
-        lda     #'O'
-        jsr     putc
-        lda     mc_label_order_base
-        sta     tmp1
-        lda     mc_label_order_base+1
-        sta     tmp1+1
-        ldy     #0
-ord_loop:
-        cpy     mc_label_order_count
-        beq     ord_done
-        lda     (tmp1),y
-        jsr     mc_report_hex8
-        iny
-        jmp     ord_loop
-ord_done:
-        lda     #$9B
-        jsr     putc
-        jsr     mc_walk_first
-walk_loop:
-        cmp     #IR_END
-        bne     :+
-        jmp     walk_done
-:       cmp     #IR_TOKEN
-        bne     :+
-        jmp     walk_token
-:
-        lda     #'L'
-        jsr     putc
-        lda     mc_w_label
-        jsr     mc_report_hex8
-        lda     #' '
-        jsr     putc
-        jmp     walk_next
-walk_token:
-        lda     #'T'
-        jsr     putc
-        lda     mc_w_tok
-        jsr     mc_report_hex8
-        lda     #' '
-        jsr     putc
-walk_next:
-        jsr     mc_walk_next
-        jmp     walk_loop
-walk_done:
-        lda     #$9B
-        jsr     putc
-        rts
-
-; Print the current table layout: ir, target, ref, order, end.
-mc_dump_layout:
-        lda     #'P'
-        jsr     putc
-        lda     mc_ir_end
-        ldx     mc_ir_end+1
-        jsr     mc_report_hex16
-        lda     #' '
-        jsr     putc
-        lda     mc_target_base
-        ldx     mc_target_base+1
-        jsr     mc_report_hex16
-        lda     #' '
-        jsr     putc
-        lda     mc_ref_base
-        ldx     mc_ref_base+1
-        jsr     mc_report_hex16
-        lda     #' '
-        jsr     putc
-        lda     mc_label_order_base
-        ldx     mc_label_order_base+1
-        jsr     mc_report_hex16
-        lda     #' '
-        jsr     putc
-        lda     mc_tables_end
-        ldx     mc_tables_end+1
-        jsr     mc_report_hex16
-        lda     #' '
-        jsr     putc
-        lda     mc_m_rule
-        jsr     mc_report_hex8
-        lda     #$9B
-        jsr     putc
-        rts
-
-; Print the converted tables: "T <id> <kind> <offset>" and "R <patch> <target>".
-mc_dump_tables:
-        lda     mc_target_base
-        sta     move_source
-        lda     mc_target_base+1
-        sta     move_source+1
-        lda     #0
-        sta     mc_patch
-dump_tloop:
-        lda     mc_patch
-        cmp     label_count
-        beq     dump_refs
-        lda     #<dump_t
-        ldy     #>dump_t
-        jsr     mc_report_str
-        lda     mc_patch
-        jsr     mc_report_hex8
-        lda     #' '
-        jsr     putc
-        ldy     #2
-        lda     (move_source),y
-        jsr     mc_report_hex8
-        lda     #' '
-        jsr     putc
-        ldy     #0
-        lda     (move_source),y
-        pha
-        iny
-        lda     (move_source),y
-        tax
-        pla
-        jsr     mc_report_hex16
-        lda     #$9B
-        jsr     putc
-        clc
-        lda     move_source
-        adc     #3
-        sta     move_source
-        bcc     :+
-        inc     move_source+1
-:       inc     mc_patch
-        jmp     dump_tloop
-
-dump_refs:
-        lda     mc_ref_base
-        sta     move_source
-        lda     mc_ref_base+1
-        sta     move_source+1
-        lda     mc_ref_count
-        sta     tmp2
-        lda     mc_ref_count+1
-        sta     tmp2+1
-dump_rloop:
-        lda     tmp2
-        ora     tmp2+1
-        beq     dump_done
-        lda     #<dump_r
-        ldy     #>dump_r
-        jsr     mc_report_str
-        ldy     #0
-        lda     (move_source),y
-        pha
-        iny
-        lda     (move_source),y
-        tax
-        pla
-        jsr     mc_report_hex16
-        lda     #' '
-        jsr     putc
-        ldy     #2
-        lda     (move_source),y
-        jsr     mc_report_hex8
-        lda     #$9B
-        jsr     putc
-        clc
-        lda     move_source
-        adc     #3
-        sta     move_source
-        bcc     :+
-        inc     move_source+1
-:
-        lda     tmp2
-        bne     :+
-        dec     tmp2+1
-:       dec     tmp2
-        jmp     dump_rloop
-dump_done:
-        rts
-
-dbg_c: .byte "C ", 0
-dump_t: .byte "T ", 0
-dump_r: .byte "R ", 0
-
-mc_dump_ir:
-        lda     #<__HEAP_RUN__
-        sta     move_source
-        lda     #>__HEAP_RUN__
-        sta     move_source+1
-        ldy     #0
-:       lda     (move_source),y
-        jsr     mc_report_hex8
-        lda     #' '
-        jsr     putc
-        iny
-        cpy     #$60
-        bne     :-
-        lda     #$9B
-        jsr     putc
-        rts
-.endif
 
 ;----------------------------------------------------------------------
 ; mc_next_line: present the next source line to the parser.

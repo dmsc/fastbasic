@@ -24,6 +24,7 @@ $(A800_FP_ROM_OBJS) $(A800_ROM_OBJS): src/deftok.inc src/mc.inc
 $(A5200_OBJS): src/mc.inc
 $(MC_FP_OBJS) $(MC_INT_OBJS): src/deftok.inc src/mc.inc
 $(MC_COMP_OBJS) $(MC_COMP_FP_OBJS): src/deftok.inc src/mc.inc
+$(MC_DEBUG_DUMP_OBJS) $(MC_DEBUG_DUMPFULL_OBJS): src/deftok.inc src/mc.inc
 build/obj/fp/parse.o: src/parse.asm build/gen/fp/basic.asm
 build/obj/int/parse.o: src/parse.asm build/gen/int/basic.asm
 build/obj/mc-comp/parse.o: src/parse.asm build/gen/int/basic.asm

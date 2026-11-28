@@ -40,6 +40,7 @@ clean:
 	$(Q)rm -f $(MC_CODEGEN_ASM) $(MC_FP_CODEGEN_ASM) $(MC_CODEGEN_H) $(MC_FP_CODEGEN_H) $(MC_CODEGEN_OBJ) $(MC_FP_CODEGEN_OBJ)
 	$(Q)rm -f $(MC_COMP_OBJS) $(MC_COMP_OBJS:.o=.lst) $(MC_COMP_DUMP_OBJS) $(MC_COMP_DUMPFULL_OBJS) $(MC_COMP_XEXTEST_OBJS) $(MC_COMP_PARSE_OBJS) $(MC_COMP_DUMP_OBJS:.o=.lst) $(MC_COMP_DUMPFULL_OBJS:.o=.lst) $(MC_COMP_XEXTEST_OBJS:.o=.lst) $(MC_COMP_PARSE_OBJS:.o=.lst) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) build/bin/fbcimc-dump.xex build/bin/fbcimc-dumpfull.xex build/bin/fbcimc-xextest.xex build/bin/fbcimc-parse.xex
 	$(Q)rm -f $(MC_COMP_FP_OBJS) $(MC_COMP_FP_OBJS:.o=.lst) $(MC_FP_RULE_OBJS)
+	$(Q)rm -f $(MC_DEBUG_DUMP_OBJS) $(MC_DEBUG_DUMP_OBJS:.o=.lst) $(MC_DEBUG_DUMPFULL_OBJS) $(MC_DEBUG_DUMPFULL_OBJS:.o=.lst)
 	$(Q)rm -f $(SAMPLE_BAS:%.bas=build/gen/%.asm)
 	$(Q)rm -f $(TESTS_XEX)
 	$(Q)rm -f $(TESTS_ROM)
@@ -305,21 +306,21 @@ build/bin/fbi.xex: $(IDE_OBJS_INT) $(A800_OBJS) $(IDE_BAS_OBJS_INT) | build/bin 
 	@$(SED) -n -e 's/^[^ ]* 00\([0-9A-F]*\) .*HEAP_RUN.*/\1/p' $(@:.xex=.lbl)
 	@printf "\e[0m"
 
-build/bin/fbcimc-dump.xex: $(MC_COMP_DUMP_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) $(LIB_MC_INT) compiler/fastbasic-mc.cfg | build/bin $(LD65_HOST)
+build/bin/fbcimc-dump.xex: $(MC_COMP_DUMP_OBJS) $(MC_DEBUG_DUMP_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) $(LIB_MC_INT) compiler/fastbasic-mc.cfg | build/bin $(LD65_HOST)
 	$(ECHO) "Linking Atari MC compiler (dump)"
 	$(Q)$(LD65_HOST) $(LD65_MC_FLAGS) -o $@ $(filter-out compiler/fastbasic-mc.cfg,$^)
 
 build/obj/mc-comp/fbcimc-dump.o: src/fbcimc.asm | build/obj/mc-comp $(CA65_HOST)
 	$(ECHO) "Assembly MC compiler dump mode"
-	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_DUMP_IR -o $@ $<
+	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_DEBUG -D MC_DUMP_IR -o $@ $<
 
-build/bin/fbcimc-dumpfull.xex: $(MC_COMP_DUMPFULL_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) $(LIB_MC_INT) compiler/fastbasic-mc.cfg | build/bin $(LD65_HOST)
+build/bin/fbcimc-dumpfull.xex: $(MC_COMP_DUMPFULL_OBJS) $(MC_DEBUG_DUMPFULL_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) $(LIB_MC_INT) compiler/fastbasic-mc.cfg | build/bin $(LD65_HOST)
 	$(ECHO) "Linking Atari MC compiler (full dump)"
 	$(Q)$(LD65_HOST) $(LD65_MC_FLAGS) -o $@ $(filter-out compiler/fastbasic-mc.cfg,$^)
 
 build/obj/mc-comp/fbcimc-dumpfull.o: src/fbcimc.asm | build/obj/mc-comp $(CA65_HOST)
 	$(ECHO) "Assembly MC compiler full dump mode"
-	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_DUMP_IR -D MC_DUMP_FULL -D MC_DUMP_OPERANDS -o $@ $<
+	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_DEBUG -D MC_DUMP_IR -D MC_DUMP_FULL -D MC_DUMP_OPERANDS -D MC_RUN_PASSES=1 -o $@ $<
 
 build/bin/fbcimc-xextest.xex: $(MC_COMP_XEXTEST_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) $(MC_CODEGEN_OBJ) $(LIB_MC_INT) compiler/fastbasic-mc.cfg | build/bin $(LD65_HOST)
 	$(ECHO) "Linking Atari MC compiler (minimal XEX)"
@@ -327,19 +328,19 @@ build/bin/fbcimc-xextest.xex: $(MC_COMP_XEXTEST_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE
 
 build/obj/mc-comp/fbcimc-xextest.o: src/fbcimc.asm | build/obj/mc-comp $(CA65_HOST)
 	$(ECHO) "Assembly MC compiler minimal XEX mode"
-	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_WRITE_XEX -o $@ $<
+	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_WRITE_XEX -D MC_RUN_PASSES=1 -o $@ $<
 
 build/obj/mc-comp/fbcimc.o: src/fbcimc.asm | build/obj/mc-comp $(CA65_HOST)
 	$(ECHO) "Assembly MC compiler (XEX output)"
-	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_WRITE_XEX -l $(@:.o=.lst) -o $@ $<
+	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_WRITE_XEX -D MC_RUN_PASSES=1 -l $(@:.o=.lst) -o $@ $<
 
 build/obj/mc-comp-fp/fbcimc.o: src/fbcimc.asm | build/obj/mc-comp-fp $(CA65_HOST)
 	$(ECHO) "Assembly FP MC compiler (XEX output)"
-	$(Q)$(CA65_HOST) $(CA65_MC_FP_FLAGS) -D MC_WRITE_XEX -l $(@:.o=.lst) -o $@ $<
+	$(Q)$(CA65_HOST) $(CA65_MC_FP_FLAGS) -D MC_WRITE_XEX -D MC_RUN_PASSES=1 -l $(@:.o=.lst) -o $@ $<
 
 build/obj/mc-comp/fbcimc-parse.o: src/fbcimc.asm | build/obj/mc-comp $(CA65_HOST)
 	$(ECHO) "Assembly MC compiler (parse mode)"
-	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -l $(@:.o=.lst) -o $@ $<
+	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_RUN_PASSES=1 -l $(@:.o=.lst) -o $@ $<
 
 build/bin/fbcimc-parse.xex: $(MC_COMP_PARSE_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) $(LIB_MC_INT) compiler/fastbasic-mc.cfg | build/bin $(LD65_HOST)
 	$(ECHO) "Linking Atari MC compiler (parse mode)"
@@ -437,6 +438,14 @@ build/obj/mc-comp/%.o: src/%.asm | build/obj/mc-comp $(CA65_HOST)
 build/obj/mc-comp-fp/%.o: src/%.asm | build/obj/mc-comp-fp $(CA65_HOST)
 	$(ECHO) "Assembly FP MC compiler $<"
 	$(Q)$(CA65_HOST) $(CA65_MC_FP_FLAGS) -l $(@:.o=.lst) -o $@ $<
+
+build/obj/mc-debug-dump/%.o: src/%.asm | build/obj/mc-debug-dump $(CA65_HOST)
+	$(ECHO) "Assembly MC compact debug $<"
+	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_DEBUG -D MC_DUMP_IR -l $(@:.o=.lst) -o $@ $<
+
+build/obj/mc-debug-dumpfull/%.o: src/%.asm | build/obj/mc-debug-dumpfull $(CA65_HOST)
+	$(ECHO) "Assembly MC full debug $<"
+	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_DEBUG -D MC_DUMP_IR -D MC_DUMP_FULL -D MC_DUMP_OPERANDS -l $(@:.o=.lst) -o $@ $<
 
 # Rule to build all folders
 $(BUILD_FOLDERS):
