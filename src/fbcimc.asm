@@ -751,6 +751,7 @@ conv_kind_type:
         beq     :+
         lda     #1
 :       sta     mc_patch
+        iny
         tya
         clc
         adc     tmp2
