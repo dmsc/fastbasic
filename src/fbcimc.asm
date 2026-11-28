@@ -2588,78 +2588,6 @@ mc_gen_done:
         jsr     mc_gen_resolve
 :       rts
 
-; Return the byte at move_source with output patches applied.
-mc_xex_get_byte:
-        ; Variables and arrays share the heap at $4000, above the 2 KB data
-        ; area at $3800.  clear_data resets both pointers to the same page.
-        lda     move_source
-        cmp     #<compiled_var_page
-        bne     :+
-        lda     move_source+1
-        cmp     #>compiled_var_page
-        bne     :+
-        lda     #$40
-        rts
-:       lda     move_source
-        cmp     #<var_page
-        bne     :+
-        lda     move_source+1
-        cmp     #>var_page
-        bne     :+
-        lda     #>MC_VAR_PAGE
-        rts
-:       lda     move_source
-        cmp     #<compiled_num_vars
-        bne     :+
-        lda     move_source+1
-        cmp     #>compiled_num_vars
-        bne     :+
-        lda     var_count
-        rts
-:       lda     move_source
-        cmp     #<pmgbase_addr_lo
-        bne     :+
-        lda     move_source+1
-        cmp     #>pmgbase_addr_lo
-        bne     :+
-        lda     #<MC_PMGBASE
-        rts
-:       lda     move_source
-        cmp     #<pmgbase_addr_hi
-        bne     :+
-        lda     move_source+1
-        cmp     #>pmgbase_addr_hi
-        bne     :+
-        lda     #>MC_PMGBASE
-        rts
-:       lda     move_source
-        cmp     #<pmgmode_addr_lo
-        bne     :+
-        lda     move_source+1
-        cmp     #>pmgmode_addr_lo
-        bne     :+
-        lda     #<MC_PMGMODE
-        rts
-:       lda     move_source
-        cmp     #<pmgmode_addr_hi
-        bne     :+
-        lda     move_source+1
-        cmp     #>pmgmode_addr_hi
-        bne     :+
-        lda     #>MC_PMGMODE
-        rts
-:       lda     move_source
-        cmp     #<(bytecode_start-1)
-        bne     :+
-        lda     move_source+1
-        cmp     #>(bytecode_start-1)
-        bne     :+
-        lda     #0
-        rts
-:       ldy     #0
-        lda     (move_source),y
-        rts
-
 ; Write the runtime chunk and the generated code chunk.
 mc_write_xex:
         .assert __RUNTIME_LOAD__ = $2000, error, "MC runtime must start at $2000"
@@ -2699,10 +2627,30 @@ xex_write_header:
         bne     :-
         rts
 
+; Apply the output-only runtime values once, before the main chunk is copied.
+; The patched routines are not used again by the compiler after codegen.
+xex_patch_runtime:
+        .assert (>MC_PMGBASE) = (>MC_PMGMODE), error, "P/M page differs"
+        lda     #$40
+        sta     compiled_var_page
+        lda     #>MC_VAR_PAGE
+        sta     var_page
+        lda     var_count
+        sta     compiled_num_vars
+        lda     #<MC_PMGBASE
+        sta     pmgbase_addr_lo
+        lda     #<MC_PMGMODE
+        sta     pmgmode_addr_lo
+        lda     #>MC_PMGBASE
+        sta     pmgbase_addr_hi
+        sta     pmgmode_addr_hi
+        rts
+
 xex_write_start:
 .ifdef MC_FILE_IO
         jsr     mc_open_output
 .endif
+        jsr     xex_patch_runtime
 
         ; Only the first chunk needs the $FFFF separator.  The main chunk is
         ; first because the loader uses the first load address as run address.
@@ -2729,38 +2677,11 @@ xex_write_start:
         lda     #>__RUNTIME_LOAD__
         sta     move_source+1
         sec
-        lda     #<bytecode_start
+        lda     mc_code_ptr
         sbc     #<__RUNTIME_LOAD__
         sta     mc_xex_left
-        lda     #>bytecode_start
-        sbc     #>__RUNTIME_LOAD__
-        sta     mc_xex_left+1
-xex_copy_loop:
-        lda     mc_xex_left
-        ora     mc_xex_left+1
-        beq     xex_code_bytes
-        jsr     mc_xex_get_byte
-        jsr     putc
-        inc     move_source
-        bne     :+
-        inc     move_source+1
-:       lda     mc_xex_left
-        bne     :+
-        dec     mc_xex_left+1
-:       dec     mc_xex_left
-        jmp     xex_copy_loop
-
-xex_code_bytes:
-        lda     #<bytecode_start
-        sta     move_source
-        lda     #>bytecode_start
-        sta     move_source+1
-        sec
-        lda     mc_code_ptr
-        sbc     #<bytecode_start
-        sta     mc_xex_left
         lda     mc_code_ptr+1
-        sbc     #>bytecode_start
+        sbc     #>__RUNTIME_LOAD__
         sta     mc_xex_left+1
         jsr     xex_write_bytes
 
@@ -2768,15 +2689,13 @@ xex_code_bytes:
         lda     #<xex_interp_header
         ldx     #>xex_interp_header
         jsr     xex_write_header
-        lda     #<__INTERP_RUN__
-        sta     move_source
-        lda     #>__INTERP_RUN__
-        sta     move_source+1
-        lda     #<__INTERP_SIZE__
-        sta     mc_xex_left
-        lda     #>__INTERP_SIZE__
-        sta     mc_xex_left+1
-        jsr     xex_write_bytes
+        ldy     #0
+xex_interp_loop:
+        lda     __INTERP_RUN__,y
+        jsr     putc
+        iny
+        cpy     #<__INTERP_SIZE__
+        bne     xex_interp_loop
 
         ; Optional DATA chunk at $3800.
         lda     mc_data_len
@@ -2809,21 +2728,15 @@ xex_done:
 .endif
         rts
 
-; Copy mc_xex_left bytes from move_source.  A separate pointer is required
-; because the interpreter chunk contains move_source itself.  Y stays zero;
-; putc preserves Y.
+; Copy mc_xex_left bytes from move_source.  Y stays zero; putc preserves Y.
 xex_write_bytes:
-        lda     move_source
-        sta     tmp1
-        lda     move_source+1
-        sta     tmp1+1
         ldy     #0
 xex_bytes_loop:
-        lda     (tmp1),y
+        lda     (move_source),y
         jsr     putc
-        inc     tmp1
+        inc     move_source
         bne     :+
-        inc     tmp1+1
+        inc     move_source+1
 :       lda     mc_xex_left
         bne     :+
         dec     mc_xex_left+1

@@ -1763,14 +1763,21 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
   redundant `$FFFF` separators. Loaded memory and run address are unchanged.
   Generated files shrink by 2 bytes without DATA and 4 bytes with DATA; the
   compiler saves a further 77 MCGEN bytes.
+- Replaced the per-byte runtime patch helper with one in-place patch of the
+  output runtime image, so the main `$2000` chunk is a single contiguous
+  copy. The interpreter chunk now uses a direct 15-byte loop. The HEAP
+  alignment is `$200` so the native parser IR stays at `$8E00`; the generated
+  runtime variable page is patched separately. This saves another 161 MCGEN
+  bytes per compiler; generated code and DATA remain byte-identical. Only the
+  interpreter chunk's unused initial `move_source` operand bytes differ.
 - Unsupported tokens, bad label operands, and undefined code labels now all
   report `internal error`. DATA overflow reuses `program too large for MC`;
   branch-fixup overflow keeps its dedicated message. Diagnostic-only token and
   label bytes were removed from BSS.
 - Validation: both full suites pass 182/182; integer and FP XEX/CLI checks pass
   46 cases each; corpus 14, parser 139, simple peephole 46, FOR 17, constant
-  propagation 3, and all eight unit binaries pass. PI, SIEVE, and POKE output
-  remains byte-identical.
-- Final maps: integer `CODE $3C8D`, `MCGEN $14B1`, `BSS $0AAE`, `HEAP $8E00`;
-  FP `CODE $3F21`, `MCGEN $14D8`, `BSS $0AAF`, `HEAP $9500`. The FP heap remains
+  propagation 3, and all eight unit binaries pass. PI, SIEVE, and POKE load to
+  the same code and DATA images as the pre-file-interface baseline.
+- Final maps: integer `CODE $3C8D`, `MCGEN $1410`, `BSS $0AAE`, `HEAP $8E00`;
+  FP `CODE $3F21`, `MCGEN $1437`, `BSS $0AAF`, `HEAP $9400`. The FP heap remains
   below the `$9A4C` Phase 4 gate.
