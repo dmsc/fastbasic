@@ -935,34 +935,25 @@ int dump_mc_codegen(const std::string &input, const std::string &asm_out,
              << "; Token table is sorted by canonical MC token value.\n";
     for(const auto &imp : table.imports)
         asm_file << ".import " << imp << "\n";
-    std::vector<std::string> low, high, kinds;
-    for(int i = 0; i < count; i++)
-    {
-        std::string t = by_id[i] ? target_for(names[i], *by_id[i]) : "0";
-        low.push_back(t == "0" ? "0" : "<" + t);
-        high.push_back(t == "0" ? "0" : ">" + t);
-        int kind = 0; // unused
-        if(by_id[i])
-            kind = by_id[i]->kind == DefKind::ACTION ? 1 : 2;
-        kinds.push_back(std::to_string(kind));
+    std::vector<std::string> low, high;
+    for (int i = 0; i < count; i++) {
+      std::string t = by_id[i] ? target_for(names[i], *by_id[i]) : "0";
+      low.push_back(t == "0" ? "0" : "<" + t);
+      high.push_back(t == "0" ? "0" : ">" + t);
     }
     asm_file << "\n.segment \"MCTABL\"\n.export mc_tok_tab_l\nmc_tok_tab_l:\n";
     emit_byte_list(asm_file, low);
     asm_file << "\n.segment \"MCTABH\"\n.export mc_tok_tab_h\nmc_tok_tab_h:\n";
     emit_byte_list(asm_file, high);
-    // 0 = unused, 1 = action, 2 = template (including runtime stubs and empty).
-    asm_file << "\n.export mc_tok_kind\nmc_tok_kind:\n";
-    emit_byte_list(asm_file, kinds);
 
     asm_file << "\n.segment \"MCTPL\"\nmc_tpl_empty:\n        .byte $80\n";
-    for(int i = 0; i < count; i++)
-    {
-        if(!by_id[i])
-            continue;
-        if(by_id[i]->kind == DefKind::TEMPLATE)
-            emit_template(asm_file, names[i], by_id[i]->items);
-        else if(by_id[i]->kind == DefKind::RUNTIME)
-            emit_runtime_stub(asm_file, names[i], by_id[i]->target);
+    for (int i = 0; i < count; i++) {
+      if (!by_id[i])
+        continue;
+      if (by_id[i]->kind == DefKind::TEMPLATE)
+        emit_template(asm_file, names[i], by_id[i]->items);
+      else if (by_id[i]->kind == DefKind::RUNTIME)
+        emit_runtime_stub(asm_file, names[i], by_id[i]->target);
     }
 
     asm_file << "\n.segment \"MCGEN\"\n.export mc_repl_tab_l\n"

@@ -81,13 +81,6 @@ if [ "$table_count" -ne "$token_count" ]; then
     exit 1
 fi
 
-kind_count=$(awk '/^mc_tok_kind:/{f=1;next}/^\.segment "MCTPL"/{f=0}f' "$asm" |
-    sed 's/\.byte//' | tr ',' '\n' | sed '/^[[:space:]]*$/d' | wc -l)
-if [ "$kind_count" -ne "$token_count" ]; then
-    echo "check-mc-codegen: kind table has $kind_count entries, expected $token_count" >&2
-    exit 1
-fi
-
 grep -A1 '^mc_tpl_END:' "$asm" | grep -q '\.byte 3, \$4C' || {
     echo "check-mc-codegen: END template is malformed" >&2
     exit 1

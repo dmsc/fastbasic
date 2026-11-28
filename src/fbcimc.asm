@@ -80,7 +80,11 @@ MC_VAR_PAGE = $A100
         .import         pmgbase_addr_lo, pmgbase_addr_hi
         .import         pmgmode_addr_lo, pmgmode_addr_hi
         .import         stack_l, stack_h
-        .import         mc_tok_tab_l, mc_tok_tab_h, mc_tok_kind
+        .import         mc_tok_tab_l, mc_tok_tab_h
+        .importzp       TOK_USR_ADDR, TOK_USR_CALL
+.ifdef FASTBASIC_FP
+        .importzp       TOK_FLOAT
+.endif
         .import         mc_repl_tab_l, mc_repl_tab_h
         .export         mc_repl_byte, mc_repl_lo, mc_repl_hi, mc_repl_word
         .export         mc_repl_lo_reloc, mc_repl_hi_reloc, mc_repl_word_reloc
@@ -2370,10 +2374,19 @@ mc_gen_loop:
         jmp     mc_gen_loop
 mc_gen_token:
         ldx     mc_w_tok
-        lda     mc_tok_kind,x
+        lda     mc_tok_tab_l,x
+        ora     mc_tok_tab_h,x
         beq     mc_gen_bad_token
-        cmp     #1
+        cpx     #TOK_CSTRING
         beq     mc_gen_action
+        cpx     #TOK_USR_ADDR
+        beq     mc_gen_action
+        cpx     #TOK_USR_CALL
+        beq     mc_gen_action
+.ifdef FASTBASIC_FP
+        cpx     #TOK_FLOAT
+        beq     mc_gen_action
+.endif
         ; Template: A/X = table entry.
         lda     mc_tok_tab_l,x
         sta     tmp1
