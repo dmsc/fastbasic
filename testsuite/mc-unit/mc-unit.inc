@@ -16,6 +16,7 @@ mc_test_expected: .res  2
         .segment "MCGEN"
 
 mc_test_init:
+        cld
         lda     #0
         sta     IOCHN
         rts
