@@ -158,7 +158,8 @@ mc_ref_base:    .res    2
 mc_label_order_base: .res 2
 mc_tables_end:  .res    2
 mc_target_base = mc_ir_end
-mc_target_bytes:.res    2
+; Conversion-only target size; mc_scan_end is not live until add_local_labels.
+mc_target_bytes = mc_scan_end
 mc_total_bytes: .res    2
 mc_patch:       .res    2
 mc_target_count:.res    2
