@@ -36,16 +36,21 @@
         .import         __HEAP_RUN__
 
         .include        "mc-walker.inc"
+        .include        "mc-scratch.inc"
 
         .segment        "MCSCRATCH_CP"
-mc_cp_flags:    .res    96
-mc_cp_stores:   .res    96
-mc_cp_store_lo: .res    96
-mc_cp_store_hi: .res    96
-mc_cp_val_lo:   .res    96
-mc_cp_val_hi:   .res    96
-mc_cp_read_lo:  .res    96
-mc_cp_read_hi:  .res    96
+mc_cp_flags:    .res    MC_CP_MAX_VARS
+mc_cp_stores:   .res    MC_CP_MAX_VARS
+mc_cp_store_lo: .res    MC_CP_MAX_VARS
+mc_cp_store_hi: .res    MC_CP_MAX_VARS
+mc_cp_val_lo:   .res    MC_CP_MAX_VARS
+mc_cp_val_hi:   .res    MC_CP_MAX_VARS
+mc_cp_read_lo:  .res    MC_CP_MAX_VARS
+mc_cp_read_hi:  .res    MC_CP_MAX_VARS
+
+.assert mc_cp_flags = MC_SCRATCH_BASE, lderror, "CP scratch must start at $0400"
+.assert mc_cp_read_hi + MC_CP_MAX_VARS = MC_SCRATCH_BASE + MC_CP_SIZE, lderror, "CP scratch size mismatch"
+.assert MC_CP_SIZE <= MC_SCRATCH_SIZE, lderror, "CP scratch exceeds overlay"
 
         .segment        "BSS"
 mc_cp_prefix:   .res    2
@@ -342,7 +347,7 @@ cpe_no:
 ; A = current token, varn offset in A?  Note: use mc_w_tok.
 mc_const_prop:
         lda     var_count
-        cmp     #97
+        cmp     #MC_CP_MAX_VARS + 1
         bcs     mc_cp_skip
         lda     var_count
         bne     mc_cp_run

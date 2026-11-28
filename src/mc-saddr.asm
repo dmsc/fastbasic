@@ -30,6 +30,7 @@
         .importzp       tmp1
 
         .include        "mc-walker.inc"
+        .include        "mc-scratch.inc"
 
         .segment        "MCSCRATCH_SADDR"
         ; Keep the deletion list at the cassette-buffer base; the live stack
@@ -41,6 +42,10 @@ mc_saddr_count: .res    1
 mc_saddr_idx:   .res    1
 mc_saddr_overflow: .res 1
 mc_saddr_live_state: .res 1
+
+.assert mc_saddr_del = MC_SCRATCH_BASE, lderror, "SADDR scratch must start at $0400"
+.assert mc_saddr_live_state + 1 = MC_SCRATCH_BASE + MC_SADDR_SIZE, lderror, "SADDR scratch size mismatch"
+.assert MC_SADDR_SIZE <= MC_SCRATCH_SIZE, lderror, "SADDR scratch exceeds overlay"
 
         .segment        "CODE"
 ;----------------------------------------------------------------------

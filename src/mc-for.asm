@@ -43,6 +43,7 @@
         .importzp       TOK_VAR_FOR_CMP_V, TOK_VAR_FOR_CMP_W
 
         .include        "mc-walker.inc"
+        .include        "mc-scratch.inc"
 
         .segment        "MCSCRATCH_FOR"
 mc_for_marker:  .res    2
@@ -70,6 +71,10 @@ mc_for_cleanup_overflow: .res 1
 mc_for_cleanup_idx: .res 1
 mc_for_body_label: .res 1
 mc_for_exit_label: .res 1
+
+.assert mc_for_marker = MC_SCRATCH_BASE, lderror, "FOR scratch must start at $0400"
+.assert mc_for_exit_label + 1 = MC_SCRATCH_BASE + MC_FOR_SIZE, lderror, "FOR scratch size mismatch"
+.assert MC_FOR_SIZE <= MC_SCRATCH_SIZE, lderror, "FOR scratch exceeds overlay"
 
         .segment        "CODE"
 ;----------------------------------------------------------------------
