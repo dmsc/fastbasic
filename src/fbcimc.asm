@@ -1800,10 +1800,6 @@ mc_tpl_next_byte:
 ; Template replacement routines.  mc_repl_arg is the operand byte offset
 ; relative to the token byte.
 mc_repl_byte:
-        lda     mc_repl_arg
-        jsr     mc_code_operand
-        jmp     mc_emit_code
-
 mc_repl_lo:
         lda     mc_repl_arg
         jsr     mc_code_operand
