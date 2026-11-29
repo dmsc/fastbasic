@@ -19,6 +19,7 @@
 ; MC FOR rewrite.
 
         .export         mc_for_rewrite, mc_for_is_store0, mc_check_tok
+        .exportzp       for_saddr_set_tab_off, for_saddr_clear_tab_off
         .import         mc_apply_rule, mc_label_target_ptr, mc_cp_get_varn
         .import         mc_m_start, mc_m_end, mc_m_new_len, mc_new_ir
         .import         mc_walk_first, mc_walk_next, mc_walk_seek
@@ -37,6 +38,11 @@
         .importzp       TOK_INCVAR, TOK_DECVAR, TOK_CALL, TOK_USR_CALL
         .importzp       TOK_DIM, TOK_VAR_SADDR, TOK_FOR_VAR
         .importzp       TOK_POKE, TOK_DPOKE, TOK_BYTE_POKE, TOK_NUM_POKE
+        .importzp       TOK_COPY_STR, TOK_INC, TOK_DEC
+        .importzp       TOK_SADDR, TOK_VAR_SADDR, TOK_ADD_VAR_SADDR
+.ifdef FASTBASIC_FP
+        .importzp       TOK_FP_STORE
+.endif
         .importzp       TOK_FOR, TOK_FOR_NEXT, TOK_FOR_EXIT
         .importzp       TOK_CNJUMP, TOK_CJUMP, TOK_JUMP
         .importzp       TOK_CMP_GT_V, TOK_CMP_LT_V, TOK_CMP_GT_W, TOK_CMP_LT_W
@@ -937,4 +943,15 @@ for_span_bad_tab_len = * - for_span_bad_tab
 for_store0_tab:
         .byte TOK_VAR_ADDR, TOK_VAR_SADDR, TOK_VAR_STORE
         .byte TOK_INCVAR, TOK_DECVAR, TOK_VAR_STORE_0, TOK_DIM, $FF
+for_saddr_set_tab:
+        .byte TOK_VAR_SADDR, TOK_SADDR, TOK_ADD_VAR_SADDR, $FF
+for_saddr_set_tab_off = for_saddr_set_tab - for_tok_tab
+for_saddr_clear_tab:
+        .byte 0, TOK_POKE, TOK_DPOKE, TOK_INC, TOK_DEC
+        .byte TOK_BYTE_POKE, TOK_NUM_POKE, TOK_COPY_STR
+.ifdef FASTBASIC_FP
+        .byte TOK_FP_STORE
+.endif
+        .byte $FF
+for_saddr_clear_tab_off = for_saddr_clear_tab - for_tok_tab
 

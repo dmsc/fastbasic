@@ -19,16 +19,11 @@
 ; MC SADDR save removal.
 
         .export         mc_remove_saddr_saves, mc_saddr_del
-        .import         mc_apply_rule
+        .import         mc_apply_rule, mc_check_tok
+        .importzp       for_saddr_set_tab_off, for_saddr_clear_tab_off
         .import         mc_m_start, mc_m_end, mc_m_new_len
         .import         mc_walk_first, mc_walk_next
         .importzp       mc_w_off, mc_w_tok
-        .importzp       TOK_POKE, TOK_DPOKE, TOK_NUM_POKE, TOK_BYTE_POKE
-.ifdef FASTBASIC_FP
-        .importzp       TOK_FP_STORE
-.endif
-        .importzp       TOK_COPY_STR, TOK_INC, TOK_DEC, TOK_END
-        .importzp       TOK_SADDR, TOK_VAR_SADDR, TOK_ADD_VAR_SADDR
         .importzp       TOK_PUSH_SADDR, TOK_POP_SADDR
         .importzp       tmp1
 
@@ -94,32 +89,12 @@ saddr_loop:
 saddr_token:
         ; live=false tokens
         lda     mc_w_tok
-        cmp     #TOK_POKE
-        beq     saddr_clear
-        cmp     #TOK_DPOKE
-        beq     saddr_clear
-        cmp     #TOK_NUM_POKE
-        beq     saddr_clear
-        cmp     #TOK_BYTE_POKE
-        beq     saddr_clear
-.ifdef FASTBASIC_FP
-        cmp     #TOK_FP_STORE
-        beq     saddr_clear
-.endif
-        cmp     #TOK_COPY_STR
-        beq     saddr_clear
-        cmp     #TOK_INC
-        beq     saddr_clear
-        cmp     #TOK_DEC
-        beq     saddr_clear
-        cmp     #TOK_END
+        ldx     #for_saddr_clear_tab_off
+        jsr     mc_check_tok
         beq     saddr_clear
         ; live=true tokens
-        cmp     #TOK_SADDR
-        beq     saddr_set
-        cmp     #TOK_VAR_SADDR
-        beq     saddr_set
-        cmp     #TOK_ADD_VAR_SADDR
+        ldx     #for_saddr_set_tab_off
+        jsr     mc_check_tok
         beq     saddr_set
         cmp     #TOK_PUSH_SADDR
         beq     saddr_push
