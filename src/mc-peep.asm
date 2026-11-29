@@ -2356,8 +2356,7 @@ mc_move_tail_up:
         sta     tmp2
         lda     tmp1
         ldx     tmp2
-        jsr     move_dwn
-        rts
+        jmp     move_dwn
 
 ; Move [old_end, tables_end) down by tmp3 bytes.
 mc_move_tail_down:
