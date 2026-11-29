@@ -47,9 +47,7 @@
 
         .segment        "MCSCRATCH_FOR"
 mc_for_marker:  .res    2
-mc_for_value_off: .res  2
 mc_for_value_tok: .res  1
-mc_for_has_value: .res  1
 mc_for_prefix_len: .res 1
 mc_for_init_end: .res   2
 mc_for_next_off: .res   2
@@ -60,7 +58,6 @@ mc_for_var:     .res    1
 mc_for_limit:   .res    2
 mc_for_limit_var: .res  1
 mc_for_limit_is_var: .res 1
-mc_for_step:    .res    1
 mc_for_step_val: .res   2
 mc_for_step_var: .res   1
 mc_for_step_is_var: .res 1
@@ -259,7 +256,7 @@ for_test_const_step:
         lda     mc_for_limit_is_var
         beq     for_test_word
         ; CMP_xx_V limitvar
-        lda     mc_for_step
+        lda     mc_for_step_val+1
         asl                     ; sign -> carry
         lda     #0
         rol                     ; carry -> 1/0
@@ -278,7 +275,7 @@ for_test_const_step:
         sta     mc_m_new_len
         rts
 for_test_word:
-        lda     mc_for_step
+        lda     mc_for_step_val+1
         asl                     ; sign -> carry
         lda     #0
         rol                     ; carry -> 1/0
@@ -462,16 +459,12 @@ for_candidate:
         beq     :+
         jmp     for_next
 :
-        lda     mc_w_off
-        sta     mc_for_value_off
-        lda     mc_w_off+1
-        sta     mc_for_value_off+1
         lda     mc_w_tok
         cmp     #TOK_PUSH
         bne     for_val_regular
         ; Zero init is PUSH + VAR_STORE_0; removed with the prefix.
         lda     #0
-        sta     mc_for_has_value
+        sta     mc_for_value_tok
         lda     #5
         sta     mc_for_prefix_len
         jsr     mc_walk_next
@@ -498,8 +491,6 @@ for_candidate:
         sta     mc_for_init_end+1
         jmp     for_init_done
 for_val_regular:
-        lda     #1
-        sta     mc_for_has_value
         lda     #4
         sta     mc_for_prefix_len
         lda     mc_w_tok
@@ -561,7 +552,7 @@ for_val_set:
 
 for_init_complex:
         lda     #0
-        sta     mc_for_has_value
+        sta     mc_for_value_tok
         lda     #4
         sta     mc_for_prefix_len
 for_init_complex_ready:
@@ -699,8 +690,6 @@ for_step_p1:
         sta     mc_for_step_val
         lda     #0
         sta     mc_for_step_val+1
-        lda     #1
-        sta     mc_for_step
         jmp     for_step_done
 for_step_byte:
         jsr     mc_for_word0
@@ -709,8 +698,6 @@ for_step_byte:
         sta     mc_for_step_val
         lda     #0
         sta     mc_for_step_val+1
-        lda     #1
-        sta     mc_for_step
         jmp     for_step_done
 :       jmp     for_next
 for_step_num:
@@ -722,12 +709,6 @@ for_step_num:
         sta     mc_for_step_val
         lda     tmp3
         sta     mc_for_step_val+1
-        lda     #1
-        sta     mc_for_step
-        bit     tmp3
-        bpl     for_step_done
-        lda     #$FF
-        sta     mc_for_step
 for_step_done:
         ; FOR
         jsr     mc_walk_next
@@ -1005,14 +986,15 @@ for_no_cleanup:
         sta     mc_for_body_off+1
         lda     mc_for_body_label
         jsr     mc_for_set_label
-        ; 4) convert init push to value token
-        lda     mc_for_has_value
+        ; 4) convert init push to value token.  The value token is always
+        ; immediately after FOR_VAR and its two-byte VAR_ADDR operand.
+        lda     mc_for_value_tok
         beq     for_no_value
-        lda     mc_for_value_off
+        lda     mc_for_marker
         clc
-        adc     #<__HEAP_RUN__
+        adc     #<__HEAP_RUN__+4
         sta     tmp1
-        lda     mc_for_value_off+1
+        lda     mc_for_marker+1
         adc     #>__HEAP_RUN__
         sta     tmp1+1
         ldy     #0
