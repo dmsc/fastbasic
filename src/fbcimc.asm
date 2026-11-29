@@ -1377,14 +1377,8 @@ add_local_loop:
         lda     label_count
         inc     label_count
 add_local_store:
-        ; A = label number; store at the operand patch.
+        ; A = label number; tmp3 still points at the operand patch.
         sta     mc_scan_label
-        lda     mc_scan_patch
-        sta     tmp3
-        lda     mc_scan_patch+1
-        clc
-        adc     #>__HEAP_RUN__
-        sta     tmp3+1
         ldy     #0
         lda     mc_scan_label
         sta     (tmp3),y
