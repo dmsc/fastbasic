@@ -1882,7 +1882,7 @@ mc_var_addr_p1:
 ; The emitted byte is the page carry (0/1/2); finalization adds the heap page.
 mc_emit_var_hi:
         lda     tmp2
-        sta     mc_src_lo
+        tax
         lda     mc_var_ref_ptr+1
         cmp     mc_ir_page
         bcs     mc_var_ref_overflow
@@ -1905,7 +1905,7 @@ mc_emit_var_hi:
 :       inc     mc_var_ref_ptr
         bne     :+
         inc     mc_var_ref_ptr+1
-:       lda     mc_src_lo
+:       txa
         jmp     mc_emit_code
 mc_var_ref_overflow:
         lda     #1
