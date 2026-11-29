@@ -166,36 +166,31 @@ skip2:  lda     (tmp1),y
 mc_walk_seek:
         sta     mc_w_off
         stx     mc_w_off+1
-        ; Refresh the IR length after a rewrite.
+        ; Refresh the IR length after a rewrite.  The heap is page aligned.
         lda     mc_ir_end
         sta     mc_w_ir_len
-        sec
         lda     mc_ir_end+1
+        sec
         sbc     mc_ir_page
         sta     mc_w_ir_len+1
         lda     #0
         sta     mc_w_next
-seek_loop:
-        lda     mc_w_next
-        cmp     mc_label_order_count
-        bcs     seek_ptr
         lda     mc_label_order_base
         sta     tmp2
         lda     mc_label_order_base+1
         sta     tmp2+1
+seek_loop:
         ldy     mc_w_next
+        cpy     mc_label_order_count
+        bcs     seek_ptr
         lda     (tmp2),y
         sta     mc_w_label
         jsr     mc_label_target_ptr
         ldy     #0
         lda     (tmp1),y
-        sta     tmp2
+        cmp     mc_w_off
         iny
         lda     (tmp1),y
-        sta     tmp3
-        lda     tmp2
-        cmp     mc_w_off
-        lda     tmp3
         sbc     mc_w_off+1
         bcs     seek_ptr
         inc     mc_w_next
@@ -225,9 +220,8 @@ mc_walk_next:
         sta     tmp2
         lda     #0
         sta     tmp3
+        ; Operand counts are at most six, so the increment cannot wrap.
         inc     tmp2
-        bne     walk_advance
-        inc     tmp3
         jmp     walk_advance
 
 walk_data:
@@ -240,9 +234,6 @@ walk_data:
         sta     tmp3
         ; $FFFF is the reserved code-label marker: the body follows it, so
         ; advance over only the three marker bytes.
-        lda     tmp2
-        cmp     #$FF
-        bne     data_block
         lda     tmp3
         cmp     #$FF
         bne     data_block
@@ -277,7 +268,13 @@ walk_string:
         sta     tmp3
 
 walk_advance:
-        jsr     mc_add_off
+        clc
+        lda     mc_w_off
+        adc     tmp2
+        sta     mc_w_off
+        lda     mc_w_off+1
+        adc     tmp3
+        sta     mc_w_off+1
         lda     #0
         sta     mc_w_have
         jsr     mc_update_ptr
@@ -286,8 +283,8 @@ walk_advance:
 ; Return label targets at the current offset, then the token or IR_END.
 ;----------------------------------------------------------------------
 mc_check_labels:
-        lda     mc_w_next
-        cmp     mc_label_order_count
+        ldy     mc_w_next
+        cpy     mc_label_order_count
         bcs     mc_check_end
 
         ; target label number = order[next]
@@ -295,31 +292,21 @@ mc_check_labels:
         sta     tmp2
         lda     mc_label_order_base+1
         sta     tmp2+1
-        ldy     mc_w_next
         lda     (tmp2),y
         sta     mc_w_label
 
-        ; target offset = targets[label][0..1]
+        ; Compare target high, then low, without temporary stores.
         jsr     mc_label_target_ptr
-        ldy     #0
+        ldy     #1
         lda     (tmp1),y
-        sta     tmp2
-        iny
+        cmp     mc_w_off+1
+        bcc     mc_label_stale
+        bne     mc_check_end
+        dey
         lda     (tmp1),y
-        sta     tmp3
-
-        ; if ir_off < target: no label here, check the token/end.
-        lda     mc_w_off
-        cmp     tmp2
-        lda     mc_w_off+1
-        sbc     tmp3
-        bcc     mc_check_end
-        bne     mc_label_stale
-
-        ; high bytes equal; equal low bytes mean this is our target.
-        lda     mc_w_off
-        cmp     tmp2
-        bne     mc_label_stale
+        cmp     mc_w_off
+        bcc     mc_label_stale
+        bne     mc_check_end
 
         inc     mc_w_next
         lda     #IR_LABEL
@@ -352,17 +339,6 @@ walk_end:
 ;----------------------------------------------------------------------
 ; Helpers.  tmp1..tmp3 are scratch.
 ;----------------------------------------------------------------------
-
-; Add tmp2/tmp3 to mc_w_off.
-mc_add_off:
-        clc
-        lda     mc_w_off
-        adc     tmp2
-        sta     mc_w_off
-        lda     mc_w_off+1
-        adc     tmp3
-        sta     mc_w_off+1
-        rts
 
 ; mc_w_ptr = (mc_ir_page << 8) + mc_w_off.
 mc_update_ptr:
