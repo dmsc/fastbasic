@@ -433,8 +433,7 @@ MC_COMP_AS_SRC=\
     src/mc-peep.asm\
     src/mc-const.asm\
     src/mc-saddr.asm\
-    src/mc-for.asm\
-    src/mc-proc.asm
+    src/mc-for.asm
 MC_COMP_OBJS=$(MC_COMP_AS_SRC:src/%.asm=build/obj/mc-comp/%.o)
 MC_COMP_FP_OBJS=$(MC_COMP_AS_SRC:src/%.asm=build/obj/mc-comp-fp/%.o)
 MC_COMP_DUMP_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-dump.o)
@@ -466,7 +465,9 @@ MC_SHIM_OBJS=\
     build/obj/mc-int/interp/mc_call.o\
     build/obj/mc-fp/interp/mc_call.o\
     build/obj/mc-comp/mc-report.o\
-    build/obj/mc-comp-fp/mc-report.o
+    build/obj/mc-comp-fp/mc-report.o\
+    build/obj/mc-comp/mc-proc.o\
+    build/obj/mc-comp-fp/mc-proc.o
 MC_EXCLUDED_OBJS=\
     $(MC_EXCLUDE_AS_SRC:src/%.asm=build/obj/mc-int/%.o)\
     $(MC_EXCLUDE_AS_SRC:src/%.asm=build/obj/mc-fp/%.o)

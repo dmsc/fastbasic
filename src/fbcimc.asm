@@ -111,7 +111,7 @@ MC_PMGMODE  = MC_PMGBASE + 1
         .import         mc_tok_size, mc_tok_label_offset
         .import         mc_peep_run, mc_rebuild_refs, mc_remove_unused_labels
         .import         mc_const_prop, mc_remove_saddr_saves
-        .import         mc_remove_proc_call_args, mc_for_rewrite
+        .import         mc_for_rewrite
 .ifdef MC_DEBUG
         .import         mc_debug_convert, mc_debug_after_passes
 .endif
@@ -295,10 +295,6 @@ mc_compiler_start:
 .ifdef MC_RUN_PASSES
         jsr     mc_remove_saddr_saves
         jsr     mc_for_rewrite
-        ; The Atari PROC argument cleanup still mis-handles nested calls;
-        ; keep the PUSH/POP pairs for now.  The code generator supports
-        ; them and the host-confirmed outputs are correct.
-        ; jsr   mc_remove_proc_call_args
 .endif
         jsr     mc_rebuild_refs
         bcc     :+
