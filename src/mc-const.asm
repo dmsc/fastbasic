@@ -56,8 +56,6 @@ mc_cp_read_hi:  .res    MC_CP_MAX_VARS
 mc_cp_prefix:   .res    2
 mc_cp_prev_tok: .res    1
 mc_cp_prev_off: .res    2
-mc_cp_prev2_tok:.res    1
-mc_cp_prev2_off:.res    2
 mc_cp_store_const: .res 1
 mc_cp_store_val: .res    2
 
@@ -161,21 +159,9 @@ cps_done:
 
 ; Read varn operand at offset A of the current token into A.
 mc_cp_get_varn:
-        sta     tmp2
-        lda     #0
-        sta     tmp2+1
-        clc
-        lda     mc_w_ptr
-        adc     tmp2
-        sta     tmp1
-        lda     mc_w_ptr+1
-        adc     tmp2+1
-        sta     tmp1+1
-        inc     tmp1
-        bne     :+
-        inc     tmp1+1
-:       ldy     #0
-        lda     (tmp1),y
+        tay
+        iny
+        lda     (mc_w_ptr),y
         rts
 
 ; Determine whether the current VAR_STORE has a constant value.
@@ -359,7 +345,6 @@ mc_cp_run:
         sta     mc_cp_prefix+1
         lda     #$FF
         sta     mc_cp_prev_tok
-        sta     mc_cp_prev2_tok
 
         jsr     mc_walk_first
 cp_scan_loop:
@@ -374,7 +359,6 @@ cp_scan_loop:
 cp_scan_label:
         lda     #$FF
         sta     mc_cp_prev_tok
-        sta     mc_cp_prev2_tok
         jmp     cp_scan_next
 cp_scan_token:
         jsr     mc_cp_is_barrier
@@ -411,10 +395,7 @@ cp_scan_token:
         cmp     #TOK_FOR_VAR
         beq     cp_scan_advance
         ; Anything else with varn operands marks them bad.
-        ldx     mc_w_tok
         lda     mc_tok_varn0,x
-        cmp     #$FF
-        beq     cp_scan_advance
         jsr     mc_cp_get_varn
         jsr     mc_cp_note_bad
         ldx     mc_w_tok
@@ -445,11 +426,8 @@ cp_scan_store:
 cp_scan_advance:
         ; shift previous-token tracking
         lda     mc_cp_prev_tok
-        sta     mc_cp_prev2_tok
         lda     mc_cp_prev_off
-        sta     mc_cp_prev2_off
         lda     mc_cp_prev_off+1
-        sta     mc_cp_prev2_off+1
         lda     mc_w_tok
         sta     mc_cp_prev_tok
         lda     mc_w_off
@@ -474,14 +452,11 @@ cp_rewrite_loop:
         cmp     #TOK_PUSH_VAR_LOAD
         bne     cp_rewrite_next
 cp_rewrite_read:
-        lda     mc_w_tok
         ldx     mc_w_tok
         lda     mc_tok_varn0,x
         jsr     mc_cp_get_varn
         jsr     mc_cp_eligible
         bcc     cp_rewrite_next
-        ldx     mc_w_tok
-        lda     mc_tok_varn0,x
         lda     mc_w_tok
         cmp     #TOK_PUSH_VAR_LOAD
         beq     :+
