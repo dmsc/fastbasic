@@ -1732,11 +1732,7 @@ mc_label_code_ptr:
 
 mc_code_operand:
         tay
-        lda     mc_w_ptr
-        sta     tmp1
-        lda     mc_w_ptr+1
-        sta     tmp1+1
-        lda     (tmp1),y
+        lda     (mc_w_ptr),y
         rts
 
 ; A = offset after mc_code_base.  Returns low in A and high in X.
@@ -1970,15 +1966,11 @@ mc_data_scan:
         jmp     mc_data_scan_next
 :
         ; Length at mc_w_ptr+1/+2.
-        lda     mc_w_ptr
-        sta     tmp1
-        lda     mc_w_ptr+1
-        sta     tmp1+1
         ldy     #1
-        lda     (tmp1),y
+        lda     (mc_w_ptr),y
         sta     mc_data_copy_len
         iny
-        lda     (tmp1),y
+        lda     (mc_w_ptr),y
         sta     mc_data_copy_len+1
         cmp     #$FF
         bne     mc_data_real
@@ -2099,12 +2091,8 @@ mc_cstr_scan:
         cmp     #TOK_CSTRING
         bne     mc_cstr_scan_next
         ; Copy [length][bytes] from the IR to the data buffer.
-        lda     mc_w_ptr
-        sta     tmp1
-        lda     mc_w_ptr+1
-        sta     tmp1+1
         ldy     #1
-        lda     (tmp1),y
+        lda     (mc_w_ptr),y
         sta     mc_data_orig_len
         lda     #0
         sta     mc_data_orig_len+1
