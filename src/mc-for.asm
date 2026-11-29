@@ -241,14 +241,14 @@ for_test_const_step:
         sta     mc_new_ir
         lda     mc_for_var
         sta     mc_new_ir+1
-        lda     mc_for_limit_is_var
-        beq     for_test_word
-        ; CMP_xx_V limitvar
         lda     mc_for_step_val+1
         asl                     ; sign -> carry
         lda     #0
         rol                     ; carry -> 1/0
         tax
+        lda     mc_for_limit_is_var
+        beq     for_test_word
+        ; CMP_xx_V limitvar
         lda     cmp_tab_v,x
         sta     mc_new_ir+2
         lda     mc_for_limit_var
@@ -263,11 +263,6 @@ for_test_const_step:
         sta     mc_m_new_len
         rts
 for_test_word:
-        lda     mc_for_step_val+1
-        asl                     ; sign -> carry
-        lda     #0
-        rol                     ; carry -> 1/0
-        tax
         lda     cmp_tab_1,x
         sta     mc_new_ir+2
         lda     mc_for_limit
