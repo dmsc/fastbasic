@@ -1713,7 +1713,6 @@ mc_emit_full_done:
 
 ; A = label number; tmp1 = address of its 2-byte code offset.
 mc_label_code_ptr:
-        sta     tmp3
         asl
         sta     tmp1
         lda     #0
