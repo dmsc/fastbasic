@@ -180,7 +180,8 @@ mc_label_order_count: .res 1
 mc_global_labels: .res 1
 .endif
 .ifdef MC_WRITE_XEX
-mc_xex_left:    .res    2
+; XEX chunk counts are not live across calls; share the zero-page scratch.
+mc_xex_left = tmp1
 ; mc_code_ptr is the staging pointer; mc_code_base is the final load address.
 mc_code_ptr:    .res    2
 mc_code_base:   .res    2
