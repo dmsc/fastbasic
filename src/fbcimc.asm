@@ -1908,6 +1908,8 @@ mc_emit_var_hi:
 :       txa
         jmp     mc_emit_code
 mc_var_ref_overflow:
+        jmp     mc_err_too_large
+mc_err_too_large:
         lda     #1
         sta     mc_gen_err
         lda     #3
@@ -2012,11 +2014,7 @@ mc_data_fits:
         sta     mc_data_len+1
         jmp     mc_data_scan_next
 mc_data_overflow:
-        lda     #1
-        sta     mc_gen_err
-        lda     #3
-        sta     mc_err_kind
-        rts
+        jmp     mc_err_too_large
 mc_data_scan_next:
         jsr     mc_walk_next
         jmp     mc_data_scan
@@ -2103,10 +2101,7 @@ mc_cstr_scan_next:
         jsr     mc_walk_next
         jmp     mc_cstr_scan
 mc_cstr_overflow:
-        lda     #1
-        sta     mc_gen_err
-        lda     #3
-        sta     mc_err_kind
+        jmp     mc_err_too_large
 mc_cstr_scan_done:
         rts
 
