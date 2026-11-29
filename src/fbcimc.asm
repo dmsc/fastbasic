@@ -578,9 +578,7 @@ mf_console:
         jsr     EXE_INPUT_STR
         lda     IOERROR
         cmp     #1
-        beq     :+
-        jmp     mc_file_error
-:
+        bne     mc_file_error
         ldx     mc_file_str
         cpx     #128
         bcc     mf_prefix
