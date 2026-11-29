@@ -22,7 +22,7 @@
         .import         mc_apply_rule, mc_label_target_ptr, mc_cp_get_varn
         .import         mc_m_start, mc_m_end, mc_m_new_len, mc_new_ir
         .import         mc_walk_first, mc_walk_next, mc_walk_seek
-        .importzp       mc_w_off, mc_w_ptr, mc_w_tok
+        .importzp       mc_w_off, mc_w_ptr, mc_w_tok, mc_w_ir_len
         .import         mc_sort_label_order
         .import         mc_ir_end
         .importzp       label_count
@@ -94,15 +94,14 @@ mc_for_varn1:
 ; The table is ascending and terminated by $FF.  X is a byte offset from
 ; for_tok_tab, allowing several small sets to share one search helper.
 mc_for_is_store0:
-        ldx     #<(for_store0_tab - for_tok_tab)
-        jmp     mc_check_tok
+        ldx     #0
 
 mc_check_tok:
         cmp     for_tok_tab,x
         beq     :+
         bcc     :+
         inx
-        jmp     mc_check_tok
+        bne     mc_check_tok
 :       rts
 
 ; Carry set if the current token can change either watched variable.  Calls
@@ -178,17 +177,10 @@ mc_for_label_off:
         iny
         lda     (tmp1),y
         bne     mfl_no
-        sec
-        lda     mc_ir_end
-        sbc     #<__HEAP_RUN__
-        sta     tmp2
-        lda     mc_ir_end+1
-        sbc     #>__HEAP_RUN__
-        sta     tmp2+1
         lda     mc_for_body_off
-        cmp     tmp2
+        cmp     mc_w_ir_len
         lda     mc_for_body_off+1
-        sbc     tmp2+1
+        sbc     mc_w_ir_len+1
         bcs     mfl_no
         sec
         rts
@@ -198,8 +190,6 @@ mfl_no:
 
 ; Set target A to offset mc_for_body_off.
 mc_for_set_label:
-        cmp     label_count
-        bcs     mfs_done
         jsr     mc_label_target_ptr
         ldy     #0
         lda     mc_for_body_off
@@ -207,7 +197,6 @@ mc_for_set_label:
         iny
         lda     mc_for_body_off+1
         sta     (tmp1),y
-mfs_done:
         rts
 
 ; Build test bytes at mc_new_ir.
@@ -351,8 +340,7 @@ for_next_const_step:
         sta     mc_new_ir+5
         lda     #6
 for_next_jump:
-        sta     tmp2
-        ldx     tmp2
+        tax
         lda     #TOK_JUMP
         sta     mc_new_ir,x
         inx
@@ -609,8 +597,7 @@ for_lim_1:
         sta     mc_for_limit+1
         jmp     for_lim_done
 for_lim_byte:
-        jsr     mc_for_word0
-        lda     tmp2
+        jsr     mc_for_varn0
         sta     mc_for_limit
         lda     #0
         sta     mc_for_limit+1
@@ -666,8 +653,7 @@ for_step_p1:
         sta     mc_for_step_val+1
         jmp     for_step_done
 for_step_byte:
-        jsr     mc_for_word0
-        lda     tmp2
+        jsr     mc_for_varn0
         beq     :+
         sta     mc_for_step_val
         lda     #0
