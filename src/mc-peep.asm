@@ -1648,16 +1648,13 @@ mc_match_rule:
         ; First literal token must match the current item.
         jsr     mc_pat_fetch
         cmp     mc_w_tok
-        beq     :+
-        jmp     match_fail
-:
+        bne     match_fail_1
         jsr     mc_match_literal_state
 
 match_loop:
         lda     mc_m_pat_left
-        bne     :+
-        jmp     match_fail
-:       jsr     mc_pat_fetch
+        beq     match_fail_1
+        jsr     mc_pat_fetch
         cmp     #192
         bcc     match_literal
         eor     #192
@@ -1667,6 +1664,9 @@ match_loop:
         lda     match_tab_lo,x
         pha
         rts
+
+match_fail_1:
+        jmp     match_fail
 
 match_tab_lo:
         .byte   <(match_end-1), <(match_w-1), <(match_w-1), <(match_c-1)
@@ -1703,14 +1703,13 @@ match_literal:
         lda     mc_m_tmp
         cmp     mc_w_tok
         beq     :++
-        jmp     match_fail
+        bne     match_not_item
 :       jsr     mc_walk_next
         beq     match_not_item
         bmi     match_not_item
         lda     mc_m_tmp
         cmp     mc_w_tok
-        beq     :+
-        jmp     match_fail
+        bne     match_not_item
 :
         jsr     mc_match_literal_state
         jmp     match_loop
@@ -1743,9 +1742,8 @@ match_c:
         jsr     mc_pat_slot
         jsr     mc_operand_word
         lda     tmp2+1
-        beq     :+
-        jmp     match_fail
-:       ldx     mc_m_tmp
+        bne     match_not_item
+        ldx     mc_m_tmp
         lda     #1
         sta     mc_cap_kind,x
         lda     tmp2
@@ -1784,9 +1782,8 @@ match_s:
         ldy     #0
         lda     (tmp1),y
         cmp     #TOK_CSTRING
-        beq     :+
-        jmp     match_fail
-:       inc     tmp1
+        bne     match_not_item
+        inc     tmp1
         bne     :+
         inc     tmp1+1
 :
@@ -1821,28 +1818,25 @@ span_loop:
         cmp     mc_m_span_term
         beq     span_found
         lda     mc_w_tok
-        bne     :+
-        jmp     match_fail          ; END
-:
+        beq     match_fail_3        ; END
         cmp     #TOK_POKE
         bcc     span_not_poke
         cmp     #TOK_DPOKE + 1
         bcs     span_not_poke
+match_fail_3:
         jmp     match_fail
 span_not_poke:
         cmp     #TOK_BYTE_POKE
         bcc     span_not_byte
         cmp     #TOK_NUM_POKE + 1
-        bcs     span_not_byte
-        jmp     match_fail
+        bcc     match_fail_3
 span_not_byte:
         cmp     #TOK_PUT
-        bne     span_not_put
-        jmp     match_fail
+        beq     match_fail_3
 span_not_put:
         jsr     mc_walk_next
         bpl     span_loop
-        jmp     match_not_item
+        bmi     match_fail_3
 span_found:
         lda     mc_w_off
         sta     mc_m_span_end
@@ -1853,8 +1847,7 @@ span_found:
         bne     :+
         lda     mc_m_span_start+1
         cmp     mc_m_span_end+1
-        bne     :+
-        jmp     match_fail
+        beq     match_fail_3
 :
         lda     #1
         sta     mc_m_span_pending
