@@ -49,7 +49,6 @@
         .import         mc_rule_guard_id, mc_rule_action_id
         .importzp       TOK_BYTE_POKE, TOK_NUM_POKE, TOK_FOR_VAR
         .importzp       TOK_VAR_ADDR, TOK_PUSH, TOK_VAR_STORE
-        .importzp       TOK_POKE, TOK_DPOKE, TOK_PUT, TOK_END
         .importzp       TOK_BYTE_PUT, TOK_BIT_OR, TOK_COMP_0
         .importzp       TOK_LT, TOK_GT, TOK_BIT_AND, TOK_BIT_EXOR
         .importzp       TOK_BYTE_PEEK, TOK_STR_IDX
@@ -78,6 +77,7 @@
         .import         mc_rule_pat_lo, mc_rule_pat_hi
         .import         mc_rule_rep_lo, mc_rule_rep_hi
         .import         mc_first_start, mc_first_rules
+        .import         mc_check_tok
         .importzp       label_count
         .importzp       tmp1, tmp2, tmp3, divmod_sign, move_source, move_dest
         .import         move_dwn, neg_AX
@@ -1830,26 +1830,16 @@ span_loop:
         cmp     mc_m_span_term
         beq     span_found
         lda     mc_w_tok
-        beq     match_fail_3        ; END
-        cmp     #TOK_POKE
-        bcc     span_not_poke
-        cmp     #TOK_DPOKE + 1
-        bcs     span_not_poke
-match_fail_3:
-        clc
-        rts
-span_not_poke:
-        cmp     #TOK_BYTE_POKE
-        bcc     span_not_byte
-        cmp     #TOK_NUM_POKE + 1
-        bcc     match_fail_3
-span_not_byte:
-        cmp     #TOK_PUT
+        ldx     #0                  ; for_span_bad_tab
+        jsr     mc_check_tok
         beq     match_fail_3
 span_not_put:
         jsr     mc_walk_next
         bpl     span_loop
         bmi     match_fail_3
+match_fail_3:
+        clc
+        rts
 span_found:
         lda     mc_w_off
         sta     mc_m_span_end
