@@ -158,7 +158,11 @@ dispatch.
 
 ## Current MC profile
 
-The profile is generated with the mini65 profiler:
+For profiling the native FBC compiler over the complete test/sample corpus and
+finding unexecuted compiler paths, see
+[Profiling the native FBC compiler](mc-compiler-profiling.md).
+
+The generated-program profile below is produced with the mini65 profiler:
 
 ```sh
 atarisim -o cycletime -p sieve.perf build/tests-mc/sieve.xex
