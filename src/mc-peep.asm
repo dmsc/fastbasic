@@ -29,6 +29,7 @@
 
         .export         mc_peep_run
         .export         mc_apply_rule
+        .export         action_append_span, mc_m_span_start, mc_m_span_end
         .export         mc_m_rule, mc_cap_lo, mc_cap_hi, mc_cap_kind
         .export         mc_m_start, mc_m_end, mc_m_new_len, mc_new_ir
         .export         mc_label_target_ptr, mc_ret_off
@@ -123,7 +124,9 @@ mc_cap_kind:    .res    8
 mc_cap_lo:      .res    8
 mc_cap_hi:      .res    8
 mc_cap_len:     .res    8
-mc_new_ir:      .res    128
+; The rewrite contract rejects lengths >= 32; a 31-byte span plus the
+; three-byte NUM_POKE suffix is the largest temporary replacement.
+mc_new_ir:      .res    34
 mc_phase:       .res    1
 mc_rule_start:  .res    1
 mc_rule_end:    .res    1
@@ -599,7 +602,10 @@ action_append_span:
         adc     tmp1+1
         bne     action_span_fail
         lda     tmp2
-        cmp     #128
+        ; Every caller appends at most three bytes, and mc_apply_rule rejects
+        ; a final length of 32 or more.  Reject earlier to keep the temporary
+        ; replacement inside mc_new_ir.
+        cmp     #32
         bcs     action_span_fail
         lda     mc_m_span_start
         clc
