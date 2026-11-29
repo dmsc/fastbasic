@@ -2019,17 +2019,10 @@ mc_data_fits:
         sta     mc_data_len_hi,x
         inc     mc_data_map_count
 
-        ; Source pointer = mc_w_ptr + 3.
-        lda     mc_w_ptr
-        sta     tmp3
-        lda     mc_w_ptr+1
-        sta     tmp3+1
-        lda     tmp3
-        clc
-        adc     #3
+        ; tmp2/tmp3 already hold mc_w_ptr + 3 from the map entry.
+        lda     tmp2
         sta     move_source
-        lda     tmp3+1
-        adc     #0
+        lda     tmp3
         sta     move_source+1
         ; Destination pointer = mc_data_buf + mc_data_len.
         clc
