@@ -2299,29 +2299,26 @@ mc_move_tail_up:
         lda     mc_m_old_end
         adc     #<__HEAP_RUN__
         sta     move_source
-        sta     tmp3
         lda     mc_m_old_end+1
         adc     #>__HEAP_RUN__
         sta     move_source+1
-        sta     tmp3+1
         ; dest = source + delta
         clc
-        lda     tmp3
+        lda     move_source
         adc     mc_m_delta
         sta     move_dest
-        lda     tmp3+1
+        lda     move_source+1
         adc     #0
         sta     move_dest+1
-        ; length = tables_end - source
+        ; length = tables_end - source, returned directly in AX.
         sec
         lda     mc_tables_end
         sbc     move_source
-        sta     tmp1
+        tay
         lda     mc_tables_end+1
         sbc     move_source+1
-        sta     tmp2
-        lda     tmp1
-        ldx     tmp2
+        tax
+        tya
         jmp     move_dwn
 
 ; Move [old_end, tables_end) down by tmp3 bytes.
