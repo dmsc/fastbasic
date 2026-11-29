@@ -1210,14 +1210,12 @@ action_print_char_string:
         beq     apcs_done
         iny
 apcs_loop:
-        lda     (tmp1),y
-        eor     mc_state_color
         ldx     mc_m_new_len
-        pha
         lda     #TOK_BYTE_PUT
         sta     mc_new_ir,x
         inx
-        pla
+        lda     (tmp1),y
+        eor     mc_state_color
         sta     mc_new_ir,x
         inx
         stx     mc_m_new_len
