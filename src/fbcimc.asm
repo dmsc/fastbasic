@@ -206,7 +206,6 @@ mc_reloc_idx:   .res    2
 ; Current CSTRING offset in the extracted data area; advanced in IR order.
 mc_str_addr:    .res    2
 mc_fix_count:   .res    2
-mc_fix_label:   .res    1
 mc_repl_arg:    .res    1
 mc_err_kind:    .res    1
 mc_src_lo:      .res    1
@@ -1823,21 +1822,11 @@ mc_repl_word_reloc:
         jmp     mc_emit_code
 
 mc_repl_label:
+        ; Label operands are stored as a number with an explicitly zero high
+        ; byte by conversion and local-label creation.
         lda     mc_repl_arg
         jsr     mc_code_operand
-        sta     mc_fix_label
-        lda     mc_repl_arg
-        clc
-        adc     #1
-        jsr     mc_code_operand
-        bne     mc_repl_label_bad
-        lda     mc_fix_label
         jmp     mc_add_fix
-mc_repl_label_bad:
-        lda     #1
-        sta     mc_gen_err
-        sta     mc_err_kind
-        rts
 
 mc_repl_var_lo:
         lda     mc_repl_arg
@@ -2402,7 +2391,7 @@ mc_var_addr:
 
 ; Emit an absolute opcode at tmp1/tmp2 + offset A.
 mc_add_fix:
-        sta     mc_fix_label
+        tax
         lda     mc_fix_count+1
         bne     mc_fix_overflow
         ; tmp1 = mc_fix_list + count * 3
@@ -2434,7 +2423,7 @@ mc_add_fix:
         lda     mc_code_ptr+1
         sta     (tmp1),y
         iny
-        lda     mc_fix_label
+        txa
         sta     (tmp1),y
         inc     mc_fix_count
         bne     :+
