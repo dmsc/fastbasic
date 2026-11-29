@@ -691,12 +691,7 @@ action_sub:
 action_put:
         lda     #TOK_BYTE_PUT
         sta     mc_new_ir
-        lda     mc_cap_lo
-        sta     mc_new_ir+1
-        lda     #2
-        sta     mc_m_new_len
-        sec
-        rts
+        jmp     action_byte_done
 
 ; NUM x PUSH NUM y BIT_AND/OR/EXOR -> NUM (x op y)
 action_and:
@@ -1066,12 +1061,7 @@ action_str_idx:
 action_peek:
         lda     #TOK_BYTE_PEEK
         sta     mc_new_ir
-        lda     mc_cap_lo
-        sta     mc_new_ir+1
-        lda     #2
-        sta     mc_m_new_len
-        sec
-        rts
+        jmp     action_byte_done
 
 ;----------------------------------------------------------------------
 ; Label-target support.  All IR label operands are label numbers.
@@ -1345,6 +1335,7 @@ action_for_var:
 action_shorten_byte:
         lda     #2
         sta     mc_new_ir
+action_byte_done:
         lda     mc_cap_lo
         sta     mc_new_ir+1
         lda     #2
