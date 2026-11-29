@@ -1666,7 +1666,8 @@ match_loop:
         rts
 
 match_fail_1:
-        jmp     match_fail
+        clc
+        rts
 
 match_tab_lo:
         .byte   <(match_end-1), <(match_w-1), <(match_w-1), <(match_c-1)
@@ -1754,7 +1755,8 @@ match_c:
 
 ; Shared long-branch target for matcher item rejections.
 match_not_item:
-        jmp     match_fail
+        clc
+        rts
 
 match_L:
         jsr     mc_pat_slot
@@ -1824,7 +1826,8 @@ span_loop:
         cmp     #TOK_DPOKE + 1
         bcs     span_not_poke
 match_fail_3:
-        jmp     match_fail
+        clc
+        rts
 span_not_poke:
         cmp     #TOK_BYTE_POKE
         bcc     span_not_byte
@@ -1911,15 +1914,11 @@ end_range:
         lda     mc_actions_ok
         beq     match_fail
         jsr     mc_action_build
-        bcs     match_ok
-        jmp     match_fail
+        rts
 :       jsr     mc_build_replacement
-        bcs     match_ok
+        rts
 match_fail:
         clc
-        rts
-match_ok:
-        sec
         rts
 
 ; Fetch pattern byte and advance the pattern pointer.
