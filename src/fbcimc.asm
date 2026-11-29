@@ -2759,9 +2759,7 @@ mc_write_xex:
         .assert __RUNTIME_LOAD__ = $2000, error, "MC runtime must start at $2000"
         .assert __RUNTIME_SIZE__ < bytecode_start - __RUNTIME_LOAD__, error, "MC runtime overlaps code"
         lda     mc_gen_err
-        bne     :+
-        jmp     xex_write_start
-:
+        beq     xex_write_start
         lda     mc_err_kind
         cmp     #1
         beq     xex_error_internal
