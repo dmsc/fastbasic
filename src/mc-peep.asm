@@ -1171,13 +1171,7 @@ action_num_cnjump:
         lda     mc_cap_lo
         ora     mc_cap_hi
         beq     retarget_remove
-        lda     #TOK_JUMP
-        sta     mc_new_ir
-        lda     mc_cap_lo+1
-        sta     mc_new_ir+1
-        lda     #0
-        sta     mc_new_ir+2
-        jmp     action_len3_done
+        jmp     action_emit_jump
 retarget_remove:
         lda     #0
         sta     mc_m_new_len
@@ -1189,6 +1183,7 @@ action_num_cjump:
         lda     mc_cap_lo
         ora     mc_cap_hi
         bne     retarget_remove
+action_emit_jump:
         lda     #TOK_JUMP
         sta     mc_new_ir
         lda     mc_cap_lo+1
