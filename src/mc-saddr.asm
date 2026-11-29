@@ -58,31 +58,17 @@ mc_saddr_live_state: .res 1
 ;----------------------------------------------------------------------
 ; Append the current item offset to the deletion list.
 mc_saddr_add_del:
-        lda     mc_saddr_overflow
-        bne     :+
         lda     mc_saddr_count
         cmp     #128
         bcs     mc_saddr_set_overflow
         asl
-        sta     tmp1
-        lda     #0
-        sta     tmp1+1
-        rol     tmp1+1
-        clc
-        lda     #<mc_saddr_del
-        adc     tmp1
-        sta     tmp1
-        lda     #>mc_saddr_del
-        adc     tmp1+1
-        sta     tmp1+1
-        ldy     #0
+        tay
         lda     mc_w_off
-        sta     (tmp1),y
-        iny
+        sta     mc_saddr_del,y
         lda     mc_w_off+1
-        sta     (tmp1),y
+        sta     mc_saddr_del+1,y
         inc     mc_saddr_count
-:       rts
+        rts
 mc_saddr_set_overflow:
         lda     #1
         sta     mc_saddr_overflow
@@ -160,18 +146,15 @@ saddr_push:
         lda     mc_saddr_live_state
         sta     mc_saddr_live,x
         inc     mc_saddr_sp
-        bne     :+
-saddr_push_overflow:
-        lda     #1
-        sta     mc_saddr_overflow
-        jmp     saddr_push_keep
-:       lda     mc_saddr_live_state
+        lda     mc_saddr_live_state
         bne     saddr_push_keep
         jsr     mc_saddr_add_del
 saddr_push_keep:
-        lda     #0
-        sta     mc_saddr_live_state
-        jmp     saddr_next
+        jmp     saddr_clear
+saddr_push_overflow:
+        lda     #1
+        sta     mc_saddr_overflow
+        jmp     saddr_clear
 saddr_pop:
         lda     mc_saddr_overflow
         bne     saddr_next
@@ -192,33 +175,19 @@ saddr_next:
         jmp     saddr_loop
 saddr_done:
         lda     mc_saddr_overflow
-        ora     mc_saddr_count
-        beq     saddr_return
-        lda     mc_saddr_overflow
         bne     saddr_return
         lda     mc_saddr_count
+        beq     saddr_return
         sta     mc_saddr_idx
 saddr_del_loop:
         dec     mc_saddr_idx
         lda     mc_saddr_idx
         asl
-        sta     tmp1
-        lda     #0
-        sta     tmp1+1
-        rol     tmp1+1
-        clc
-        lda     #<mc_saddr_del
-        adc     tmp1
-        sta     tmp1
-        lda     #>mc_saddr_del
-        adc     tmp1+1
-        sta     tmp1+1
-        ldy     #0
-        lda     (tmp1),y
+        tay
+        lda     mc_saddr_del,y
         sta     mc_m_start
         sta     mc_m_end
-        iny
-        lda     (tmp1),y
+        lda     mc_saddr_del+1,y
         sta     mc_m_start+1
         sta     mc_m_end+1
         inc     mc_m_end
