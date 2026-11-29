@@ -231,12 +231,11 @@ mc_walk_next:
 
 walk_data:
         ; TOK_DATA, length word, opaque bytes.
-        jsr     mc_ptr_tmp1
         ldy     #1
-        lda     (tmp1),y
+        lda     (mc_w_ptr),y
         sta     tmp2
         iny
-        lda     (tmp1),y
+        lda     (mc_w_ptr),y
         sta     tmp3
         ; $FFFF is the reserved code-label marker: the body follows it, so
         ; advance over only the three marker bytes.
@@ -263,9 +262,8 @@ data_block:
 
 walk_string:
         ; TOK_CSTRING, length byte, characters.
-        jsr     mc_ptr_tmp1
         ldy     #1
-        lda     (tmp1),y
+        lda     (mc_w_ptr),y
         sta     tmp2
         lda     #0
         sta     tmp3
@@ -339,9 +337,8 @@ mc_check_end:
         sbc     mc_w_ir_len+1
         bcs     walk_end
 
-        jsr     mc_ptr_tmp1
         ldy     #0
-        lda     (tmp1),y
+        lda     (mc_w_ptr),y
         sta     mc_w_tok
         lda     #1
         sta     mc_w_have
@@ -389,14 +386,6 @@ mc_add_off:
         lda     mc_w_off+1
         adc     tmp3
         sta     mc_w_off+1
-        rts
-
-; tmp1 = mc_w_ptr, for indirect reads.
-mc_ptr_tmp1:
-        lda     mc_w_ptr
-        sta     tmp1
-        lda     mc_w_ptr+1
-        sta     tmp1+1
         rts
 
 ; mc_w_ptr = (mc_ir_page << 8) + mc_w_off.
