@@ -1186,16 +1186,14 @@ next_item_data:
         lda     (tmp3),y
         sta     tmp2+1
         cmp     #$FF
-        bne     :+
-        lda     tmp2
-        cmp     #$FF
-        bne     :+
+        bne     next_item_data_add
         lda     #3
         sta     tmp2
         lda     #0
         sta     tmp2+1
         jmp     next_item_add
-:       clc
+next_item_data_add:
+        clc
         lda     tmp2
         adc     #3
         sta     tmp2
@@ -1944,13 +1942,10 @@ mc_data_scan:
         iny
         lda     (mc_w_ptr),y
         sta     mc_data_copy_len+1
+        ; Valid DATA lengths are below 256 pages; $FFxx is the code marker.
         cmp     #$FF
         bne     mc_data_real
-        lda     mc_data_copy_len
-        cmp     #$FF
-        bne     :+
         jmp     mc_data_scan_next
-:
 mc_data_real:
         ; Bounds: data buffer is 2048 bytes.
         clc
