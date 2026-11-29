@@ -59,6 +59,14 @@ grep -q 'mc_repl_tab_l:' "$asm" || {
     exit 1
 }
 
+# Runtime zero-page symbols used by templates must retain their address size.
+for sym in move_dest saddr sptr tmp1; do
+    grep -Fqx ".importzp $sym" "$asm" || {
+        echo "check-mc-codegen: $sym is not imported as zero-page in $asm" >&2
+        exit 1
+    }
+done
+
 # Every template must terminate with the end marker.  Count template starts
 # and end markers as a coarse check.
 templates=$(grep -c '^mc_tpl_[A-Za-z0-9_]*:' "$asm")

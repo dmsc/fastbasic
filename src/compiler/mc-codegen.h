@@ -90,6 +90,7 @@ class mc_codegen_table
     std::map<std::string, mc_codegen_definition> defs;
     std::map<std::string, const mc_token_meta *> meta;
     std::set<std::string> imports;
+    std::set<std::string> zp_imports;
 };
 
 // Reads the code generator DSL and writes the Atari assembly tables and a

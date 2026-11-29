@@ -242,6 +242,16 @@ bool valid_symbol(const std::string &s)
     return true;
 }
 
+bool zero_page_mode(const std::string &mnemonic)
+{
+    const auto dot = mnemonic.find('.');
+    if(dot == std::string::npos)
+        return false;
+    const auto mode = mnemonic.substr(dot + 1);
+    return mode == "Z" || mode == "ZX" || mode == "ZY" || mode == "IX" ||
+           mode == "IY";
+}
+
 bool valid_token_name(const std::string &s)
 {
     if(s.empty())
@@ -464,8 +474,9 @@ std::string symbol_text(const std::string &sym, int off)
 
 bool parse_operand(FileContext &c, int line, const std::string &expr,
                    const mc_token_meta &meta, int expected_width,
-                   std::vector<Item> &items)
+                   bool zero_page, std::vector<Item> &items)
 {
+    auto &imports = zero_page ? c.tab->zp_imports : c.tab->imports;
     if(!expr.empty() && (expr[0] == '$' || std::isdigit((unsigned char)expr[0])))
     {
         if(expected_width != 1)
@@ -500,7 +511,7 @@ bool parse_operand(FileContext &c, int line, const std::string &expr,
         if(expected_width != 1)
             return fail(c, line, "one-byte symbol operand has wrong width");
         if(!c.extra_def)
-            c.tab->imports.insert(sym);
+            imports.insert(sym);
         items.push_back({expr[0] == 'l' ? ItemKind::LO : ItemKind::HI, 0,
                          symbol_text(sym, off), 0, 0});
         return true;
@@ -542,7 +553,7 @@ bool parse_operand(FileContext &c, int line, const std::string &expr,
         if(expected_width != 2)
             return fail(c, line, "word symbol operand has wrong width");
         if(!c.extra_def)
-            c.tab->imports.insert(sym);
+            imports.insert(sym);
         std::string text = symbol_text(sym, off);
         items.push_back({ItemKind::LO, 0, text, 0, 0});
         items.push_back({ItemKind::HI, 0, text, 0, 0});
@@ -640,7 +651,8 @@ bool parse_template(FileContext &c, int name_line, const std::string &name,
         {
             def.items.push_back({ItemKind::LIT, op.code, "", 0, 0});
             std::vector<Item> items;
-            if(!parse_operand(c, c.line, rest, *mit, op.width, items))
+            if(!parse_operand(c, c.line, rest, *mit, op.width,
+                              zero_page_mode(mnemonic), items))
                 return false;
             def.items.insert(def.items.end(), items.begin(), items.end());
             pc += 1 + op.width;
@@ -839,6 +851,7 @@ bool mc_codegen_table::load(const std::string &input, const syntax::sm_list &sl,
     defs.clear();
     meta.clear();
     imports.clear();
+    zp_imports.clear();
 
     if(!mc_token_metadata(sl, metadata, error))
         return false;
@@ -881,6 +894,15 @@ bool mc_codegen_table::load(const std::string &input, const syntax::sm_list &sl,
         if(d->second.kind == mc_codegen_kind::ACTION ||
            d->second.kind == mc_codegen_kind::RUNTIME)
             imports.insert(d->second.target);
+    }
+    for(const auto &imp : zp_imports)
+    {
+        if(imports.count(imp))
+        {
+            error = "symbol imported as both zero-page and absolute: '" + imp +
+                    "'";
+            return false;
+        }
     }
     return true;
 }
@@ -935,6 +957,8 @@ int dump_mc_codegen(const std::string &input, const std::string &asm_out,
              << "; Token table is sorted by canonical MC token value.\n";
     for(const auto &imp : table.imports)
         asm_file << ".import " << imp << "\n";
+    for(const auto &imp : table.zp_imports)
+        asm_file << ".importzp " << imp << "\n";
     std::vector<std::string> low, high;
     for (int i = 0; i < count; i++) {
       std::string t = by_id[i] ? target_for(names[i], *by_id[i]) : "0";
