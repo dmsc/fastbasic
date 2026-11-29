@@ -63,7 +63,6 @@ mc_for_step_var: .res   1
 mc_for_step_is_var: .res 1
 mc_for_cleanup: .res    64
 mc_for_cleanup_count: .res 1
-mc_for_cleanup_overflow: .res 1
 mc_for_cleanup_idx: .res 1
 mc_for_body_label: .res 1
 mc_for_exit_label: .res 1
@@ -435,7 +434,6 @@ for_skip_nested:
 for_candidate:
         lda     #0
         sta     mc_for_cleanup_count
-        sta     mc_for_cleanup_overflow
         lda     mc_w_off
         sta     mc_for_marker
         lda     mc_w_off+1
@@ -761,34 +759,18 @@ for_find_next:
 for_not_for:
         cmp     #TOK_FOR_EXIT
         bne     for_not_exit
-        lda     mc_for_cleanup_overflow
-        bne     for_find_next
         lda     mc_for_cleanup_count
         cmp     #32
-        bcs     for_cleanup_full
+        bcc     :+
+        jmp     for_next
+:
         asl
-        sta     tmp1
-        lda     #0
-        sta     tmp1+1
-        rol     tmp1+1
-        clc
-        lda     #<mc_for_cleanup
-        adc     tmp1
-        sta     tmp1
-        lda     #>mc_for_cleanup
-        adc     tmp1+1
-        sta     tmp1+1
-        ldy     #0
+        tax
         lda     mc_w_off
-        sta     (tmp1),y
-        iny
+        sta     mc_for_cleanup,x
         lda     mc_w_off+1
-        sta     (tmp1),y
+        sta     mc_for_cleanup+1,x
         inc     mc_for_cleanup_count
-        jmp     for_find_next
-for_cleanup_full:
-        lda     #1
-        sta     mc_for_cleanup_overflow
         jmp     for_find_next
 for_not_exit:
         cmp     #TOK_FOR_NEXT
@@ -885,10 +867,6 @@ for_skip_exit_labels:
         jmp     for_next
 :
 
-        lda     mc_for_cleanup_overflow
-        beq     :+
-        jmp     for_next
-:
         ; --- rewrites ---
         ; 0) remove RETURN cleanup FOR_EXIT tokens
         lda     mc_for_cleanup_count
@@ -898,23 +876,11 @@ for_cleanup_del_loop:
         dec     mc_for_cleanup_idx
         lda     mc_for_cleanup_idx
         asl
-        sta     tmp1
-        lda     #0
-        sta     tmp1+1
-        rol     tmp1+1
-        clc
-        lda     #<mc_for_cleanup
-        adc     tmp1
-        sta     tmp1
-        lda     #>mc_for_cleanup
-        adc     tmp1+1
-        sta     tmp1+1
-        ldy     #0
-        lda     (tmp1),y
+        tax
+        lda     mc_for_cleanup,x
         sta     mc_m_start
         sta     mc_m_end
-        iny
-        lda     (tmp1),y
+        lda     mc_for_cleanup+1,x
         sta     mc_m_start+1
         sta     mc_m_end+1
         inc     mc_m_end
