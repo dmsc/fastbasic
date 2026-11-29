@@ -8,10 +8,14 @@ The current features are:
 
 - Support for Atari floating point and 16bit integer variables;
 - Support for string arrays, substrings and concatenation;
-- Small size (currently the full floating point IDE is 9.6k, the integer IDE is
-  8k, and the runtime is less than 3k);
-- Fast execution (currently, 2 times faster than compiled TurboBasicXL in the
-  "sieve.bas" benchmark, 6 times faster than OSS Integer Basic);
+- Small size (the full floating-point IDE is about 9.6k, the integer IDE about
+  8k, the command-line FBC compiler about 27k, and compiled programs use about
+  3k of runtime);
+- Two compilers: the full-screen IDE includes a fast built-in compiler, while
+  the command-line `FBC.COM` compiler uses machine-code optimization for
+  maximum speed;
+- Fast execution on the sieve benchmark (about 4x faster than compiled
+  Turbo-BASIC XL with the IDE compiler, and about 20x faster with FBC);
 - Modern syntax (no line numbers, many control structures);
 - Procedures and integer functions with parameters and short calling syntax;
 - Feels "alike" TurboBasicXL, with many of the extended statements;
@@ -47,7 +51,7 @@ For the Atari 5200 support, read the **[Atari 5200 manual appendix](a5200.md)**.
 Sample files
 ------------
 
-There are samples for the **[integer only compiler](samples/int/)** and for the **[floating point compiler](samples/fp/)**, in addition to more test programs in the **[tests](tests/)** folder.
+There are samples for the **[integer only compiler](samples/int/)** and for the **[floating point compiler](samples/fp/)**, in addition to more test programs in the **[tests](tests/)** folder. The disk image contains the BASIC sources; compile them with the IDE or with `FBC` to create the executables.
 
 
 License

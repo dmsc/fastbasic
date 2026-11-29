@@ -5,10 +5,15 @@
 Version: %VERSION%
 
 Type to run:
- FB     the standard IDE,
+ FB     the standard IDE, with editor
+        and fast compiler,
  FBI    the integer-only IDE,
- FBC    the command line compiler,
+ FBC    the command line compiler with
+        machine-code optimization,
  EFAST  the screen accelerator.
+
+The IDE compiles fast.  Programs made
+with FBC run about 5 times faster.
 
 Load MANUAL.TXT to read the manual.
 
