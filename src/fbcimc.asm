@@ -2327,11 +2327,8 @@ mc_gen_code:
         jsr     mc_emit_code_addr
         lda     #0
         jsr     mc_emit_code
-        lda     #0
         jsr     mc_emit_code
-        lda     #0
         jsr     mc_emit_code
-        lda     #0
         jsr     mc_emit_code
         jsr     mc_gen_init_labels
         jsr     mc_walk_first
@@ -2515,7 +2512,6 @@ mc_add_fix:
         inc     mc_fix_count+1
 :       lda     #0
         jsr     mc_emit_code
-        lda     #0
         jsr     mc_emit_code
         rts
 mc_fix_overflow:
