@@ -2296,7 +2296,11 @@ mc_gen_loop:
 mc_gen_token:
         ldx     mc_w_tok
         lda     mc_tok_tab_l,x
-        ora     mc_tok_tab_h,x
+        sta     tmp1
+        lda     mc_tok_tab_h,x
+        sta     tmp1+1
+        lda     tmp1
+        ora     tmp1+1
         beq     mc_gen_bad_token
         cpx     #TOK_CSTRING
         beq     mc_gen_action
@@ -2309,19 +2313,11 @@ mc_gen_token:
         beq     mc_gen_action
 .endif
         ; Template: A/X = table entry.
-        lda     mc_tok_tab_l,x
-        sta     tmp1
-        lda     mc_tok_tab_h,x
-        sta     tmp1+1
         lda     tmp1
         ldx     tmp1+1
         jsr     mc_emit_template
         jmp     mc_gen_next
 mc_gen_action:
-        lda     mc_tok_tab_l,x
-        sta     tmp1
-        lda     mc_tok_tab_h,x
-        sta     tmp1+1
         jmp     (tmp1)
 mc_gen_bad_token:
         lda     #1
