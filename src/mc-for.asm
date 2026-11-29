@@ -492,33 +492,14 @@ for_val_regular:
         lda     #4
         sta     mc_for_prefix_len
         lda     mc_w_tok
-        cmp     #TOK_PUSH_0
-        beq     for_val_0
-        cmp     #TOK_PUSH_1
-        beq     for_val_1
-        cmp     #TOK_PUSH_BYTE
-        beq     for_val_byte
-        cmp     #TOK_PUSH_NUM
-        beq     for_val_num
-        cmp     #TOK_PUSH_VAR_LOAD
-        beq     for_val_var
-        ; A more complex init expression, e.g. FOR K=I+Prime: scan for the
-        ; final store to the loop variable and keep the expression intact.
-        jmp     for_init_complex
-for_val_0:
-        lda     #TOK_0
+        sec
+        sbc     #TOK_PUSH_VAR_LOAD
+        bcc     for_init_complex
+        cmp     #5
+        bcs     for_init_complex
+        tax
+        lda     for_init_value_tab,x
         jmp     for_val_set
-for_val_1:
-        lda     #TOK_1
-        jmp     for_val_set
-for_val_byte:
-        lda     #TOK_BYTE
-        jmp     for_val_set
-for_val_num:
-        lda     #TOK_NUM
-        jmp     for_val_set
-for_val_var:
-        lda     #TOK_VAR_LOAD
 for_val_set:
         sta     mc_for_value_tok
         ; VAR_STORE v
@@ -983,6 +964,13 @@ for_no_value:
         jsr     mc_sort_label_order
         jmp     for_scan
 .export mc_for_rewrite
+
+.assert TOK_PUSH_VAR_LOAD + 1 = TOK_PUSH_NUM, error, "init token table order"
+.assert TOK_PUSH_NUM + 1 = TOK_PUSH_BYTE, error, "init token table order"
+.assert TOK_PUSH_BYTE + 1 = TOK_PUSH_0, error, "init token table order"
+.assert TOK_PUSH_0 + 1 = TOK_PUSH_1, error, "init token table order"
+for_init_value_tab:
+        .byte TOK_VAR_LOAD, TOK_NUM, TOK_BYTE, TOK_0, TOK_1
 
 ; Sorted token sets for mc_check_tok.  Each set is $FF terminated.
 for_tok_tab:
