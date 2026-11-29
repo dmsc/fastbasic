@@ -199,39 +199,16 @@ cpv_one:
         sec
         rts
 cpv_byte:
-        ; require prev_off + 2 == current item offset
-        clc
-        lda     mc_cp_prev_off
-        adc     #2
-        sta     tmp2
-        lda     mc_cp_prev_off+1
-        adc     #0
-        sta     tmp2+1
-        lda     tmp2
-        cmp     mc_w_off
-        bne     cpv_no
-        lda     tmp2+1
-        cmp     mc_w_off+1
-        bne     cpv_no
-        clc
-        lda     mc_cp_prev_off
-        adc     #<__HEAP_RUN__
-        sta     tmp1
-        lda     mc_cp_prev_off+1
-        adc     #>__HEAP_RUN__
-        sta     tmp1+1
-        ldy     #1
-        lda     (tmp1),y
-        sta     mc_cp_store_val
-        lda     #1
-        sta     mc_cp_store_const
-        sec
-        rts
+        lda     #2
+        jmp     cpv_adjacent
 cpv_word:
-        ; require prev_off + 3 == current item offset
+        lda     #3
+cpv_adjacent:
+        sta     tmp2
+        ; require prev_off + token size == current item offset
         clc
         lda     mc_cp_prev_off
-        adc     #3
+        adc     tmp2
         sta     tmp2
         lda     mc_cp_prev_off+1
         adc     #0
@@ -242,19 +219,23 @@ cpv_word:
         lda     tmp2+1
         cmp     mc_w_off+1
         bne     cpv_no
-        clc
+        ; The heap is page aligned, so only the high byte moves.
         lda     mc_cp_prev_off
-        adc     #<__HEAP_RUN__
         sta     tmp1
         lda     mc_cp_prev_off+1
+        clc
         adc     #>__HEAP_RUN__
         sta     tmp1+1
         ldy     #1
         lda     (tmp1),y
         sta     mc_cp_store_val
+        lda     mc_cp_prev_tok
+        cmp     #TOK_BYTE
+        beq     cpv_adjacent_done
         iny
         lda     (tmp1),y
         sta     mc_cp_store_val+1
+cpv_adjacent_done:
         lda     #1
         sta     mc_cp_store_const
         sec
