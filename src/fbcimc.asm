@@ -157,7 +157,6 @@ mc_ref_count:   .res    2
 mc_ref_limit:   .res    2
 mc_label_limit: .res    1
 mc_extra_labels:.res    1
-mc_order_bytes: .res    2
 mc_scan_end:    .res    2
 mc_scan_target: .res    2
 mc_scan_patch:  .res    2
@@ -176,7 +175,6 @@ mc_target_base = mc_ir_end
 mc_target_bytes = mc_scan_end
 mc_total_bytes: .res    2
 mc_patch:       .res    2
-mc_target_count:.res    2
 mc_label_order_count: .res 1
 mc_global_labels: .res 1
 .ifdef MC_WRITE_XEX
@@ -791,16 +789,7 @@ conv_counted:
         lda     mc_ref_count+1
         adc     #0
         sta     mc_ref_limit+1
-        lda     mc_patch
-        sta     mc_target_count
-        lda     mc_patch+1
-        sta     mc_target_count+1
-        lda     mc_label_limit
-        sta     mc_order_bytes
-        lda     #0
-        sta     mc_order_bytes+1
-
-        ; total = target_bytes + ref_limit * 3 + order_bytes
+        ; total = target_bytes + ref_limit * 3 + label_limit
         lda     mc_ref_limit
         sta     tmp2
         lda     mc_ref_limit+1
@@ -823,10 +812,10 @@ conv_counted:
         sta     mc_total_bytes+1
         clc
         lda     mc_total_bytes
-        adc     mc_order_bytes
+        adc     mc_label_limit
         sta     mc_total_bytes
         lda     mc_total_bytes+1
-        adc     mc_order_bytes+1
+        adc     #0
         sta     mc_total_bytes+1
 
         ; Make sure the temporary output tables fit below MEMTOP.
@@ -864,13 +853,6 @@ conv_counted:
         lda     mc_ref_base+1
         sta     move_dest+1
         ; The label-order list follows the reference table.
-        clc
-        lda     mc_ref_base
-        adc     tmp2
-        sta     tmp1
-        lda     mc_ref_base+1
-        adc     tmp2+1
-        sta     tmp1+1
 
         ; Mark all target kind bytes as unset.
         lda     mc_scan_target
@@ -1003,14 +985,6 @@ conv_target:
         iny
         lda     #$FF
         sta     (tmp2),y
-        ; Target entries are appended in definition (offset) order.
-        ldy     #0
-        lda     tmp3
-        sta     (tmp1),y
-        inc     tmp1
-        bne     conv_next
-        inc     tmp1+1
-
 conv_next:
         clc
         lda     move_source
@@ -1142,13 +1116,11 @@ conv_copied:
         sta     mc_tables_end+1
         sec
         lda     mc_tables_end
-        sbc     mc_order_bytes
+        sbc     mc_label_limit
         sta     mc_label_order_base
         lda     mc_tables_end+1
-        sbc     mc_order_bytes+1
+        sbc     #0
         sta     mc_label_order_base+1
-        lda     mc_target_count
-        sta     mc_label_order_count
 
         ; The parser memory now starts after the converted tables.
         lda     mc_tables_end
