@@ -2432,7 +2432,6 @@ mc_fix_overflow:
 
 mc_gen_init_labels:
         ldx     #0
-        lda     #$FF
 mc_gen_init_loop:
         cpx     label_count
         beq     mc_gen_init_done
