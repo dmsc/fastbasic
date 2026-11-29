@@ -145,18 +145,15 @@ mc_peep_run:
         ; action subset only for programs that fit comfortably below the
         ; threshold until the gap-buffer rewrite lands.
         sec
-        lda     mc_ir_end
-        sbc     #<__HEAP_RUN__
-        sta     tmp1
         lda     mc_ir_end+1
         sbc     #>__HEAP_RUN__
         sta     tmp1+1
         lda     #0
         sta     mc_actions_ok
-        lda     tmp1
-        cmp     #<2048
+        ; The heap and threshold are page aligned, so only the high byte
+        ; decides whether the IR is below 2048 bytes.
         lda     tmp1+1
-        sbc     #>2048
+        cmp     #>2048
         bcs     :+
         lda     #1
         sta     mc_actions_ok
@@ -214,7 +211,7 @@ mc_run_phase:
 item_loop:
         cmp     #IR_END
         bne     :+
-        jmp     phase_done
+        rts
 :       cmp     #IR_LABEL
         beq     reset_state
         cmp     #IR_TOKEN
@@ -241,7 +238,6 @@ try_rule:
         lda     mc_rule_flags,x
         and     #$04            ; unsupported capture
         bne     next_rule
-        stx     mc_m_rule
         jsr     mc_match_rule
         bcc     next_rule
         jmp     matched
@@ -274,8 +270,6 @@ seek:
         ldx     mc_m_start+1
         jsr     mc_walk_seek
         jmp     item_loop
-phase_done:
-        rts
 
 ;----------------------------------------------------------------------
 ; Rebuild the label-reference table from the IR after peephole.  Label
@@ -301,7 +295,7 @@ rebuild_ref_loop:
         cmp     #$FF
         bne     :+
         jmp     rebuild_ref_next
-:
+:       sta     tmp2
 
         ; capacity check
         lda     mc_ref_count
@@ -313,8 +307,6 @@ rebuild_ref_loop:
 :
 
         ; patch = mc_w_off + 1 + label operand offset
-        lda     mc_tok_label_offset,x
-        sta     tmp2
         lda     #0
         sta     tmp2+1
         clc
