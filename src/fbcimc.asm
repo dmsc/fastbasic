@@ -283,10 +283,6 @@ mc_compiler_start:
         beq     :+
         jmp     mc_data_error
 :       jsr     mc_reloc_data
-        lda     mc_gen_err
-        beq     :+
-        jmp     mc_data_error
-:
 .endif
 .ifdef MC_RUN_PASSES
         jsr     mc_const_prop
