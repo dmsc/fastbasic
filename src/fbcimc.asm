@@ -176,7 +176,9 @@ mc_target_bytes = mc_scan_end
 mc_total_bytes: .res    2
 mc_patch:       .res    2
 mc_label_order_count: .res 1
+.ifndef MC_WRITE_XEX
 mc_global_labels: .res 1
+.endif
 .ifdef MC_WRITE_XEX
 mc_xex_left:    .res    2
 ; mc_code_ptr is the staging pointer; mc_code_base is the final load address.
@@ -676,8 +678,10 @@ mc_file_error:
 ; Returns carry set when the converted tables do not fit in memory.
 ;----------------------------------------------------------------------
 mc_convert_labels:
+.ifndef MC_WRITE_XEX
         lda     label_count
         sta     mc_global_labels
+.endif
 .ifdef MC_DEBUG
         jsr     mc_debug_convert
 .endif
