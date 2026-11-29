@@ -39,7 +39,7 @@ clean:
 	$(Q)rm -f $(FASTBASIC_HOST_DEPS) $(FASTBASIC_TARGET_DEPS)
 	$(Q)rm -f $(MC_TOKEN_ENUMS) $(MC_TOKEN_DEFS) $(MC_FP_TOKEN_DEFS) $(MC_RULE_ASMS) $(MC_RULE_ASMS:.asm=.o) $(MC_FP_TOKEN_OBJS)
 	$(Q)rm -f $(MC_CODEGEN_ASM) $(MC_FP_CODEGEN_ASM) $(MC_CODEGEN_H) $(MC_FP_CODEGEN_H) $(MC_CODEGEN_OBJ) $(MC_FP_CODEGEN_OBJ)
-	$(Q)rm -f $(MC_COMP_OBJS) $(MC_COMP_OBJS:.o=.lst) $(MC_COMP_DUMP_OBJS) $(MC_COMP_DUMPFULL_OBJS) $(MC_COMP_XEXTEST_OBJS) $(MC_COMP_PARSE_OBJS) $(MC_COMP_DUMP_OBJS:.o=.lst) $(MC_COMP_DUMPFULL_OBJS:.o=.lst) $(MC_COMP_XEXTEST_OBJS:.o=.lst) $(MC_COMP_PARSE_OBJS:.o=.lst) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) build/bin/fbcimc-dump.xex build/bin/fbcimc-dumpfull.xex build/bin/fbcimc-xextest.xex build/bin/fbcimc-parse.xex
+	$(Q)rm -f $(MC_COMP_OBJS) $(MC_COMP_OBJS:.o=.lst) $(MC_SHIM_OBJS:.o=.lst) $(MC_COMP_DUMP_OBJS) $(MC_COMP_DUMPFULL_OBJS) $(MC_COMP_XEXTEST_OBJS) $(MC_COMP_PARSE_OBJS) $(MC_COMP_DUMP_OBJS:.o=.lst) $(MC_COMP_DUMPFULL_OBJS:.o=.lst) $(MC_COMP_XEXTEST_OBJS:.o=.lst) $(MC_COMP_PARSE_OBJS:.o=.lst) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) build/bin/fbcimc-dump.xex build/bin/fbcimc-dumpfull.xex build/bin/fbcimc-xextest.xex build/bin/fbcimc-parse.xex
 	$(Q)rm -f $(MC_COMP_FP_OBJS) $(MC_COMP_FP_OBJS:.o=.lst) $(MC_FP_RULE_OBJS)
 	$(Q)rm -f $(MC_DEBUG_DUMP_OBJS) $(MC_DEBUG_DUMP_OBJS:.o=.lst) $(MC_DEBUG_DUMPFULL_OBJS) $(MC_DEBUG_DUMPFULL_OBJS:.o=.lst)
 	$(Q)rm -f $(MC_UNIT_XEX) $(MC_UNIT_OBJS) $(MC_UNIT_OBJS:.o=.lst)
