@@ -2294,7 +2294,6 @@ mc_calc_old_end:
 
 ; Move [old_end, tables_end) up by delta.
 mc_move_tail_up:
-        jsr     mc_calc_old_end
         ; absolute source = __HEAP_RUN__ + old_end
         clc
         lda     mc_m_old_end
@@ -2327,7 +2326,6 @@ mc_move_tail_up:
 
 ; Move [old_end, tables_end) down by tmp3 bytes.
 mc_move_tail_down:
-        jsr     mc_calc_old_end
         clc
         lda     mc_m_old_end
         adc     #<__HEAP_RUN__
