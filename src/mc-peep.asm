@@ -1071,11 +1071,9 @@ mc_label_target_ptr:
 ; mc_ret_new is the new label number, or $FF for RET.
 mc_retarget_info:
         lda     mc_cap_lo
-        sta     mc_ret_label
         cmp     label_count
-        bcc     :+
-        jmp     retarget_no
-:       jsr     mc_label_target_ptr
+        bcs     retarget_no
+        jsr     mc_label_target_ptr
         ldy     #0
         lda     (tmp1),y
         sta     mc_ret_off
@@ -1084,31 +1082,19 @@ mc_retarget_info:
         sta     mc_ret_off+1
         iny
         lda     (tmp1),y
-        beq     :+
-        jmp     retarget_no
-:
-        ; offset must be inside the IR
-        sec
-        lda     mc_ir_end
-        sbc     #<__HEAP_RUN__
-        sta     tmp2
-        lda     mc_ir_end+1
-        sbc     #>__HEAP_RUN__
-        sta     tmp2+1
+        bne     retarget_no
+        ; Convert the target offset to an absolute pointer, then bound it.
         lda     mc_ret_off
-        cmp     tmp2
-        lda     mc_ret_off+1
-        sbc     tmp2+1
-        bcc     :+
-        jmp     retarget_no
-:
-        clc
-        lda     mc_ret_off
-        adc     #<__HEAP_RUN__
         sta     tmp1
         lda     mc_ret_off+1
+        clc
         adc     #>__HEAP_RUN__
         sta     tmp1+1
+        lda     tmp1
+        cmp     mc_ir_end
+        lda     tmp1+1
+        sbc     mc_ir_end+1
+        bcs     retarget_no
         ldy     #0
         lda     (tmp1),y
         cmp     #TOK_RET
