@@ -1031,17 +1031,6 @@ action_print_color_num:
         sta     mc_state_color_pending
         jmp     action_keep
 
-; TOK_BYTE_POKE PRINT_COLOR in the print-char phase.
-action_print_color:
-        lda     mc_state_color_pending
-        beq     :+
-        lda     #0
-        sta     mc_state_color_pending
-        jmp     action_keep
-:       lda     #$FF
-        sta     mc_state_color
-        jmp     action_keep
-
 ;;; NUM x NUM_POKE a NUM y NUM_POKE b, with equal low bytes: drop NUM y.
 action_num_poke_dedup:
         clc
@@ -1327,19 +1316,6 @@ action_poke_byte_const:
         sec
         rts
 
-; BYTE x SADDR <span> POKE -> <span> BYTE_POKE x
-action_poke_byte:
-        jsr     action_append_span
-        bcs     :+
-        jmp     action_fail
-:
-        lda     #TOK_BYTE_POKE
-        jsr     mc_emit_byte
-        lda     mc_cap_lo
-        jsr     mc_emit_byte
-        sec
-        rts
-
 ; NUM x SADDR <span> POKE -> <span> NUM_POKE x
 action_poke_num:
         jsr     action_append_span
@@ -1437,14 +1413,14 @@ mc_action_rules:
 mc_action_handlers:
         .word action_fail, action_expand_byte, action_expand_1
         .word action_expand_0, action_shorten_byte, action_add_num
-        .word action_sub_neg, action_poke_byte_const, action_poke_byte
+        .word action_sub_neg, action_poke_byte_const, action_poke_byte_const
         .word action_poke_num, action_for_var, action_neg
         .word action_ushl, action_shl8, action_sub, action_put
         .word action_and, action_or, action_xor, action_comp0
         .word action_gt_not, action_lt_not, action_mul
         .word action_div, action_mod, action_iochn_call
         .word action_iochn_num, action_iochn, action_main_color_num
-        .word action_main_color, action_print_color_num, action_print_color
+        .word action_main_color, action_print_color_num, action_main_color
         .word action_num_poke_dedup, action_peek, action_str_idx
         .word action_retarget_jump, action_retarget_cjump
         .word action_retarget_cnjump, action_num_cnjump, action_num_cjump
