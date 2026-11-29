@@ -393,39 +393,29 @@ xit:    rts
         ; data.  Only touch the two length bytes when a real marker is
         ; present, otherwise the last two data bytes are zeroed.
         jsr     get_codep
-        sta     tmp1
-        stx     tmp1+1
         sec
-        lda     tmp1
         sbc     #3
         sta     tmp2
-        lda     tmp1+1
+        txa
         sbc     #0
         sta     tmp2+1
         ldy     #0
-        lda     (tmp2), y
+        lda     (tmp2),y
         cmp     #TOK_DATA
         bne     no_marker
         iny
-        lda     (tmp2), y
+        lda     (tmp2),y
         cmp     #$FF
         bne     no_marker
         iny
-        lda     (tmp2), y
+        lda     (tmp2),y
         cmp     #$FF
         bne     no_marker
-        sec
-        lda     tmp1
-        sbc     #2
-        sta     tmp2
-        lda     tmp1+1
-        sbc     #0
-        sta     tmp2+1
+        ; Y is two and tmp2 still points at the marker token.
         lda     #0
-        ldy     #0
-        sta     (tmp2), y
-        iny
-        sta     (tmp2), y
+        sta     (tmp2),y
+        dey
+        sta     (tmp2),y
 no_marker:
         clc
 .endif
