@@ -222,12 +222,10 @@ mc_compiler_start:
         sta     mc_return_stack
 
         lda     #0
-        sta     mc_len
-        sta     mc_len+1
-        sta     mc_have_line
-        sta     mc_eof
-        sta     mc_io_error
-        sta     mc_input_iocb
+        ldx     #5
+:       sta     mc_len,x
+        dex
+        bpl     :-
 
         ; The linker addresses the IR at __HEAP_RUN__, so labels are stored
         ; relative to that base.  The command-line compiler uses reloc_addr;
