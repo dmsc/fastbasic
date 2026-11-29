@@ -1750,6 +1750,13 @@ mc_code_addr:
         pla
         rts
 
+; Emit both bytes of a relocated code address.
+mc_emit_code_addr:
+        jsr     mc_code_addr
+        jsr     mc_emit_code
+        txa
+        jmp     mc_emit_code
+
 ; Emit a template.  A/X = address; the first byte is the data length and the
 ; following bytes are emitted in order.
 ; Emit a generated template.  A/X = template address.  The format is a
@@ -2313,17 +2320,11 @@ mc_gen_code:
         lda     #$4C
         jsr     mc_emit_code
         lda     #10
-        jsr     mc_code_addr
-        jsr     mc_emit_code
-        txa
-        jsr     mc_emit_code
+        jsr     mc_emit_code_addr
         lda     #$6C
         jsr     mc_emit_code
         lda     #6
-        jsr     mc_code_addr
-        jsr     mc_emit_code
-        txa
-        jsr     mc_emit_code
+        jsr     mc_emit_code_addr
         lda     #0
         jsr     mc_emit_code
         lda     #0
@@ -2384,17 +2385,11 @@ mc_gen_usr_addr:
         lda     #$8D
         jsr     mc_emit_code
         lda     #8
-        jsr     mc_code_addr
-        jsr     mc_emit_code
-        txa
-        jsr     mc_emit_code
+        jsr     mc_emit_code_addr
         lda     #$8E
         jsr     mc_emit_code
         lda     #9
-        jsr     mc_code_addr
-        jsr     mc_emit_code
-        txa
-        jsr     mc_emit_code
+        jsr     mc_emit_code_addr
         lda     #$A9
         jsr     mc_emit_code
         lda     #2
@@ -2434,10 +2429,7 @@ mc_gen_usr_call:
         lda     #$8D
         jsr     mc_emit_code
         lda     #6
-        jsr     mc_code_addr
-        jsr     mc_emit_code
-        txa
-        jsr     mc_emit_code
+        jsr     mc_emit_code_addr
         lda     #$A9
         jsr     mc_emit_code
         lda     mc_src_hi
@@ -2445,17 +2437,11 @@ mc_gen_usr_call:
         lda     #$8D
         jsr     mc_emit_code
         lda     #7
-        jsr     mc_code_addr
-        jsr     mc_emit_code
-        txa
-        jsr     mc_emit_code
+        jsr     mc_emit_code_addr
         lda     #$6C
         jsr     mc_emit_code
         lda     #8
-        jsr     mc_code_addr
-        jsr     mc_emit_code
-        txa
-        jsr     mc_emit_code
+        jsr     mc_emit_code_addr
         jmp     mc_gen_next
 .ifdef FASTBASIC_FP
 mc_gen_float:
