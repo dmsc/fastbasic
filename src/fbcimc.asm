@@ -1861,7 +1861,7 @@ mc_repl_read_word:
         adc     #1
         jsr     mc_code_operand
         sta     tmp3
-        jmp     mc_data_lookup
+        jmp     mc_data_lookup_range
 
 mc_repl_lo_reloc:
         jsr     mc_repl_read_word
@@ -2238,27 +2238,32 @@ mc_cstr_overflow:
 mc_cstr_scan_done:
         rts
 
-; Relocate tmp2/tmp3 if they point at a DATA block.
+; Relocate tmp2/tmp3 if they refer to a DATA block.  Raw DATA bytes use the
+; exact-label entry point: arbitrary bytes inside a block must not be mistaken
+; for pointers.  Generated code uses the range entry point because expressions
+; such as ADR(array)+2 legitimately produce interior addresses.
 mc_data_lookup:
+        ldy     #0
+        jmp     mc_data_lookup_common
+mc_data_lookup_range:
+        ldy     #1
+mc_data_lookup_common:
         lda     mc_data_map_count
         beq     mc_data_lookup_ret
-        lda     tmp2
-        sta     mc_src_lo
-        lda     tmp3
-        sta     mc_src_hi
         ldx     #0
 mc_data_lookup_loop:
         cpx     mc_data_map_count
         beq     mc_data_lookup_ret
-        ; Candidate must be at or above the block start.
-        lda     tmp3
-        cmp     mc_data_src_hi,x
-        bcc     mc_data_lookup_next
-        bne     :+
         lda     tmp2
         cmp     mc_data_src_lo,x
-        bcc     mc_data_lookup_next
-:       ; delta = candidate - block start
+        bne     mc_data_lookup_range_check
+        lda     tmp3
+        cmp     mc_data_src_hi,x
+        beq     mc_data_lookup_exact
+mc_data_lookup_range_check:
+        tya
+        beq     mc_data_lookup_next
+        ; Subtract the block start; carry is clear for candidates below it.
         sec
         lda     tmp2
         sbc     mc_data_src_lo,x
@@ -2266,12 +2271,19 @@ mc_data_lookup_loop:
         lda     tmp3
         sbc     mc_data_src_hi,x
         sta     mc_data_orig_len
-        ; delta must be below the block length.
+        bcc     mc_data_lookup_next
+        ; Delta must be below the block length.
         lda     mc_data_copy_len
         cmp     mc_data_len_lo,x
         lda     mc_data_orig_len
         sbc     mc_data_len_hi,x
         bcs     mc_data_lookup_next
+        jmp     mc_data_lookup_reloc
+mc_data_lookup_exact:
+        lda     #0
+        sta     mc_data_copy_len
+        sta     mc_data_orig_len
+mc_data_lookup_reloc:
         clc
         lda     mc_data_dst_lo,x
         adc     mc_data_copy_len

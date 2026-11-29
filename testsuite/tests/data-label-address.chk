@@ -1,0 +1,5 @@
+Name: DATA label address relocation
+Test: run-cross fp mcfp mc
+Output:
+1
+99,100
