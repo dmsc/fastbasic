@@ -106,7 +106,7 @@ ATR=build/fastbasic.atr
 ZIPFILE=build/fastbasic.zip
 PROGS=build/bin/fb.xex build/bin/fbi.xex build/bin/fbcb.xex build/bin/fbcib.xex \
       build/bin/fbci.xex build/bin/fbc.xex
-# Compiler paths used before the MC/bytecode rename.  Keep clean exhaustive.
+# Removed outputs from earlier layouts.  Keep clean exhaustive.
 STALE_PROGS=build/bin/fbcimc.xex build/bin/fbcmc.xex
 STALE_DISK=build/disk/fbci.com
 
@@ -155,6 +155,11 @@ SAMPLE_INT_BAS=\
 SAMPLE_BAS=$(SAMPLE_INT_BAS) $(SAMPLE_FP_BAS)
 SAMPLE_X_BAS=$(SAMPLE_FP_BAS:fp/%=%) $(SAMPLE_INT_BAS:int/%=%)
 
+# Compiled sample programs are no longer shipped; users compile the .BAS
+# sources themselves.  Keep the old outputs in the clean list.
+SAMPLE_DISK_COM=$(SAMPLE_X_BAS:%.bas=build/disk/%.com)
+STALE_DISK += $(SAMPLE_DISK_COM)
+
 # Output files inside the ATR
 FILES=\
     build/disk/fb.com \
@@ -165,7 +170,6 @@ FILES=\
     build/disk/startup.bat \
     build/disk/help.txt \
     $(SAMPLE_X_BAS:%=build/disk/%) \
-    $(SAMPLE_X_BAS:%.bas=build/disk/%.com) \
 
 # BW-DOS files to copy inside the ATR
 DOSDIR=disk/dos/
