@@ -324,19 +324,7 @@ mc_cp_run:
         sta     mc_cp_prev_tok
 
         jsr     mc_walk_first
-cp_scan_loop:
-        cmp     #IR_END
-        bne     :+
-        jmp     cp_scan_done
-:       cmp     #IR_LABEL
-        beq     cp_scan_label
-        cmp     #IR_TOKEN
-        beq     cp_scan_token
-        jmp     cp_scan_next
-cp_scan_label:
-        lda     #$FF
-        sta     mc_cp_prev_tok
-        jmp     cp_scan_next
+        jmp     cp_scan_loop
 cp_scan_token:
         jsr     mc_cp_is_barrier
         bcc     :+
@@ -414,15 +402,22 @@ cp_scan_advance:
 cp_scan_next:
         jsr     mc_walk_next
         jmp     cp_scan_loop
+cp_scan_label:
+        lda     #$FF
+        sta     mc_cp_prev_tok
+        jmp     cp_scan_next
+; Dispatch beside the loop exits so both conditional branches stay in range.
+cp_scan_loop:
+        beq     cp_scan_done
+        bmi     cp_scan_label
+        jmp     cp_scan_token
 cp_scan_done:
 
         ; Rewrite eligible plain reads into constants.
         jsr     mc_walk_first
 cp_rewrite_loop:
-        cmp     #IR_END
         beq     cp_rewrite_done
-        cmp     #IR_TOKEN
-        bne     cp_rewrite_next
+        bmi     cp_rewrite_next
         lda     mc_w_tok
         cmp     #TOK_VAR_LOAD
         beq     cp_rewrite_read

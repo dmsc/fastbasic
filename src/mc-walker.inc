@@ -22,7 +22,7 @@
 MC_WALKER_INC = 1
 
 IR_TOKEN = 1
-IR_LABEL = 2
+IR_LABEL = 128
 IR_END = 0
 
 .endif

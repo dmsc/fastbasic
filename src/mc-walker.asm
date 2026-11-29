@@ -23,11 +23,12 @@
 ; Presents the IR as a stream of IR_TOKEN, IR_LABEL and IR_END items.
 ; The walker state is in zero page and can be saved/restored by copying it.
 ;
-; Item return values (A, Z=1 only for IR_END):
-;   IR_TOKEN = 1   token at mc_w_ptr, operands follow
-;   IR_LABEL = 2   label target; mc_w_label is the parser label number
-;   IR_END   = 0   end of IR
+; Item return values in A, with flags valid for immediate dispatch:
+;   IR_TOKEN = 1   token at mc_w_ptr, operands follow; Z=0, N=0
+;   IR_LABEL = 128 label target; mc_w_label is the parser label number; Z=0, N=1
+;   IR_END   = 0   end of IR; Z=1, N=0
 ;
+; Use BEQ for IR_END and BMI for IR_LABEL; otherwise the item is IR_TOKEN.
 ; While IR_TOKEN is current, mc_w_tok/mc_w_ptr/mc_w_off point at the token.
 ; The next call advances over the token and its operands first.
 
@@ -324,7 +325,7 @@ mc_check_end:
         ldy     #0
         lda     (mc_w_ptr),y
         sta     mc_w_tok
-        lda     #1
+        lda     #IR_TOKEN
         sta     mc_w_have
         rts
 

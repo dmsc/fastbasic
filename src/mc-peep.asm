@@ -209,13 +209,8 @@ mc_run_phase:
         sta     mc_state_ioch_pending
         jsr     mc_walk_first
 item_loop:
-        cmp     #IR_END
-        bne     :+
-        rts
-:       cmp     #IR_LABEL
-        beq     reset_state
-        cmp     #IR_TOKEN
-        bne     next_item
+        beq     peep_done
+        bmi     reset_state
         jsr     mc_save_walk
         ldx     mc_w_tok
         lda     mc_first_start,x
@@ -283,14 +278,9 @@ mc_rebuild_refs:
         sta     mc_ref_count
         sta     mc_ref_count+1
         jsr     mc_walk_first
-rebuild_ref_loop:
-        cmp     #IR_END
-        bne     :+
-        jmp     rebuild_ref_done
-:       cmp     #IR_TOKEN
-        beq     :+
-        jmp     rebuild_ref_next
-:       ldx     mc_w_tok
+        jmp     rebuild_ref_loop
+rebuild_ref_token:
+        ldx     mc_w_tok
         lda     mc_tok_label_offset,x
         cmp     #$FF
         bne     :+
@@ -383,6 +373,11 @@ rebuild_ref_done:
 rebuild_ref_overflow:
         sec
         rts
+; Dispatch beside the loop exits so both conditional branches stay in range.
+rebuild_ref_loop:
+        beq     rebuild_ref_done
+        bmi     rebuild_ref_next
+        jmp     rebuild_ref_token
 .export mc_rebuild_refs
 
 ;----------------------------------------------------------------------
@@ -1710,10 +1705,9 @@ match_literal:
         beq     :++
         jmp     match_fail
 :       jsr     mc_walk_next
-        cmp     #IR_TOKEN
-        beq     :+
-        jmp     match_fail
-:       lda     mc_m_tmp
+        beq     match_not_item
+        bmi     match_not_item
+        lda     mc_m_tmp
         cmp     mc_w_tok
         beq     :+
         jmp     match_fail
@@ -1760,13 +1754,16 @@ match_c:
         sta     mc_cap_hi,x
         jmp     match_loop
 
+; Shared long-branch target for matcher item rejections.
+match_not_item:
+        jmp     match_fail
+
 match_L:
         jsr     mc_pat_slot
         jsr     mc_walk_next
-        cmp     #IR_LABEL
-        beq     :+
-        jmp     match_fail
-:       ldx     mc_m_tmp
+        beq     match_not_item
+        bpl     match_not_item
+        ldx     mc_m_tmp
         lda     #5
         sta     mc_cap_kind,x
         lda     mc_w_label
@@ -1813,10 +1810,9 @@ match_span:
         sta     mc_m_span_term
         jsr     mc_pat_fetch
         jsr     mc_walk_next
-        cmp     #IR_TOKEN
-        beq     :+
-        jmp     match_fail
-:       lda     mc_w_off
+        beq     match_not_item
+        bmi     match_not_item
+        lda     mc_w_off
         sta     mc_m_span_start
         lda     mc_w_off+1
         sta     mc_m_span_start+1
@@ -1845,9 +1841,8 @@ span_not_byte:
         jmp     match_fail
 span_not_put:
         jsr     mc_walk_next
-        cmp     #IR_TOKEN
-        beq     span_loop
-        jmp     match_fail
+        bpl     span_loop
+        jmp     match_not_item
 span_found:
         lda     mc_w_off
         sta     mc_m_span_end

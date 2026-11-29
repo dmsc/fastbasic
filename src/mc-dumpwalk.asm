@@ -51,13 +51,8 @@ ord_done:
         jsr     putc
         jsr     mc_walk_first
 walk_loop:
-        cmp     #IR_END
-        bne     :+
-        jmp     walk_done
-:       cmp     #IR_TOKEN
-        bne     :+
-        jmp     walk_token
-:
+        beq     walk_done
+        bpl     walk_token
         lda     #'L'
         jsr     putc
         lda     mc_w_label

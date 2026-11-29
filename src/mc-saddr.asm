@@ -81,19 +81,17 @@ mc_remove_saddr_saves:
         sta     mc_saddr_overflow
         sta     mc_saddr_live_state
         jsr     mc_walk_first
-saddr_loop:
-        cmp     #IR_END
-        bne     :+
+        jmp     saddr_loop
+; saddr_done is outside conditional-branch range from the loop.
+saddr_end:
         jmp     saddr_done
-:       cmp     #IR_LABEL
-        bne     :+
+saddr_loop:
+        beq     saddr_end
+        bpl     saddr_token
         lda     #0
         sta     mc_saddr_live_state
         jmp     saddr_next
-:       cmp     #IR_TOKEN
-        beq     :+
-        jmp     saddr_next
-:
+saddr_token:
         ; live=false tokens
         lda     mc_w_tok
         cmp     #TOK_POKE

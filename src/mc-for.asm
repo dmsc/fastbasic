@@ -354,12 +354,8 @@ for_next_jump:
 for_cleanup_markers:
         jsr     mc_walk_first
 for_cleanup_loop:
-        cmp     #IR_END
-        bne     :+
-        jsr     mc_sort_label_order
-        rts
-:       cmp     #IR_TOKEN
-        bne     for_cleanup_next
+        beq     for_cleanup_done
+        bmi     for_cleanup_next
         lda     mc_w_tok
         cmp     #TOK_FOR_VAR
         bne     for_cleanup_next
@@ -376,6 +372,9 @@ for_cleanup_loop:
         sta     mc_m_new_len
         jsr     mc_apply_rule
         jmp     for_cleanup_markers
+for_cleanup_done:
+        jsr     mc_sort_label_order
+        rts
 for_cleanup_next:
         jsr     mc_walk_next
         jmp     for_cleanup_loop
@@ -384,13 +383,9 @@ mc_for_rewrite:
 for_scan:
         jsr     mc_walk_first
 for_loop:
-        cmp     #IR_END
-        bne     :+
-        jmp     for_cleanup_markers
-:       cmp     #IR_TOKEN
-        beq     :+
-        jmp     for_next
-:       lda     mc_w_tok
+        beq     for_cleanup_markers
+        bmi     for_next
+        lda     mc_w_tok
         cmp     #TOK_FOR_VAR
         beq     for_candidate
 for_next:
@@ -418,10 +413,8 @@ for_candidate:
         sta     mc_for_marker+1
         ; VAR_ADDR v
         jsr     mc_walk_next
-        cmp     #IR_TOKEN
-        beq     :+
-        jmp     for_next
-:
+        beq     for_next
+        bmi     for_next
         lda     mc_w_tok
         cmp     #TOK_VAR_ADDR
         beq     :+
@@ -431,10 +424,8 @@ for_candidate:
         sta     mc_for_var
         ; init value token
         jsr     mc_walk_next
-        cmp     #IR_TOKEN
-        beq     :+
-        jmp     for_next
-:
+        beq     for_next
+        bmi     for_next
         lda     mc_w_tok
         cmp     #TOK_PUSH
         bne     for_val_regular
@@ -444,10 +435,9 @@ for_candidate:
         lda     #5
         sta     mc_for_prefix_len
         jsr     mc_walk_next
-        cmp     #IR_TOKEN
-        beq     :+
-        jmp     for_next
-:       lda     mc_w_tok
+        beq     for_next
+        bmi     for_next
+        lda     mc_w_tok
         cmp     #TOK_VAR_STORE_0
         beq     :+
         ; Plain PUSH followed by a complex init expression: the PUSH is the
@@ -482,10 +472,8 @@ for_val_set:
         sta     mc_for_value_tok
         ; VAR_STORE v
         jsr     mc_walk_next
-        cmp     #IR_TOKEN
-        beq     :+
-        jmp     for_next
-:
+        beq     for_not_token
+        bmi     for_not_token
         lda     mc_w_tok
         cmp     #TOK_VAR_STORE
         beq     :+
@@ -507,6 +495,10 @@ for_val_set:
         sta     mc_for_init_end+1
         jmp     for_init_done
 
+; Long-branch target for the early non-token lookaheads.
+for_not_token:
+        jmp     for_next
+
 for_init_complex:
         lda     #0
         sta     mc_for_value_tok
@@ -527,9 +519,8 @@ for_init_complex_loop:
         bne     :+
         jmp     for_next
 :       jsr     mc_walk_next
-        cmp     #IR_TOKEN
-        beq     for_init_complex_loop
-        jmp     for_next
+        bpl     for_init_complex_loop
+        jmp     for_not_token
 for_init_store:
         jsr     mc_for_varn0
         cmp     mc_for_var
@@ -556,18 +547,15 @@ for_init_addsub:
         jmp     for_init_done
 for_init_complex_next:
         jsr     mc_walk_next
-        cmp     #IR_TOKEN
-        beq     for_init_complex_loop
-        jmp     for_next
+        bpl     for_init_complex_loop
+        jmp     for_not_token
 for_init_done:
         ; constant or variable limit
         lda     #0
         sta     mc_for_limit_is_var
         jsr     mc_walk_next
-        cmp     #IR_TOKEN
-        beq     :+
-        jmp     for_next
-:
+        beq     for_not_token
+        bmi     for_not_token
         lda     mc_w_tok
         cmp     #TOK_VAR_LOAD
         beq     for_lim_var
@@ -618,11 +606,9 @@ for_lim_done:
         lda     #0
         sta     mc_for_step_is_var
         jsr     mc_walk_next
-        cmp     #IR_TOKEN
-        beq     :+
+        bpl     :+
         jmp     for_next
-:
-        lda     mc_w_tok
+:       lda     mc_w_tok
         cmp     #TOK_PUSH_1
         beq     for_step_p1
         cmp     #TOK_PUSH_BYTE
@@ -655,6 +641,9 @@ for_step_byte:
         sta     mc_for_step_val+1
         jmp     for_step_done
 :       jmp     for_next
+; The later lookaheads share a second in-range trampoline.
+for_not_token_late:
+        jmp     for_next
 for_step_num:
         jsr     mc_for_word0
         lda     tmp2
@@ -667,10 +656,8 @@ for_step_num:
 for_step_done:
         ; FOR
         jsr     mc_walk_next
-        cmp     #IR_TOKEN
-        beq     :+
-        jmp     for_next
-:
+        beq     for_not_token_late
+        bmi     for_not_token_late
         lda     mc_w_tok
         cmp     #TOK_FOR
         beq     :+
@@ -678,10 +665,8 @@ for_step_done:
 :
         ; CNJUMP exit label
         jsr     mc_walk_next
-        cmp     #IR_TOKEN
-        beq     :+
-        jmp     for_next
-:
+        beq     for_not_token_late
+        bmi     for_not_token_late
         lda     mc_w_tok
         cmp     #TOK_CNJUMP
         beq     :+
@@ -699,12 +684,10 @@ for_step_done:
         ; loop first.
 for_find_next:
         jsr     mc_walk_next
-        cmp     #IR_END
+        bmi     for_find_next
         bne     :+
         jmp     for_next
 :
-        cmp     #IR_TOKEN
-        bne     for_find_next
         lda     mc_w_tok
         jsr     mc_for_check_store
         bcc     :+
@@ -739,11 +722,9 @@ for_have_next:
         sta     mc_for_next_off+1
         ; CJUMP body label
         jsr     mc_walk_next
-        cmp     #IR_TOKEN
-        beq     :+
+        bpl     :+
         jmp     for_next
-:
-        lda     mc_w_tok
+:       lda     mc_w_tok
         cmp     #TOK_CJUMP
         beq     :+
         jmp     for_next
@@ -758,10 +739,8 @@ for_have_next:
         ; skip optional labels to the FOR_EXIT
 for_skip_exit_labels:
         jsr     mc_walk_next
-        cmp     #IR_LABEL
-        beq     for_skip_exit_labels
-        cmp     #IR_TOKEN
-        beq     :+
+        bmi     for_skip_exit_labels
+        bne     :+
         jmp     for_next
 :
         lda     mc_w_tok

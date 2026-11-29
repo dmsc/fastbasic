@@ -229,6 +229,36 @@ mc_test_start:
         sta     mc_test_actual
         jsr     expect_end
 
+        ; Every entry point returns the item kind in A with live flags:
+        ; Z=1 for END, N=1 for LABEL, and both clear for TOKEN.
+        jsr     mc_walk_first
+        beq     walker_fail
+        bmi     walker_fail
+
+        jsr     mc_walk_next
+        beq     walker_fail
+        bpl     walker_fail
+
+        jsr     mc_walk_next
+        beq     walker_fail
+        bmi     walker_fail
+
+        lda     #3
+        ldx     #0
+        jsr     mc_walk_seek
+        beq     walker_fail
+        bpl     walker_fail
+
+        jsr     mc_walk_next
+        beq     walker_fail
+        bmi     walker_fail
+
+        lda     #14
+        ldx     #0
+        jsr     mc_walk_seek
+        bne     walker_fail
+        bmi     walker_fail
+
         jmp     mc_test_pass
 
 ; Check the saved item, token, and offset.

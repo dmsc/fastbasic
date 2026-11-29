@@ -2248,17 +2248,13 @@ mc_gen_code:
         jsr     mc_emit_code
         jsr     mc_gen_init_labels
         jsr     mc_walk_first
+; TOKEN falls through; LABEL takes the long jump to its handler.
 mc_gen_loop:
-        cmp     #IR_END
         bne     :+
         jmp     mc_gen_done
-:       cmp     #IR_TOKEN
-        beq     mc_gen_token
-        cmp     #IR_LABEL
-        bne     :+
+:       bpl     :+
         jmp     mc_gen_label
-:       jsr     mc_walk_next
-        jmp     mc_gen_loop
+:
 mc_gen_token:
         ldx     mc_w_tok
         lda     mc_tok_tab_l,x

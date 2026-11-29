@@ -40,10 +40,8 @@
 mc_dump_items:
         jsr     mc_walk_first
 dump_item_loop:
-        cmp     #IR_END
         beq     dump_item_done
-        cmp     #IR_TOKEN
-        beq     dump_item_token
+        bpl     dump_item_token
         lda     #'L'
         jsr     putc
         lda     mc_w_label
