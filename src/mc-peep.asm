@@ -1790,8 +1790,6 @@ match_literal:
         jmp     match_loop
 
 match_w:
-        lda     #1
-        sta     mc_m_caps
         jsr     mc_pat_slot
         jsr     mc_operand_word
         ldx     mc_m_tmp
@@ -1804,8 +1802,6 @@ match_w:
         jmp     match_loop
 
 match_b:
-        lda     #1
-        sta     mc_m_caps
         jsr     mc_pat_slot
         jsr     mc_operand_byte
         ldx     mc_m_tmp
@@ -1818,8 +1814,6 @@ match_b:
         jmp     match_loop
 
 match_c:
-        lda     #1
-        sta     mc_m_caps
         jsr     mc_pat_slot
         jsr     mc_operand_word
         lda     tmp2+1
@@ -1835,8 +1829,6 @@ match_c:
         jmp     match_loop
 
 match_L:
-        lda     #1
-        sta     mc_m_caps
         jsr     mc_pat_slot
         jsr     mc_walk_next
         cmp     #IR_LABEL
@@ -1851,8 +1843,6 @@ match_L:
         sta     mc_cap_hi,x
         jmp     match_loop
 match_s:
-        lda     #1
-        sta     mc_m_caps
         jsr     mc_pat_slot
         ; The preceding literal must have been TOK_CSTRING.
         clc
@@ -1946,8 +1936,6 @@ span_found:
         jmp     match_loop
 
 match_v:
-        lda     #1
-        sta     mc_m_caps
         jsr     mc_pat_slot
         jsr     mc_operand_byte
         ldx     mc_m_tmp
@@ -1960,8 +1948,6 @@ match_v:
         jmp     match_loop
 
 match_l:
-        lda     #1
-        sta     mc_m_caps
         jsr     mc_pat_slot
         jsr     mc_operand_word
         ldx     mc_m_tmp
@@ -2032,6 +2018,8 @@ mc_pat_fetch:
 
 ; Fetch a capture slot number into mc_m_tmp.
 mc_pat_slot:
+        lda     #1
+        sta     mc_m_caps
         jsr     mc_pat_fetch
         sta     mc_m_tmp
         rts
