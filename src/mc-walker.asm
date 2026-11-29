@@ -256,14 +256,10 @@ walk_string:
         ; TOK_CSTRING, length byte, characters.
         ldy     #1
         lda     (mc_w_ptr),y
-        sta     tmp2
-        lda     #0
-        sta     tmp3
         clc
-        lda     tmp2
         adc     #2
         sta     tmp2
-        lda     tmp3
+        lda     #0
         adc     #0
         sta     tmp3
 
