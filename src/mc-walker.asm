@@ -342,7 +342,6 @@ mc_check_end:
         sta     mc_w_tok
         lda     #1
         sta     mc_w_have
-        lda     #IR_TOKEN
         rts
 
 walk_end:

@@ -119,7 +119,6 @@ mc_sv_tok:      .res    1
 mc_sv_have:     .res    1
 mc_sv_next:     .res    1
 mc_sv_label:    .res    1
-mc_sv_ir_len:   .res    2
 mc_cap_kind:    .res    8
 mc_cap_lo:      .res    8
 mc_cap_hi:      .res    8
@@ -1713,7 +1712,7 @@ mc_guard_handlers:
 ; Walker state save/restore.
 ;----------------------------------------------------------------------
 mc_save_walk:
-        ldy     #9
+        ldy     #7
 :       lda     mc_w_off,y
         sta     mc_sv_off,y
         dey
@@ -1721,7 +1720,7 @@ mc_save_walk:
         rts
 
 mc_restore_walk:
-        ldy     #9
+        ldy     #7
 :       lda     mc_sv_off,y
         sta     mc_w_off,y
         dey
