@@ -102,6 +102,7 @@ MC_PMGMODE  = MC_PMGBASE + 1
         .export         mc_repl_var_addr, mc_repl_var_addr_p1
         .export         mc_gen_cstring, mc_gen_usr_addr, mc_gen_usr_call
         .importzp       sptr, saddr, move_dest
+        .import         move_up
         .import         mc_walk_first, mc_walk_next
         .importzp       mc_w_tok, mc_w_ptr
         .importzp       mc_w_label
@@ -2117,48 +2118,9 @@ mc_copy_data_done:
 ; Copy mc_data_copy_len bytes from move_source to move_dest, backwards.
 ; Requires dest > source; used to move the IR and tables to high memory.
 mc_move_up:
-        clc
-        lda     move_source
-        adc     mc_data_copy_len
-        sta     tmp1
-        lda     move_source+1
-        adc     mc_data_copy_len+1
-        sta     tmp1+1
-        clc
-        lda     move_dest
-        adc     mc_data_copy_len
-        sta     tmp2
-        lda     move_dest+1
-        adc     mc_data_copy_len+1
-        sta     tmp2+1
-        lda     tmp1
-        bne     :+
-        dec     tmp1+1
-:       dec     tmp1
-        lda     tmp2
-        bne     :+
-        dec     tmp2+1
-:       dec     tmp2
-        ldy     #0
-mc_move_up_loop:
-        lda     (tmp1),y
-        sta     (tmp2),y
-        lda     tmp1
-        bne     :+
-        dec     tmp1+1
-:       dec     tmp1
-        lda     tmp2
-        bne     :+
-        dec     tmp2+1
-:       dec     tmp2
         lda     mc_data_copy_len
-        bne     :+
-        dec     mc_data_copy_len+1
-:       dec     mc_data_copy_len
-        lda     mc_data_copy_len
-        ora     mc_data_copy_len+1
-        bne     mc_move_up_loop
-        rts
+        ldx     mc_data_copy_len+1
+        jmp     move_up
 
 ; Copy CSTRING data in IR order after the DATA blocks.  Code generation sees
 ; the same order and advances mc_str_addr by one length byte plus characters.
