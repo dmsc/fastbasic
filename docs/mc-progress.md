@@ -1815,18 +1815,24 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
   removes the fixed `$4000` variable page and gives back the unused gap for
   programs whose code/data does not reach it.
 - After parsing, passes and CSTRING extraction, the IR and its retained
-  tables are moved to a page-aligned top of RAM.  Generated code then expands
-  from `__HEAP_RUN__` up to the moved IR page.  The label/fix/varref overlays
-  stay in CODE at `$4800`; they no longer limit generated code.
-- There is no fixed CODE staging constant.  The output limit is the free heap
-  below the moved IR (`IR_start - __HEAP_RUN__`), i.e. `MEMTOP` minus the
-  remaining IR/tables.  Code that reaches the IR page reports
-  `program too large for MC`.
-- JOYAS now compiles with FBC to a 6,575-byte XEX; its main chunk ends at
-  `$3995`, above the old `$3800` staging limit, and variables start at the
-  following page.  No runtime diagnostics appear in a short headless run.
-- Current maps: integer `CODE $3C8D`, `MCGEN $164C`, `BSS $0AB2`, `HEAP $9000`;
-  FP `CODE $3F21`, `MCGEN $1673`, `BSS $0AB3`, `HEAP $9600`.  Both full suites
-  pass 182/182; integer and FP XEX/CLI checks pass 46 each; corpus 14, parser
+  tables are moved to a page-aligned top of RAM.  Generated code uses the full
+  CODE segment from `bytecode_start` up to the two label/fix overlays at the
+  end of CODE; variable fixups use the freed heap below the IR.
+- The CODE output window is now the whole CODE segment minus the 1,280-byte
+  label/fix overlay: 14,881 bytes for FP MC and 14,221 bytes for INT MC.  The
+  old 3,408-byte FP limit was the immediate cause of the JOYAS failure.
+- JOYAS compiles with FBC to a 6,575-byte XEX; its main chunk ends at `$3995`,
+  above the old `$3800` staging limit, and variables start at the following
+  page.  No runtime diagnostics appear in a short headless run.
+- New regressions: `mc-large-code` (250 straight-line increments, code about
+  3.8 KB, above the old FP limit) and `mc-large-data` (1,800 DATA bytes with
+  small code).  The code-overflow XEX check now needs 700 one-line programs
+  to exceed the larger CODE window.
+- The command-line banner now reads "FastBasic Compiler" and the capacity
+  error reads "program too large", keeping the internal MC name out of
+  user-facing text.
+- Current maps: integer `CODE $3C8D`, `MCGEN $163C`, `BSS $0AB2`, `HEAP $9000`;
+  FP `CODE $3F21`, `MCGEN $1663`, `BSS $0AB3`, `HEAP $9600`.  Both full suites
+  pass 184/184; integer and FP XEX/CLI checks pass 46 each; corpus 14, parser
   139, peephole 46, FOR 17, constant propagation 3, and all eight unit binaries
   pass.

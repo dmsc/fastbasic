@@ -52,21 +52,25 @@
         .import         __MCGEN_RUN__, __MCGEN_SIZE__
         .import         __BSS_RUN__, __BSS_SIZE__
 
-MC_CODESTATE = $4800
+; Generated code uses the whole CODE segment up to its two fixed overlays.
+; The IR moves to the top of RAM, leaving the heap below it for varrefs.
+MC_CODESTATE = __MCTOK_RUN__ - 1280
 mc_label_code = MC_CODESTATE
 mc_fix_list = mc_label_code + 512
-MC_VARREFS = mc_fix_list + 768
-; One 2-byte entry per variable high byte.  Overflow is reported at runtime.
-MC_VARREFS_END = $6300
+MC_VARREFS = __HEAP_RUN__
+MC_CODE_MAX = MC_CODESTATE - bytecode_start
+mc_code_end = MC_CODESTATE
 MC_PMGBASE  = $A03D
 MC_PMGMODE  = MC_PMGBASE + 1
 
 .assert bytecode_start = __CODE_RUN__, lderror, "bytecode_start must start CODE"
+.assert mc_fix_list + 768 = __MCTOK_RUN__, lderror, "code overlays must end at MCTOK"
 .assert __CODE_RUN__ + __CODE_SIZE__ = __MCTOK_RUN__, lderror, "MCTOK must follow CODE"
 .assert __MCTPL_RUN__ + __MCTPL_SIZE__ = __MCGEN_RUN__, lderror, "MCGEN must follow MCTPL"
 .assert __MCGEN_RUN__ + __MCGEN_SIZE__ = __BSS_RUN__, lderror, "BSS must follow MCGEN"
 .assert __HEAP_RUN__ >= __BSS_RUN__ + __BSS_SIZE__, lderror, "HEAP overlaps BSS"
-.assert MC_VARREFS_END <= __CODE_RUN__ + __CODE_SIZE__, lderror, "code state exceeds CODE"
+.assert __CODE_SIZE__ >= MC_CODE_MAX, lderror, "CODE staging area too small"
+.assert MC_CODE_MAX >= 10, lderror, "MC output space is smaller than the preamble"
         .import         EXE_PRINT_TAB, EXE_PRINT_RTAB
         .import         EXE_MUL, EXE_DIV, EXE_MOD
         .import         EXE_COPY_STR, EXE_CAT_STR, EXE_CHR, EXE_CMP_STR, EXE_STR_IDX
@@ -454,7 +458,7 @@ err_io_msg:    .byte 10, "I/O error", $9B
 ; DOS filename interface, matching src/cmdline.bas.  Sparta-compatible DOS
 ; supplies successive names through CRNAME; otherwise each name is read from
 ; IOCB #0.  The filename buffer uses LBUFF while pass scratch is dead.
-banner_msg:    .byte 22, "FastBasic MC Compiler", $9B
+banner_msg:    .byte 19, "FastBasic Compiler", $9B
 compiling_msg: .byte 13, "Compiling...", $9B
 basic_prompt:  .byte 17, "BASIC  File Name "
 output_prompt: .byte 18, "Output  File Name "
@@ -1710,9 +1714,13 @@ mc_emit_code:
         sta     mc_emit_byte
         lda     mc_code_full
         bne     mc_emit_full_done
-        ; Check mc_code_ptr against the page-aligned IR base.
+        ; Check mc_code_ptr >= mc_code_end before storing.
         lda     mc_code_ptr+1
-        cmp     mc_ir_page
+        cmp     #>mc_code_end
+        bcc     mc_emit_store
+        bne     mc_emit_full
+        lda     mc_code_ptr
+        cmp     #<mc_code_end
         bcs     mc_emit_full
 mc_emit_store:
         lda     mc_code_ptr
@@ -1933,7 +1941,7 @@ mc_emit_var_hi:
         lda     tmp2
         sta     mc_src_lo
         lda     mc_var_ref_ptr+1
-        cmp     #>MC_VARREFS_END
+        cmp     mc_ir_page
         bcs     mc_var_ref_overflow
         lda     mc_var_ref_ptr
         sta     tmp1
@@ -1942,11 +1950,11 @@ mc_emit_var_hi:
         ldy     #0
         sec
         lda     mc_code_ptr
-        sbc     #<__HEAP_RUN__
+        sbc     #<bytecode_start
         sta     (tmp1),y
         iny
         lda     mc_code_ptr+1
-        sbc     #>__HEAP_RUN__
+        sbc     #>bytecode_start
         sta     (tmp1),y
         inc     mc_var_ref_ptr
         bne     :+
@@ -2363,9 +2371,9 @@ mc_reloc_done:
         rts
 
 mc_gen_code:
-        lda     #<__HEAP_RUN__
+        lda     #<bytecode_start
         sta     mc_code_ptr
-        lda     #>__HEAP_RUN__
+        lda     #>bytecode_start
         sta     mc_code_ptr+1
         lda     #0
         sta     mc_gen_err
@@ -2486,23 +2494,16 @@ mc_gen_usr_call:
         clc
         lda     mc_code_ptr
         adc     #13
-        sta     tmp1
+        sta     mc_src_lo
         lda     mc_code_ptr+1
         adc     #0
-        sta     tmp2
-        sec
-        lda     tmp1
-        sbc     #<__HEAP_RUN__
-        sta     tmp1
-        lda     tmp2
-        sbc     #>__HEAP_RUN__
-        sta     tmp2
+        sta     mc_src_hi
         clc
-        lda     tmp1
-        adc     mc_code_base
+        lda     mc_src_lo
+        adc     mc_data_len
         sta     mc_src_lo
-        lda     tmp2
-        adc     mc_code_base+1
+        lda     mc_src_hi
+        adc     mc_data_len+1
         sta     mc_src_hi
         lda     #$A9
         jsr     mc_emit_code
@@ -2588,15 +2589,15 @@ mc_add_fix:
         lda     #>mc_fix_list
         adc     tmp1+1
         sta     tmp1+1
-        ; Store the patch offset relative to the expansion base.
+        ; Store the patch offset relative to bytecode_start.
         sec
         lda     mc_code_ptr
-        sbc     #<__HEAP_RUN__
+        sbc     #<bytecode_start
         ldy     #0
         sta     (tmp1),y
         iny
         lda     mc_code_ptr+1
-        sbc     #>__HEAP_RUN__
+        sbc     #>bytecode_start
         sta     (tmp1),y
         iny
         lda     mc_fix_label
@@ -2639,12 +2640,12 @@ mc_gen_label:
         jsr     mc_label_code_ptr
         sec
         lda     mc_code_ptr
-        sbc     #<__HEAP_RUN__
+        sbc     #<bytecode_start
         ldy     #0
         sta     (tmp1),y
         iny
         lda     mc_code_ptr+1
-        sbc     #>__HEAP_RUN__
+        sbc     #>bytecode_start
         sta     (tmp1),y
         jmp     mc_gen_next
 
@@ -2687,10 +2688,10 @@ mc_gen_res_loop:
         ; Patch address = staging base + fix offset.
         clc
         lda     mc_fix_off
-        adc     #<__HEAP_RUN__
+        adc     #<bytecode_start
         sta     move_dest
         lda     mc_fix_off+1
-        adc     #>__HEAP_RUN__
+        adc     #>bytecode_start
         sta     move_dest+1
         ldy     #0
         lda     tmp2
@@ -2821,15 +2822,13 @@ mc_ir_no_room:
 
 ; Compute the page-aligned heap after CODE and patch variable high bytes.
 mc_finish_layout:
-        ; code_end = mc_code_base + (mc_code_ptr - __HEAP_RUN__).
+        ; code_end = mc_code_ptr + mc_data_len.
         clc
-        lda     mc_code_base
-        adc     mc_code_ptr
+        lda     mc_code_ptr
+        adc     mc_data_len
         sta     tmp1
-        lda     mc_code_base+1
-        adc     mc_code_ptr+1
-        sec
-        sbc     #>__HEAP_RUN__
+        lda     mc_code_ptr+1
+        adc     mc_data_len+1
         sta     tmp2
         lda     tmp2
         sta     mc_heap_page
@@ -2857,10 +2856,10 @@ mc_patch_var_loop:
         sta     tmp1+1
         clc
         lda     tmp1
-        adc     #<__HEAP_RUN__
+        adc     #<bytecode_start
         sta     tmp1
         lda     tmp1+1
-        adc     #>__HEAP_RUN__
+        adc     #>bytecode_start
         sta     tmp1+1
         ldy     #0
         lda     (tmp1),y
@@ -2953,15 +2952,13 @@ xex_write_start:
         jsr     putc
 
         ; Main chunk: runtime, DATA at bytecode_start, CODE at mc_code_base.
-        ; The end is mc_code_base + (mc_code_ptr - __HEAP_RUN__) - 1.
+        ; The end is (mc_code_ptr + mc_data_len) - 1.
         clc
-        lda     mc_code_base
-        adc     mc_code_ptr
+        lda     mc_code_ptr
+        adc     mc_data_len
         sta     xex_main_header+2
-        lda     mc_code_base+1
-        adc     mc_code_ptr+1
-        sec
-        sbc     #>__HEAP_RUN__
+        lda     mc_code_ptr+1
+        adc     mc_data_len+1
         sta     xex_main_header+3
         lda     xex_main_header+2
         bne     :+
@@ -3001,16 +2998,16 @@ xex_write_start:
 
         ; Staged generated code.
 xex_code_chunk:
-        lda     #<__HEAP_RUN__
+        lda     #<bytecode_start
         sta     move_source
-        lda     #>__HEAP_RUN__
+        lda     #>bytecode_start
         sta     move_source+1
         sec
         lda     mc_code_ptr
-        sbc     #<__HEAP_RUN__
+        sbc     #<bytecode_start
         sta     mc_xex_left
         lda     mc_code_ptr+1
-        sbc     #>__HEAP_RUN__
+        sbc     #>bytecode_start
         sta     mc_xex_left+1
         jsr     xex_write_bytes
 
@@ -3052,7 +3049,7 @@ xex_bytes_loop:
 
 ; Code-generation error messages in runtime counted-string format.
 xex_internal:  .byte 15, "internal error", $9B
-xex_too_large: .byte 25, "program too large for MC", $9B
+xex_too_large: .byte 18, "program too large", $9B
 xex_fix_full:  .byte 23, "too many branch fixups", $9B
 
 ; Main and interpreter chunk headers.  DATA is part of the main chunk.

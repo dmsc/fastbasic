@@ -384,12 +384,12 @@ run_case highlabels70 "$highlabel_src" "$highlabel_expect"
 
 code_overflow_src=
 i=0
-while [ "$i" -lt 600 ]; do
+while [ "$i" -lt 700 ]; do
     code_overflow_src="${code_overflow_src}? 1
 "
     i=$((i + 1))
 done
-run_error_case code-overflow "$code_overflow_src" "program too large for MC"
+run_error_case code-overflow "$code_overflow_src" "program too large"
 
 line255="'"
 i=0
@@ -417,7 +417,7 @@ while [ "$i" -lt 65 ]; do
 "
     i=$((i + 1))
 done
-run_error_case data-map-overflow "$data_overflow_src" "program too large for MC"
+run_error_case data-map-overflow "$data_overflow_src" "program too large"
 
 # Filename interface: command line, console fallback for one or both names,
 # implicit D:, and clean file-error exits.
