@@ -2851,12 +2851,9 @@ xex_write_start:
         sta     move_source
         lda     #>__RUNTIME_LOAD__
         sta     move_source+1
-        sec
-        lda     #<bytecode_start
-        sbc     #<__RUNTIME_LOAD__
+        lda     #<(bytecode_start - __RUNTIME_LOAD__)
         sta     mc_xex_left
-        lda     #>bytecode_start
-        sbc     #>__RUNTIME_LOAD__
+        lda     #>(bytecode_start - __RUNTIME_LOAD__)
         sta     mc_xex_left+1
         jsr     xex_write_bytes
 
