@@ -1700,13 +1700,11 @@ mc_restore_walk:
 ; Returns carry set when matched and the replacement is built.
 ;----------------------------------------------------------------------
 mc_match_rule:
-        stx     mc_m_tmp
         lda     mc_w_off
         sta     mc_m_start
         lda     mc_w_off+1
         sta     mc_m_start+1
 
-        ldx     mc_m_tmp
         lda     mc_rule_pat_lo,x
         sta     mc_m_pat
         lda     mc_rule_pat_hi,x
@@ -1726,19 +1724,7 @@ mc_match_rule:
         beq     :+
         jmp     match_fail
 :
-        lda     mc_w_off
-        sta     mc_m_last
-        lda     mc_w_off+1
-        sta     mc_m_last+1
-        lda     #0
-        sta     mc_m_caps
-        clc
-        lda     mc_w_ptr
-        adc     #1
-        sta     mc_m_op
-        lda     mc_w_ptr+1
-        adc     #0
-        sta     mc_m_op+1
+        jsr     mc_match_literal_state
 
 match_loop:
         lda     mc_m_pat_left
@@ -1764,6 +1750,23 @@ match_tab_hi:
         .byte   >(match_b-1), >(match_b-1), >(match_v-1), >(match_l-1)
         .byte   >(match_L-1), >(match_s-1), >(match_fail-1), >(match_span-1)
 
+; Record the token just consumed and reset per-literal capture state.
+mc_match_literal_state:
+        lda     mc_w_off
+        sta     mc_m_last
+        lda     mc_w_off+1
+        sta     mc_m_last+1
+        lda     #0
+        sta     mc_m_caps
+        clc
+        lda     mc_w_ptr
+        adc     #1
+        sta     mc_m_op
+        lda     mc_w_ptr+1
+        adc     #0
+        sta     mc_m_op+1
+        rts
+
 match_literal:
         sta     mc_m_tmp
         lda     mc_m_span_pending
@@ -1783,19 +1786,7 @@ match_literal:
         beq     :+
         jmp     match_fail
 :
-        lda     mc_w_off
-        sta     mc_m_last
-        lda     mc_w_off+1
-        sta     mc_m_last+1
-        lda     #0
-        sta     mc_m_caps
-        clc
-        lda     mc_w_ptr
-        adc     #1
-        sta     mc_m_op
-        lda     mc_w_ptr+1
-        adc     #0
-        sta     mc_m_op+1
+        jsr     mc_match_literal_state
         jmp     match_loop
 
 match_w:
