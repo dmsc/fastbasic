@@ -83,29 +83,15 @@ mc_for_exit_label: .res 1
 ;----------------------------------------------------------------------
 ; A = varn at operand 0 of the current token.
 mc_for_varn0:
-        clc
-        lda     mc_w_ptr
-        adc     #1
-        sta     tmp1
-        lda     mc_w_ptr+1
-        adc     #0
-        sta     tmp1+1
-        ldy     #0
-        lda     (tmp1),y
+        ldy     #1
+        lda     (mc_w_ptr),y
         rts
 
 ; A = varn at operand 1 of the current token (the destination of
 ; ADD_VAR_STORE/SUB_VAR_STORE).
 mc_for_varn1:
-        clc
-        lda     mc_w_ptr
-        adc     #2
-        sta     tmp1
-        lda     mc_w_ptr+1
-        adc     #0
-        sta     tmp1+1
-        ldy     #0
-        lda     (tmp1),y
+        ldy     #2
+        lda     (mc_w_ptr),y
         rts
 
 ; A = token; Z set when it is a direct store through varn operand 0.
@@ -174,18 +160,11 @@ mfcs_varn1:
 
 ; Read operand-0 word into tmp2/tmp3.
 mc_for_word0:
-        clc
-        lda     mc_w_ptr
-        adc     #1
-        sta     tmp1
-        lda     mc_w_ptr+1
-        adc     #0
-        sta     tmp1+1
-        ldy     #0
-        lda     (tmp1),y
+        ldy     #1
+        lda     (mc_w_ptr),y
         sta     tmp2
         iny
-        lda     (tmp1),y
+        lda     (mc_w_ptr),y
         sta     tmp3
         rts
 
