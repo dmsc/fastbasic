@@ -533,8 +533,7 @@ mc_get_filename:
 
         ; Call Sparta CRNAME at (DOSVEC)+3.  Its RTS returns to our caller.
         lda     DOSVEC
-        clc
-        adc     #ZCRNAME
+        adc     #(ZCRNAME - 1)
         sta     tmp1
         lda     DOSVEC+1
         adc     #0
@@ -847,7 +846,6 @@ conv_counted:
         lda     #$FE
         ldy     #2
         sta     (tmp2),y
-        clc
         lda     tmp2
         adc     #3
         sta     tmp2
@@ -930,7 +928,6 @@ conv_target:
         sta     mc_patch
         dey
         lda     (move_source),y
-        sec
         sbc     #>__HEAP_RUN__
         sta     mc_patch+1
 
@@ -1188,7 +1185,6 @@ next_item_data:
         sta     tmp2+1
         jmp     next_item_add
 next_item_data_add:
-        clc
         lda     tmp2
         adc     #3
         sta     tmp2
@@ -1199,8 +1195,7 @@ next_item_data_add:
 next_item_string:
         ldy     #1
         lda     (tmp3),y
-        clc
-        adc     #2
+        adc     #1
         sta     tmp2
         lda     #0
         sta     tmp2+1
@@ -1506,8 +1501,7 @@ mc_scan_loop:
 
 mc_found:
         lda     tmp1
-        clc
-        adc     #1
+        adc     #0
         sta     end_ptr
         lda     tmp1+1
         adc     #0
@@ -1940,7 +1934,6 @@ mc_data_fits:
 :
         ; Record the absolute address of the data bytes.  NUM operands keep
         ; these addresses even when a later pass moves the IR block.
-        clc
         lda     mc_w_ptr
         adc     #3
         sta     tmp2
@@ -2042,7 +2035,6 @@ mc_cstr_scan:
         bcs     mc_cstr_overflow
 
         lda     mc_w_ptr
-        clc
         adc     #1
         sta     move_source
         lda     mc_w_ptr+1
@@ -2498,7 +2490,6 @@ mc_gen_res_loop:
         lda     tmp3
         sta     (move_dest),y
         ; Advance the fix-list pointer by one three-byte entry.
-        clc
         lda     move_source
         adc     #3
         sta     move_source
