@@ -1888,13 +1888,10 @@ mc_emit_var_hi:
         lda     mc_var_ref_ptr+1
         sta     tmp1+1
         ldy     #0
-        sec
         lda     mc_code_ptr
-        sbc     #<bytecode_start
         sta     (tmp1),y
         iny
         lda     mc_code_ptr+1
-        sbc     #>bytecode_start
         sta     (tmp1),y
         inc     mc_var_ref_ptr
         bne     :+
@@ -2677,13 +2674,6 @@ mc_patch_var_loop:
         sta     tmp1
         iny
         lda     (move_source),y
-        sta     tmp1+1
-        clc
-        lda     tmp1
-        adc     #<bytecode_start
-        sta     tmp1
-        lda     tmp1+1
-        adc     #>bytecode_start
         sta     tmp1+1
         ldy     #0
         lda     (tmp1),y
