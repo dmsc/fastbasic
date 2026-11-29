@@ -2619,9 +2619,8 @@ mc_move_ir_to_top:
         sbc     mc_data_copy_len+1
         sta     mc_ir_page
         bcc     mc_ir_no_room
-        cmp     #>__HEAP_RUN__
+        cmp     #>(__HEAP_RUN__ + 1)
         bcc     mc_ir_no_room
-        beq     mc_ir_no_room
 
         lda     #<__HEAP_RUN__
         sta     move_source
