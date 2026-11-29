@@ -207,7 +207,6 @@ mc_fix_count:   .res    2
 mc_fix_label:   .res    1
 mc_fix_off:     .res    2
 mc_repl_arg:    .res    1
-mc_emit_byte:   .res    1
 mc_err_kind:    .res    1
 mc_src_lo:      .res    1
 mc_src_hi:      .res    1
@@ -1680,7 +1679,7 @@ mc_read_got:
 ; Other tokens are reported as unsupported.
 
 mc_emit_code:
-        sta     mc_emit_byte
+        pha
         lda     mc_gen_err
         bne     mc_emit_full_done
         ; Check mc_code_ptr >= mc_code_end before storing.
@@ -1697,7 +1696,7 @@ mc_emit_store:
         lda     mc_code_ptr+1
         sta     move_dest+1
         ldy     #0
-        lda     mc_emit_byte
+        pla
         sta     (move_dest),y
         inc     mc_code_ptr
         bne     :+
@@ -1709,6 +1708,7 @@ mc_emit_full:
         lda     #3
         sta     mc_err_kind
 mc_emit_full_done:
+        pla
         rts
 
 ; A = label number; tmp1 = address of its 2-byte code offset.
