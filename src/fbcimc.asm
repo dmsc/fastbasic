@@ -462,24 +462,8 @@ mc_open_input:
         lda     #<basic_prompt
         ldx     #>basic_prompt
         jsr     mc_get_filename
-        ldx     #$10
-        lda     #<mc_file_name
-        sta     ICBAL,x
-        lda     #>mc_file_name
-        sta     ICBAH,x
-        lda     #OPNIN
-        sta     ICAX1,x
-        lda     #0
-        sta     ICAX2,x
-        lda     #OPEN
-        sta     ICCOM,x
-        jsr     CIOV
-        cpy     #1
-        beq     :+
-        tya
-        jmp     mc_file_error
-:       lda     #$10
-        sta     mc_input_iocb
+        ldy     #OPNIN
+        jsr     mc_open_iocb
         rts
 
 ; Close IOCB #1 without changing the parser result in carry.
@@ -496,12 +480,22 @@ mc_open_output:
         lda     #<output_prompt
         ldx     #>output_prompt
         jsr     mc_get_filename
+        ldy     #OPNOT
+        jsr     mc_open_iocb
+        lda     #$10
+        sta     IOCHN
+        lda     #0
+        sta     IOERROR
+        rts
+
+; Open the filename in mc_file_name with access mode in Y.
+mc_open_iocb:
         ldx     #$10
         lda     #<mc_file_name
         sta     ICBAL,x
         lda     #>mc_file_name
         sta     ICBAH,x
-        lda     #OPNOT
+        tya
         sta     ICAX1,x
         lda     #0
         sta     ICAX2,x
@@ -510,12 +504,9 @@ mc_open_output:
         jsr     CIOV
         cpy     #1
         beq     :+
-        tya
         jmp     mc_file_error
 :       lda     #$10
-        sta     IOCHN
-        lda     #0
-        sta     IOERROR
+        sta     mc_input_iocb
         rts
 
 mc_close_output:
