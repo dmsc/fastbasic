@@ -368,8 +368,7 @@ for_cleanup_loop:
         bne     for_cleanup_next
         lda     mc_w_off
         sta     mc_m_start
-        clc
-        adc     #2
+        adc     #1
         sta     mc_m_end
         lda     mc_w_off+1
         sta     mc_m_start+1
@@ -400,9 +399,8 @@ for_next:
         jmp     for_loop
 
 for_skip_nested:
-        clc
         lda     mc_for_marker
-        adc     #2
+        adc     #1
         sta     tmp1
         lda     mc_for_marker+1
         adc     #0
@@ -455,9 +453,8 @@ for_candidate:
         cmp     mc_for_var
         beq     :+
         jmp     for_next
-:       clc
-        lda     mc_w_off
-        adc     #2
+:       lda     mc_w_off
+        adc     #1
         sta     mc_for_init_end
         lda     mc_w_off+1
         adc     #0
@@ -532,9 +529,8 @@ for_init_store:
         jsr     mc_for_varn0
         cmp     mc_for_var
         bne     for_init_complex_next
-        clc
         lda     mc_w_off
-        adc     #2
+        adc     #1
         sta     mc_for_init_end
         lda     mc_w_off+1
         adc     #0
@@ -544,9 +540,8 @@ for_init_addsub:
         jsr     mc_for_varn1
         cmp     mc_for_var
         bne     for_init_complex_next
-        clc
         lda     mc_w_off
-        adc     #3
+        adc     #2
         sta     mc_for_init_end
         lda     mc_w_off+1
         adc     #0

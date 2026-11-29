@@ -587,7 +587,6 @@ action_append_span:
         cmp     #32
         bcs     action_span_fail
         lda     mc_m_span_start
-        clc
         adc     #<__HEAP_RUN__
         sta     move_source
         lda     mc_m_span_start+1
@@ -1689,6 +1688,7 @@ match_tab_hi:
         .byte   >(match_L-1), >(match_s-1), >(match_fail-1), >(match_span-1)
 
 ; Record the token just consumed and reset per-literal capture state.
+; Both callers arrive with carry set by a successful token comparison.
 mc_match_literal_state:
         lda     mc_w_off
         sta     mc_m_last
@@ -1696,9 +1696,8 @@ mc_match_literal_state:
         sta     mc_m_last+1
         lda     #0
         sta     mc_m_caps
-        clc
         lda     mc_w_ptr
-        adc     #1
+        adc     #0
         sta     mc_m_op
         lda     mc_w_ptr+1
         adc     #0
@@ -1805,9 +1804,8 @@ match_s:
         sta     mc_cap_len,x
         lda     #6
         sta     mc_cap_kind,x
-        clc
         lda     mc_m_last
-        adc     #1
+        adc     #0
         sta     mc_cap_lo,x
         lda     mc_m_last+1
         adc     #0

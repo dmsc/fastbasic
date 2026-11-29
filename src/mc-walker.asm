@@ -244,7 +244,6 @@ walk_data:
         sta     tmp3
         jmp     walk_advance
 data_block:
-        clc
         lda     tmp2
         adc     #3
         sta     tmp2
@@ -257,8 +256,7 @@ walk_string:
         ; TOK_CSTRING, length byte, characters.
         ldy     #1
         lda     (mc_w_ptr),y
-        clc
-        adc     #2
+        adc     #1
         sta     tmp2
         lda     #0
         adc     #0

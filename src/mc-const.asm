@@ -222,8 +222,7 @@ cpv_adjacent:
         lda     mc_cp_prev_off
         sta     tmp1
         lda     mc_cp_prev_off+1
-        clc
-        adc     #>__HEAP_RUN__
+        adc     #(>__HEAP_RUN__ - 1)
         sta     tmp1+1
         ldy     #1
         lda     (tmp1),y
@@ -313,7 +312,6 @@ mc_cp_skip:
         rts
 mc_cp_run:
         jsr     mc_cp_clear
-        sec
         lda     mc_ir_end
         sbc     #<__HEAP_RUN__
         sta     mc_cp_prefix
@@ -455,9 +453,8 @@ cp_rewrite_read:
         sta     mc_m_end+1
         jsr     mc_apply_rule
         bcc     cp_rewrite_next
-        clc
         lda     mc_m_start
-        adc     #3
+        adc     #2
         tax
         lda     mc_m_start+1
         adc     #0
