@@ -123,97 +123,54 @@ mc_check_tok:
         jmp     mc_check_tok
 :       rts
 
-; Carry set if the current token stores to the variable limit being
-; rewritten; such loops must stay generic because the limit is captured at
-; FOR entry by the runtime.
-mc_for_check_limit_store:
-        lda     mc_w_tok
-        cmp     #TOK_CALL
-        beq     mfcls_call
-        cmp     #TOK_USR_CALL
-        beq     mfcls_call
-        lda     mc_for_limit_is_var
-        beq     mfcls_no
-        lda     mc_w_tok
-        jsr     mc_for_is_store0
-        beq     mfcls_check
-        cmp     #TOK_ADD_VAR_STORE
-        beq     mfcls_check_dest
-        cmp     #TOK_SUB_VAR_STORE
-        beq     mfcls_check_dest
-        jmp     mfcls_no
-mfcls_call:
-        ; A call can modify a variable limit/step through the callee.
+; Carry set if the current token can change either watched variable.  Calls
+; reject whenever either is variable; direct stores compare operand zero, and
+; ADD/SUB_VAR_STORE compare their destination operand.
+mc_for_check_store:
         lda     mc_for_limit_is_var
         ora     mc_for_step_is_var
-        beq     mfcls_no
-        sec
-        rts
-mfcls_no:
-        clc
-        rts
-mfcls_check:
-        jsr     mc_for_varn0
-        cmp     mc_for_limit_var
-        bne     mfcls_no
-        sec
-        rts
-mfcls_check_dest:
-        clc
-        lda     mc_w_ptr
-        adc     #2
-        sta     tmp1
-        lda     mc_w_ptr+1
-        adc     #0
-        sta     tmp1+1
-        ldy     #0
-        lda     (tmp1),y
-        cmp     mc_for_limit_var
-        bne     mfcls_no
-        sec
-        rts
-
-; Carry set if the current token can change the variable step.
-mc_for_check_step_store:
-        lda     mc_for_step_is_var
-        beq     mfcss_no
+        beq     mfcs_no
         lda     mc_w_tok
         cmp     #TOK_CALL
-        beq     mfcss_yes
+        beq     mfcs_yes
         cmp     #TOK_USR_CALL
-        beq     mfcss_yes
+        beq     mfcs_yes
         jsr     mc_for_is_store0
-        beq     mfcss_check
+        beq     mfcs_varn0
         cmp     #TOK_ADD_VAR_STORE
-        beq     mfcss_check_dest
+        beq     mfcs_varn1
         cmp     #TOK_SUB_VAR_STORE
-        beq     mfcss_check_dest
-mfcss_no:
+        beq     mfcs_varn1
+mfcs_no:
         clc
         rts
-mfcss_yes:
+mfcs_yes:
         sec
         rts
-mfcss_check:
+mfcs_varn0:
         jsr     mc_for_varn0
+        sta     tmp3
+        lda     mc_for_limit_is_var
+        beq     mfcs_step
+        lda     tmp3
+        cmp     mc_for_limit_var
+        beq     mfcs_yes
+mfcs_step:
+        lda     mc_for_step_is_var
+        beq     mfcs_no
+        lda     tmp3
         cmp     mc_for_step_var
-        bne     mfcss_no
-        sec
-        rts
-mfcss_check_dest:
-        clc
-        lda     mc_w_ptr
-        adc     #2
-        sta     tmp1
-        lda     mc_w_ptr+1
-        adc     #0
-        sta     tmp1+1
-        ldy     #0
-        lda     (tmp1),y
-        cmp     mc_for_step_var
-        bne     mfcss_no
-        sec
-        rts
+        beq     mfcs_yes
+        jmp     mfcs_no
+mfcs_varn1:
+        jsr     mc_for_varn1
+        sta     tmp3
+        lda     mc_for_limit_is_var
+        beq     mfcs_step
+        lda     tmp3
+        cmp     mc_for_limit_var
+        beq     mfcs_yes
+        jmp     mfcs_step
 
 ; Read operand-0 word into tmp2/tmp3.
 mc_for_word0:
@@ -834,11 +791,7 @@ for_find_next:
         cmp     #IR_TOKEN
         bne     for_find_next
         lda     mc_w_tok
-        jsr     mc_for_check_limit_store
-        bcc     :+
-        jmp     for_next
-:       lda     mc_w_tok
-        jsr     mc_for_check_step_store
+        jsr     mc_for_check_store
         bcc     :+
         jmp     for_next
 :       lda     mc_w_tok
