@@ -514,7 +514,7 @@ action_expand_byte:
         sta     mc_new_ir+1
         lda     #0
         sta     mc_new_ir+2
-        jmp     action_num_done
+        jmp     action_len3_done
 
 ; TOK_1 -> TOK_NUM 1
 action_expand_1:
@@ -523,7 +523,7 @@ action_expand_1:
         sta     mc_new_ir+1
         lda     #0
         sta     mc_new_ir+2
-        jmp     action_num_done
+        jmp     action_len3_done
 
 ; TOK_0 -> TOK_NUM 0
 action_expand_0:
@@ -532,7 +532,7 @@ action_expand_0:
         lda     #0
         sta     mc_new_ir+1
         sta     mc_new_ir+2
-action_num_done:
+action_len3_done:
         lda     #3
         sta     mc_m_new_len
         sec
@@ -549,10 +549,7 @@ action_add_num:
         sta     mc_new_ir+2
         lda     #1
         sta     mc_new_ir
-        lda     #3
-        sta     mc_m_new_len
-        sec
-        rts
+        jmp     action_len3_done
 
 ; TOK_NUM x TOK_SUB -> TOK_NUM (65536-x) TOK_ADD
 action_sub_neg:
@@ -637,10 +634,7 @@ action_neg:
         sta     mc_new_ir+2
         lda     #1
         sta     mc_new_ir
-        lda     #3
-        sta     mc_m_new_len
-        sec
-        rts
+        jmp     action_len3_done
 
 ; NUM x USHL -> NUM 2x
 action_ushl:
@@ -653,10 +647,7 @@ action_ushl:
         sta     mc_new_ir+2
         lda     #1
         sta     mc_new_ir
-        lda     #3
-        sta     mc_m_new_len
-        sec
-        rts
+        jmp     action_len3_done
 
 ; NUM x SHL8 -> NUM x*256
 action_shl8:
@@ -666,10 +657,7 @@ action_shl8:
         sta     mc_new_ir+1
         lda     mc_cap_lo
         sta     mc_new_ir+2
-        lda     #3
-        sta     mc_m_new_len
-        sec
-        rts
+        jmp     action_len3_done
 
 ; NUM x PUSH NUM y SUB -> NUM x-y
 action_sub:
@@ -682,10 +670,7 @@ action_sub:
         sta     mc_new_ir+2
         lda     #1
         sta     mc_new_ir
-        lda     #3
-        sta     mc_m_new_len
-        sec
-        rts
+        jmp     action_len3_done
 
 ; NUM x PUT -> BYTE_PUT x
 action_put:
@@ -720,10 +705,7 @@ action_xor:
 action_bit_done:
         lda     #1
         sta     mc_new_ir
-        lda     #3
-        sta     mc_m_new_len
-        sec
-        rts
+        jmp     action_len3_done
 
 ; NUM x COMP_0 -> NUM (x != 0)
 action_comp0:
@@ -738,10 +720,7 @@ action_comp0:
         sta     mc_new_ir+2
         lda     #1
         sta     mc_new_ir
-        lda     #3
-        sta     mc_m_new_len
-        sec
-        rts
+        jmp     action_len3_done
 
 ; NUM x GT L_NOT -> NUM (x+1) LT (with 32637 overflow special case)
 action_gt_not:
@@ -808,10 +787,7 @@ action_store_num:
         stx     mc_new_ir+2
         lda     #1
         sta     mc_new_ir
-        lda     #3
-        sta     mc_m_new_len
-        sec
-        rts
+        jmp     action_len3_done
 
 ; Compiler-only arithmetic wrappers.  These enter the runtime fixups after
 ; their interpreter-stack reads, so constant folding does not touch stack_l/h.
@@ -1172,10 +1148,7 @@ action_retarget_emit:
         sta     mc_new_ir+1
         lda     #0
         sta     mc_new_ir+2
-        lda     #3
-        sta     mc_m_new_len
-        sec
-        rts
+        jmp     action_len3_done
 :       tya
         sta     mc_new_ir
         lda     #1
@@ -1218,10 +1191,7 @@ action_num_cnjump:
         sta     mc_new_ir+1
         lda     #0
         sta     mc_new_ir+2
-        lda     #3
-        sta     mc_m_new_len
-        sec
-        rts
+        jmp     action_len3_done
 retarget_remove:
         lda     #0
         sta     mc_m_new_len
@@ -1239,10 +1209,7 @@ action_num_cjump:
         sta     mc_new_ir+1
         lda     #0
         sta     mc_new_ir+2
-        lda     #3
-        sta     mc_m_new_len
-        sec
-        rts
+        jmp     action_len3_done
 
 ; TOK_CSTRING s TOK_PRINT_STR -> BYTE_PUT chars, when s is short and
 ; the print color is known.
