@@ -514,10 +514,7 @@ action_expand_byte:
         sta     mc_new_ir+1
         lda     #0
         sta     mc_new_ir+2
-        lda     #3
-        sta     mc_m_new_len
-        sec
-        rts
+        jmp     action_num_done
 
 ; TOK_1 -> TOK_NUM 1
 action_expand_1:
@@ -526,10 +523,7 @@ action_expand_1:
         sta     mc_new_ir+1
         lda     #0
         sta     mc_new_ir+2
-        lda     #3
-        sta     mc_m_new_len
-        sec
-        rts
+        jmp     action_num_done
 
 ; TOK_0 -> TOK_NUM 0
 action_expand_0:
@@ -538,6 +532,7 @@ action_expand_0:
         lda     #0
         sta     mc_new_ir+1
         sta     mc_new_ir+2
+action_num_done:
         lda     #3
         sta     mc_m_new_len
         sec
