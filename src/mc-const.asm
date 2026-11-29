@@ -105,9 +105,8 @@ mc_cp_note_read:
         lda     mc_w_off+1
         sbc     mc_cp_prefix+1
         bcs     cpr_done
-        lda     mc_cp_read_lo,x
-        cmp     #$FF
-        bne     cpr_cmp
+        ; IR offsets are below $FF00, so the high byte identifies the
+        ; unset-read sentinel.
         lda     mc_cp_read_hi,x
         cmp     #$FF
         beq     cpr_set
@@ -284,13 +283,10 @@ mc_cp_eligible:
         lda     mc_cp_store_hi,x
         sbc     mc_cp_prefix+1
         bcs     cpe_no
-        lda     mc_cp_read_lo,x
-        cmp     #$FF
-        bne     :+
         lda     mc_cp_read_hi,x
         cmp     #$FF
         beq     cpe_yes
-:       lda     mc_cp_read_lo,x
+        lda     mc_cp_read_lo,x
         cmp     mc_cp_store_lo,x
         lda     mc_cp_read_hi,x
         sbc     mc_cp_store_hi,x
