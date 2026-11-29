@@ -207,7 +207,6 @@ mc_reloc_idx:   .res    2
 mc_str_addr:    .res    2
 mc_fix_count:   .res    2
 mc_fix_label:   .res    1
-mc_fix_off:     .res    2
 mc_repl_arg:    .res    1
 mc_err_kind:    .res    1
 mc_src_lo:      .res    1
@@ -2430,15 +2429,12 @@ mc_add_fix:
         lda     #>mc_fix_list
         adc     tmp1+1
         sta     tmp1+1
-        ; Store the patch offset relative to bytecode_start.
-        sec
-        lda     mc_code_ptr
-        sbc     #<bytecode_start
+        ; Store the absolute staging address to patch.
         ldy     #0
+        lda     mc_code_ptr
         sta     (tmp1),y
         iny
         lda     mc_code_ptr+1
-        sbc     #>bytecode_start
         sta     (tmp1),y
         iny
         lda     mc_fix_label
@@ -2500,10 +2496,10 @@ mc_gen_res_loop:
         beq     mc_gen_res_done
         ldy     #0
         lda     (move_source),y
-        sta     mc_fix_off
+        sta     move_dest
         iny
         lda     (move_source),y
-        sta     mc_fix_off+1
+        sta     move_dest+1
         iny
         lda     (move_source),y
         jsr     mc_label_code_ptr
@@ -2525,14 +2521,6 @@ mc_gen_res_loop:
         lda     (tmp1),y
         adc     mc_code_base+1
         sta     tmp3
-        ; Patch address = staging base + fix offset.
-        clc
-        lda     mc_fix_off
-        adc     #<bytecode_start
-        sta     move_dest
-        lda     mc_fix_off+1
-        adc     #>bytecode_start
-        sta     move_dest+1
         ldy     #0
         lda     tmp2
         sta     (move_dest),y
@@ -2540,16 +2528,13 @@ mc_gen_res_loop:
         lda     tmp3
         sta     (move_dest),y
         ; Advance the fix-list pointer by one three-byte entry.
-        inc     move_source
-        bne     :+
-        inc     move_source+1
-:       inc     move_source
-        bne     :+
-        inc     move_source+1
-:       inc     move_source
-        bne     :+
-        inc     move_source+1
-:
+        clc
+        lda     move_source
+        adc     #3
+        sta     move_source
+        lda     move_source+1
+        adc     #0
+        sta     move_source+1
         lda     mc_fix_count
         bne     :+
         dec     mc_fix_count+1
