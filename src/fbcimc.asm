@@ -844,9 +844,8 @@ conv_counted:
         lda     mc_scan_target+1
         sta     tmp2+1
         ldx     mc_label_limit
-        beq     :+
         lda     #$FE
-:       ldy     #2
+        ldy     #2
         sta     (tmp2),y
         clc
         lda     tmp2
@@ -1048,9 +1047,7 @@ conv_kind_type:
 
 conv_copy:
         ; Move the converted tables down over the now-unused name tables.
-        lda     mc_total_bytes
-        ora     mc_total_bytes+1
-        beq     conv_copied
+        ; The target table alone makes mc_total_bytes nonzero.
         lda     mem_end
         sta     move_source
         lda     mem_end+1
