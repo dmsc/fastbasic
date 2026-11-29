@@ -2471,14 +2471,15 @@ mc_gen_init_done:
 mc_gen_label:
         lda     mc_w_label
         jsr     mc_label_code_ptr
-        sec
+        ; Store the final loaded address, including the DATA prefix.
+        clc
         lda     mc_code_ptr
-        sbc     #<bytecode_start
+        adc     mc_data_len
         ldy     #0
         sta     (tmp1),y
         iny
         lda     mc_code_ptr+1
-        sbc     #>bytecode_start
+        adc     mc_data_len+1
         sta     (tmp1),y
         jmp     mc_gen_next
 
@@ -2509,14 +2510,11 @@ mc_gen_res_loop:
         cmp     #$FF
         beq     mc_gen_res_bad
         iny
-:       clc
-        ldy     #0
+:       ldy     #0
         lda     (tmp1),y
-        adc     mc_code_base
         sta     tmp2
         iny
         lda     (tmp1),y
-        adc     mc_code_base+1
         sta     tmp3
         ldy     #0
         lda     tmp2
