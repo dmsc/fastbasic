@@ -102,7 +102,7 @@ MC_PMGMODE  = MC_PMGBASE + 1
         .export         mc_repl_var_addr, mc_repl_var_addr_p1
         .export         mc_gen_cstring, mc_gen_usr_addr, mc_gen_usr_call
         .importzp       sptr, saddr, move_dest
-        .import         move_up
+        .import         move_up, move_dwn
         .import         mc_walk_first, mc_walk_next
         .importzp       mc_w_tok, mc_w_ptr
         .importzp       mc_w_label
@@ -189,6 +189,7 @@ mc_heap_page:   .res    1
 mc_gen_err:     .res    1
 ; String/DATA storage remains live through codegen.
 mc_data_buf:    .res    2048
+.assert mc_data_buf + 2048 <= __HEAP_RUN__, lderror, "DATA buffer overlaps IR heap"
 mc_data_len:    .res    2
 mc_data_map_count: .res 1
 mc_data_src_lo: .res    64
@@ -2008,10 +2009,6 @@ mc_data_scan:
         jmp     mc_data_scan_next
 :
 mc_data_real:
-        lda     mc_data_copy_len
-        sta     mc_data_orig_len
-        lda     mc_data_copy_len+1
-        sta     mc_data_orig_len+1
         ; Bounds: data buffer is 2048 bytes.
         clc
         lda     mc_data_len
@@ -2074,10 +2071,10 @@ mc_data_fits:
         jsr     mc_copy_data
         clc
         lda     mc_data_len
-        adc     mc_data_orig_len
+        adc     mc_data_copy_len
         sta     mc_data_len
         lda     mc_data_len+1
-        adc     mc_data_orig_len+1
+        adc     mc_data_copy_len+1
         sta     mc_data_len+1
         jmp     mc_data_scan_next
 mc_data_overflow:
@@ -2092,28 +2089,11 @@ mc_data_scan_next:
 mc_data_scan_done:
         rts
 
-; Copy mc_data_copy_len bytes from move_source to move_dest.  Y stays zero.
+; Copy disjoint DATA/CSTRING bytes from the IR heap to the lower BSS buffer.
 mc_copy_data:
-        ldy     #0
-mc_copy_data_loop:
         lda     mc_data_copy_len
-        ora     mc_data_copy_len+1
-        beq     mc_copy_data_done
-        lda     (move_source),y
-        sta     (move_dest),y
-        inc     move_source
-        bne     :+
-        inc     move_source+1
-:       inc     move_dest
-        bne     :+
-        inc     move_dest+1
-:       lda     mc_data_copy_len
-        bne     :+
-        dec     mc_data_copy_len+1
-:       dec     mc_data_copy_len
-        jmp     mc_copy_data_loop
-mc_copy_data_done:
-        rts
+        ldx     mc_data_copy_len+1
+        jmp     move_dwn
 
 ; Copy mc_data_copy_len bytes from move_source to move_dest, backwards.
 ; Requires dest > source; used to move the IR and tables to high memory.
