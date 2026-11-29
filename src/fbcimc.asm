@@ -69,6 +69,7 @@ MC_PMGMODE  = MC_PMGBASE + 1
 .assert __MCTPL_RUN__ + __MCTPL_SIZE__ = __MCGEN_RUN__, lderror, "MCGEN must follow MCTPL"
 .assert __MCGEN_RUN__ + __MCGEN_SIZE__ = __BSS_RUN__, lderror, "BSS must follow MCGEN"
 .assert __HEAP_RUN__ >= __BSS_RUN__ + __BSS_SIZE__, lderror, "HEAP overlaps BSS"
+.assert <__HEAP_RUN__ = 0, lderror, "IR heap must be page aligned"
 .assert __CODE_SIZE__ >= MC_CODE_MAX, lderror, "CODE staging area too small"
 .assert MC_CODE_MAX >= 10, lderror, "MC output space is smaller than the preamble"
         .import         EXE_PRINT_TAB, EXE_PRINT_RTAB
@@ -344,10 +345,9 @@ debug_after_passes:
         ldx     #>ok_ir
         jsr     EXE_PRINT_STR
         lda     mc_ir_end
-        sec
-        sbc     #<__HEAP_RUN__
         sta     tmp1
         lda     mc_ir_end+1
+        sec
         sbc     #>__HEAP_RUN__
         sta     tmp2
         lda     tmp1
@@ -885,21 +885,19 @@ conv_scan:
         ; Reference: entry[2]=address high, entry[3]=address low.
         ldy     #3
         lda     (move_source),y
-        sec
-        sbc     #<__HEAP_RUN__
         sta     mc_patch
         dey
         lda     (move_source),y
+        sec
         sbc     #>__HEAP_RUN__
         sta     mc_patch+1
 
         ; Store the label number directly in the IR operand.  The
         ; post-peephole pass rebuilds the patch table from this stream.
-        clc
         lda     mc_patch
-        adc     #<__HEAP_RUN__
         sta     tmp2
         lda     mc_patch+1
+        clc
         adc     #>__HEAP_RUN__
         sta     tmp2+1
         ldy     #0
@@ -932,11 +930,10 @@ conv_target:
         ; Target: entry[2]=address high, entry[3]=address low.
         ldy     #3
         lda     (move_source),y
-        sec
-        sbc     #<__HEAP_RUN__
         sta     mc_patch
         dey
         lda     (move_source),y
+        sec
         sbc     #>__HEAP_RUN__
         sta     mc_patch+1
 
@@ -1161,11 +1158,10 @@ mc_target_ptr_label:
 
 ; Advance tmp1 over the IR item at that offset.
 mc_next_item:
-        clc
         lda     tmp1
-        adc     #<__HEAP_RUN__
         sta     tmp3
         lda     tmp1+1
+        clc
         adc     #>__HEAP_RUN__
         sta     tmp3+1
         ldy     #0
@@ -1294,11 +1290,10 @@ mc_add_local_labels:
         lda     #0
         sta     tmp1
         sta     tmp1+1
-        sec
         lda     mc_ir_end
-        sbc     #<__HEAP_RUN__
         sta     mc_scan_end
         lda     mc_ir_end+1
+        sec
         sbc     #>__HEAP_RUN__
         sta     mc_scan_end+1
 add_local_loop:
@@ -1314,11 +1309,10 @@ add_local_loop:
         lda     tmp1+1
         sta     mc_scan_off+1
 
-        clc
         lda     tmp1
-        adc     #<__HEAP_RUN__
         sta     tmp3
         lda     tmp1+1
+        clc
         adc     #>__HEAP_RUN__
         sta     tmp3+1
         ldy     #0
@@ -1345,11 +1339,10 @@ add_local_loop:
         bne     :+
         inc     mc_scan_patch+1
 :
-        clc
         lda     mc_scan_patch
-        adc     #<__HEAP_RUN__
         sta     tmp3
         lda     mc_scan_patch+1
+        clc
         adc     #>__HEAP_RUN__
         sta     tmp3+1
         ldy     #0
@@ -1362,11 +1355,8 @@ add_local_loop:
         jmp     add_local_next
 :
         ; absolute target address -> IR offset
-        sec
-        lda     mc_scan_target
-        sbc     #<__HEAP_RUN__
-        sta     mc_scan_target
         lda     mc_scan_target+1
+        sec
         sbc     #>__HEAP_RUN__
         sta     mc_scan_target+1
 
@@ -1393,11 +1383,10 @@ add_local_loop:
 add_local_store:
         ; A = label number; store at the operand patch.
         sta     mc_scan_label
-        clc
         lda     mc_scan_patch
-        adc     #<__HEAP_RUN__
         sta     tmp3
         lda     mc_scan_patch+1
+        clc
         adc     #>__HEAP_RUN__
         sta     tmp3+1
         ldy     #0
