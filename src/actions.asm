@@ -955,6 +955,7 @@ no_elif:
 .proc   mc_backpatch_data
         sta     tmp1
         stx     tmp1+1
+        ; tmp2 points at the two-byte length field after the DATA marker.
         clc
         lda     tmp1
         adc     #3
@@ -962,52 +963,35 @@ no_elif:
         lda     tmp1+1
         adc     #0
         sta     tmp2+1
-        ldy     #0
-        lda     (tmp2), y
+        ; Valid DATA lengths are below 256 pages, so only $FFFF is a code
+        ; marker.  Testing its high byte is sufficient.
+        ldy     #1
+        lda     (tmp2),y
         cmp     #$FF
-        bne     data_marker
-        iny
-        lda     (tmp2), y
-        cmp     #$FF
-        bne     data_marker
-        lda     tmp1
-        ldx     tmp1+1
-        rts
+        beq     backpatch_ret
 
-data_marker:
+        ; length = current_codep - saved_operand - 5
         jsr     get_codep
+        sec
+        sbc     tmp1
         sta     tmp3
-        stx     tmp3+1
-        clc
-        lda     tmp1
-        adc     #5
-        sta     tmp2
-        lda     tmp1+1
-        adc     #0
-        sta     tmp2+1
+        txa
+        sbc     tmp1+1
+        sta     tmp3+1
         sec
         lda     tmp3
-        sbc     tmp2
-        pha
-        lda     tmp3+1
-        sbc     tmp2+1
-        tax
-        pla
+        sbc     #5
         sta     tmp3
-        stx     tmp3+1
-        clc
-        lda     tmp1
-        adc     #3
-        sta     tmp2
-        lda     tmp1+1
-        adc     #0
-        sta     tmp2+1
+        lda     tmp3+1
+        sbc     #0
+        sta     tmp3+1
         ldy     #0
         lda     tmp3
-        sta     (tmp2), y
+        sta     (tmp2),y
         iny
         lda     tmp3+1
-        sta     (tmp2), y
+        sta     (tmp2),y
+backpatch_ret:
         lda     tmp1
         ldx     tmp1+1
         rts
