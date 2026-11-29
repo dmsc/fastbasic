@@ -1140,7 +1140,7 @@ action_retarget_emit:
 action_retarget_jump:
         jsr     mc_retarget_info
         bcs     :+
-        jmp     action_fail
+        rts
 :       lda     #TOK_JUMP
         ldy     #TOK_RET
         jmp     action_retarget_emit
@@ -1148,7 +1148,7 @@ action_retarget_jump:
 action_retarget_cjump:
         jsr     mc_retarget_info
         bcs     :+
-        jmp     action_fail
+        rts
 :       lda     #TOK_CJUMP
         ldy     #TOK_CRET
         jmp     action_retarget_emit
@@ -1156,7 +1156,7 @@ action_retarget_cjump:
 action_retarget_cnjump:
         jsr     mc_retarget_info
         bcs     :+
-        jmp     action_fail
+        rts
 :       lda     #TOK_CNJUMP
         ldy     #TOK_CNRET
         jmp     action_retarget_emit
@@ -1225,7 +1225,7 @@ apcs_done:
 action_poke_byte_const:
         jsr     action_append_span
         bcs     :+
-        jmp     action_fail
+        rts
 :
         lda     #TOK_BYTE_POKE
         jsr     mc_emit_byte
@@ -1238,7 +1238,7 @@ action_poke_byte_const:
 action_poke_num:
         jsr     action_append_span
         bcs     :+
-        jmp     action_fail
+        rts
 :
         lda     #TOK_NUM_POKE
         jsr     mc_emit_byte
@@ -1263,7 +1263,7 @@ action_for_var:
         jsr     mc_emit_byte
         jsr     action_append_span
         bcs     :+
-        jmp     action_fail
+        rts
 :
         lda     #TOK_VAR_STORE
         jsr     mc_emit_byte
@@ -1373,9 +1373,6 @@ guard_found:
 guard_fail:
         clc
         rts
-guard_pass:
-        sec
-        rts
 
 ; %v:x == %v:y
 guard_v0_v1:
@@ -1389,13 +1386,15 @@ guard_v0_v1:
 guard_w0_eq_0:
         lda     mc_cap_lo
         ora     mc_cap_hi
-        beq     guard_pass
         bne     guard_fail
+        sec
+        rts
 guard_w0_ne_0:
         lda     mc_cap_lo
         ora     mc_cap_hi
-        bne     guard_pass
         beq     guard_fail
+        sec
+        rts
 guard_w0_eq_1:
         lda     mc_cap_lo
         cmp     #1
@@ -1459,11 +1458,13 @@ guard_w2_1_v0_v1:
         bne     :+
         lda     mc_cap_hi+2
         beq     :++
-:       jmp     guard_fail
+:       clc
+        rts
 :       lda     mc_cap_lo
         cmp     mc_cap_lo+1
         beq     :+
-        jmp     guard_fail
+        clc
+        rts
 :
         sec
         rts
@@ -1472,7 +1473,8 @@ guard_w2_1_v0_v1:
 guard_w0_byte:
         lda     mc_cap_hi
         beq     :+
-        jmp     guard_fail
+        clc
+        rts
 :       sec
         rts
 
@@ -1481,14 +1483,16 @@ guard_b0_print_color:
         lda     mc_cap_lo
         cmp     #PRINT_COLOR
         beq     :+
-        jmp     guard_fail
+        clc
+        rts
 :       sec
         rts
 guard_b1_print_color:
         lda     mc_cap_lo+1
         cmp     #PRINT_COLOR
         beq     :+
-        jmp     guard_fail
+        clc
+        rts
 :       sec
         rts
 
@@ -1497,7 +1501,8 @@ guard_w0_w2_low_eq:
         lda     mc_cap_lo
         cmp     mc_cap_lo+2
         beq     :+
-        jmp     guard_fail
+        clc
+        rts
 :       sec
         rts
 
@@ -1508,7 +1513,8 @@ guard_w0_gt_255:
         bmi     :+
         sec
         rts
-:       jmp     guard_fail
+:       clc
+        rts
 
 ; label target can be retargeted
 guard_can_retarget:
@@ -1516,14 +1522,15 @@ guard_can_retarget:
         bcc     :+
         sec
         rts
-:       jmp     guard_fail
+:       rts
 
 ; label ref capture 0 == label marker capture 1
 guard_l0_eq_l1:
         lda     mc_cap_lo
         cmp     mc_cap_lo+1
         beq     :+
-        jmp     guard_fail
+        clc
+        rts
 :       sec
         rts
 
@@ -1532,11 +1539,13 @@ guard_v1_zero_l0_eq_l2:
         lda     mc_cap_lo+1
         ora     mc_cap_hi+1
         beq     :+
-        jmp     guard_fail
+        clc
+        rts
 :       lda     mc_cap_lo
         cmp     mc_cap_lo+2
         beq     :+
-        jmp     guard_fail
+        clc
+        rts
 :       sec
         rts
 
@@ -1550,7 +1559,8 @@ guard_str0_short_color:
         beq     :+
         sec
         rts
-:       jmp     guard_fail
+:       clc
+        rts
 
 mc_guard_rules:
         .byte 7, 1
@@ -2121,7 +2131,8 @@ apply_grow:
         adc     #0
         sta     tmp1+1
         bcc     grow_check_top
-        jmp     apply_noop
+        clc
+        rts
 grow_check_top:
         lda     tmp1
         cmp     MEMTOP
@@ -2147,7 +2158,8 @@ apply_cmp_loop:
         lda     mc_m_tmp
         cmp     mc_m_new_len
         bne     :+
-        jmp     apply_noop
+        clc
+        rts
 :
         ldy     mc_m_tmp
         lda     (tmp2),y
