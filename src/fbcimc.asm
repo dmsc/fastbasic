@@ -208,7 +208,6 @@ mc_fix_label:   .res    1
 mc_fix_off:     .res    2
 mc_repl_arg:    .res    1
 mc_emit_byte:   .res    1
-mc_code_full:   .res    1
 mc_err_kind:    .res    1
 mc_src_lo:      .res    1
 mc_src_hi:      .res    1
@@ -1682,7 +1681,7 @@ mc_read_got:
 
 mc_emit_code:
         sta     mc_emit_byte
-        lda     mc_code_full
+        lda     mc_gen_err
         bne     mc_emit_full_done
         ; Check mc_code_ptr >= mc_code_end before storing.
         lda     mc_code_ptr+1
@@ -1707,7 +1706,6 @@ mc_emit_store:
 mc_emit_full:
         lda     #1
         sta     mc_gen_err
-        sta     mc_code_full
         lda     #3
         sta     mc_err_kind
 mc_emit_full_done:
@@ -2287,7 +2285,6 @@ mc_gen_code:
         sta     mc_code_ptr+1
         lda     #0
         sta     mc_gen_err
-        sta     mc_code_full
         sta     mc_err_kind
         sta     mc_fix_count
         sta     mc_fix_count+1
