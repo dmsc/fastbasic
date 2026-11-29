@@ -616,18 +616,12 @@ action_append_span:
         ldy     #0
 action_span_copy:
         cpy     tmp1
-        beq     action_span_done_low
+        beq     action_span_done
         lda     (move_source),y
         sta     (move_dest),y
         iny
-        bne     action_span_copy
-        inc     move_source+1
-        inc     move_dest+1
+        ; The accepted span is below 32 bytes, so Y cannot wrap.
         jmp     action_span_copy
-action_span_done_low:
-        lda     tmp1+1
-        beq     action_span_done
-        ; Long spans are not used by the ported rules; fail if high != 0.
 action_span_fail:
         clc
         rts
@@ -2279,8 +2273,7 @@ copy_new:
         lda     mc_new_ir,y
         sta     (move_dest),y
         iny
-        bne     copy_new
-        inc     move_dest+1
+        ; mc_apply_rule rejects lengths of 32 or more.
         jmp     copy_new
 
 apply_offsets:
