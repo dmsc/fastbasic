@@ -39,6 +39,7 @@
         .import         mc_ir_page
         .import         mc_ir_end, mc_target_base
         .import         mc_label_order_base, mc_label_order_count
+        .import         mc_label_target_ptr
         .import         mc_tok_size
         .importzp       TOK_DATA, TOK_CSTRING
         .importzp       tmp1, tmp2, tmp3, move_source
@@ -185,7 +186,7 @@ seek_loop:
         ldy     mc_w_next
         lda     (tmp2),y
         sta     mc_w_label
-        jsr     mc_target_ptr
+        jsr     mc_label_target_ptr
         ldy     #0
         lda     (tmp1),y
         sta     tmp2
@@ -299,7 +300,7 @@ mc_check_labels:
         sta     mc_w_label
 
         ; target offset = targets[label][0..1]
-        jsr     mc_target_ptr
+        jsr     mc_label_target_ptr
         ldy     #0
         lda     (tmp1),y
         sta     tmp2
@@ -351,30 +352,6 @@ walk_end:
 ;----------------------------------------------------------------------
 ; Helpers.  tmp1..tmp3 are scratch.
 ;----------------------------------------------------------------------
-
-; mc_w_label -> tmp1 points at targets[label] (3 bytes: lo, hi, kind).
-mc_target_ptr:
-        lda     mc_w_label
-        sta     tmp1
-        lda     #0
-        sta     tmp1+1
-        asl     tmp1
-        rol     tmp1+1
-        lda     tmp1
-        clc
-        adc     mc_w_label
-        sta     tmp1
-        lda     tmp1+1
-        adc     #0
-        sta     tmp1+1
-        clc
-        lda     mc_target_base
-        adc     tmp1
-        sta     tmp1
-        lda     mc_target_base+1
-        adc     tmp1+1
-        sta     tmp1+1
-        rts
 
 ; Add tmp2/tmp3 to mc_w_off.
 mc_add_off:
