@@ -391,16 +391,11 @@ for_cleanup_loop:
         sta     mc_m_end+1
         lda     #0
         sta     mc_m_new_len
-        jsr     mc_for_apply
+        jsr     mc_apply_rule
         jmp     for_cleanup_markers
 for_cleanup_next:
         jsr     mc_walk_next
         jmp     for_cleanup_loop
-
-; Apply a range replacement.  mc_m_start/end and mc_new_ir/new_len set.
-mc_for_apply:
-        jsr     mc_apply_rule
-        rts
 
 mc_for_rewrite:
 for_scan:
@@ -869,7 +864,7 @@ for_cleanup_del_loop:
         inc     mc_m_end+1
 :       lda     #0
         sta     mc_m_new_len
-        jsr     mc_for_apply
+        jsr     mc_apply_rule
         lda     mc_for_cleanup_idx
         bne     for_cleanup_del_loop
         ; adjust offsets of the final FOR_EXIT and FOR_NEXT by the
@@ -901,7 +896,7 @@ for_no_cleanup:
         sta     mc_m_end+1
         lda     #0
         sta     mc_m_new_len
-        jsr     mc_for_apply
+        jsr     mc_apply_rule
         ; 2) replace FOR_NEXT+CJUMP+label with update+JUMP
         lda     mc_for_next_off
         sta     mc_m_start
@@ -914,7 +909,7 @@ for_no_cleanup:
         sta     mc_m_end+1
         jsr     mc_for_build_next
         sta     mc_m_new_len
-        jsr     mc_for_apply
+        jsr     mc_apply_rule
         ; 3) replace header with test
         lda     mc_for_init_end
         sta     mc_m_start
@@ -925,7 +920,7 @@ for_no_cleanup:
         lda     mc_for_test_off+1
         sta     mc_m_end+1
         jsr     mc_for_build_test
-        jsr     mc_for_apply
+        jsr     mc_apply_rule
         ; 3b) body label points at the test start
         lda     mc_for_init_end
         sta     mc_for_body_off
@@ -960,7 +955,7 @@ for_no_value:
         sta     mc_m_end+1
         lda     #0
         sta     mc_m_new_len
-        jsr     mc_for_apply
+        jsr     mc_apply_rule
         jsr     mc_sort_label_order
         jmp     for_scan
 .export mc_for_rewrite
