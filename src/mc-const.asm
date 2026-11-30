@@ -258,7 +258,7 @@ cpb_yes:
         sec
         rts
 cpb_label:
-        ldx     mc_w_tok
+        tax
         ldy     mc_tok_class,x
         lda     mc_lay_label,y
         cmp     #$FF
@@ -379,24 +379,18 @@ cp_scan_token:
         jsr     mc_cp_note_bad
         jmp     cp_scan_advance
 cp_scan_read:
-        ldx     mc_w_tok
-        ldy     mc_tok_class,x
         lda     mc_lay_varn0,y
         jsr     mc_cp_get_varn
         jsr     mc_cp_note_read
         jmp     cp_scan_advance
 cp_scan_store:
         jsr     mc_cp_store_value
-        ldx     mc_w_tok
         ldy     mc_tok_class,x
         lda     mc_lay_varn0,y
         jsr     mc_cp_get_varn
         jsr     mc_cp_note_store
 cp_scan_advance:
         ; shift previous-token tracking
-        lda     mc_cp_prev_tok
-        lda     mc_cp_prev_off
-        lda     mc_cp_prev_off+1
         lda     mc_w_tok
         sta     mc_cp_prev_tok
         lda     mc_w_off
@@ -428,7 +422,7 @@ cp_rewrite_loop:
         cmp     #TOK_PUSH_VAR_LOAD
         bne     cp_rewrite_next
 cp_rewrite_read:
-        ldx     mc_w_tok
+        tax
         ldy     mc_tok_class,x
         lda     mc_lay_varn0,y
         jsr     mc_cp_get_varn

@@ -146,8 +146,8 @@ mc_order_offset:
         asl
         bcc     skip1
         inc     tmp1+1
-skip1:  clc
-        adc     tmp1
+        clc
+skip1:  adc     tmp1
         sta     tmp1
         bcc     skip2
         inc     tmp1+1
@@ -236,7 +236,6 @@ walk_data:
         sta     tmp3
         ; $FFFF is the reserved code-label marker: the body follows it, so
         ; advance over only the three marker bytes.
-        lda     tmp3
         cmp     #$FF
         bne     data_block
         lda     #3

@@ -1045,13 +1045,11 @@ mc_label_target_ptr:
         lda     mc_ret_label
         asl
         rol     tmp1+1
-        clc
         adc     mc_ret_label
         sta     tmp1
         lda     tmp1+1
         adc     #0
         sta     tmp1+1
-        clc
         lda     mc_target_base
         adc     tmp1
         sta     tmp1
@@ -1517,11 +1515,7 @@ guard_w0_gt_255:
 
 ; label target can be retargeted
 guard_can_retarget:
-        jsr     mc_retarget_info
-        bcc     :+
-        sec
-        rts
-:       rts
+        jmp     mc_retarget_info
 
 ; label ref capture 0 == label marker capture 1
 guard_l0_eq_l1:
@@ -1837,7 +1831,6 @@ span_loop:
         lda     mc_w_tok
         cmp     mc_m_span_term
         beq     span_found
-        lda     mc_w_tok
         ldx     #0                  ; for_span_bad_tab
         jsr     mc_check_tok
         beq     match_fail_3
@@ -2155,13 +2148,12 @@ apply_same_len:
         lda     #0
         sta     mc_m_tmp
 apply_cmp_loop:
-        lda     mc_m_tmp
-        cmp     mc_m_new_len
+        ldy     mc_m_tmp
+        cpy     mc_m_new_len
         bne     :+
         clc
         rts
 :
-        ldy     mc_m_tmp
         lda     (tmp2),y
         cmp     mc_new_ir,y
         bne     apply_copy
@@ -2193,7 +2185,6 @@ apply_offsets:
 
 ; Compute mc_m_old_end = mc_m_start + mc_m_old_len.
 mc_calc_old_end:
-        clc
         lda     mc_m_start
         adc     mc_m_old_len
         sta     mc_m_old_end

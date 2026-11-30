@@ -1133,7 +1133,6 @@ mc_target_ptr_label:
         txa
         asl
         rol     tmp1+1
-        clc
         adc     mc_scan_label
         sta     tmp1
         lda     tmp1+1
@@ -1254,13 +1253,11 @@ rebuild_order_loop:
         cmp     #$FE
         beq     rebuild_order_next
         ldy     mc_label_order_count
-        txa
-        pha
         lda     mc_label_order_base
         sta     tmp1
         lda     mc_label_order_base+1
         sta     tmp1+1
-        pla
+        txa
         sta     (tmp1),y
         inc     mc_label_order_count
 rebuild_order_next:
@@ -1301,7 +1298,6 @@ add_local_loop:
         lda     tmp1
         sta     tmp3
         lda     tmp1+1
-        clc
         adc     #>__HEAP_RUN__
         sta     tmp3+1
         ldy     #0
@@ -1310,9 +1306,7 @@ add_local_loop:
         ldy     mc_tok_class,x
         lda     mc_lay_label,y
         cmp     #$FF
-        bne     :+
-        jmp     add_local_next
-:
+        beq     add_local_next
 
         ; patch offset = item offset + 1 + label operand offset
         sta     tmp2
@@ -2164,7 +2158,6 @@ mc_reloc_loop:
         bcs     mc_reloc_done
 
 mc_reloc_read:
-        clc
         lda     #<mc_data_buf
         adc     mc_reloc_idx
         sta     tmp1
