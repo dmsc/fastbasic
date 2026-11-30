@@ -1886,7 +1886,7 @@ build_loop:
         cmp     #192
         bcs     build_special
         jsr     mc_emit_byte
-        jmp     build_loop
+        bne     build_loop
 build_special:
         cmp     #206
         beq     build_w
@@ -1903,13 +1903,13 @@ build_w:
         jsr     mc_emit_byte
         lda     mc_cap_hi,x
         jsr     mc_emit_byte
-        jmp     build_loop
+        bne     build_loop
 build_b:
         jsr     mc_rep_slot
         ldx     mc_m_tmp
         lda     mc_cap_lo,x
         jsr     mc_emit_byte
-        jmp     build_loop
+        bne     build_loop
 build_raw:
         jsr     mc_rep_slot
         ldx     mc_m_tmp
@@ -1922,7 +1922,7 @@ build_raw:
         beq     build_raw_word
         lda     mc_cap_lo,x
         jsr     mc_emit_byte
-        jmp     build_loop
+        bne     build_loop
 build_raw_label:
         jmp     build_loop
 build_raw_word:
@@ -1930,7 +1930,7 @@ build_raw_word:
         jsr     mc_emit_byte
         lda     mc_cap_hi,x
         jsr     mc_emit_byte
-        jmp     build_loop
+        bne     build_loop
 build_done:
         sec
         rts
@@ -1950,6 +1950,8 @@ mc_rep_slot:
         rts
 
 ; Append A to mc_new_ir, increment mc_m_new_len.
+; Returns with Z clear: replacement lengths stay below 32, so the increment
+; cannot wrap to zero.  Callers may use BNE as a loop tail.
 mc_emit_byte:
         ldy     mc_m_new_len
         sta     mc_new_ir,y
