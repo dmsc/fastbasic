@@ -563,8 +563,11 @@ int dump_mc_tokens(const std::string &outfile, const syntax::sm_list &sl)
                                        "mc_lay_varn2"};
         col.clear();
         for(auto &c : classes)
-            col.push_back(f == 0 ? c.size : f == 1 ? c.label : f == 2 ? c.v0
-                          : f == 3 ? c.v1 : c.v2);
+            col.push_back(f == 0 ? (c.size >= 0xFE ? c.size : c.size + 1)
+                          : f == 1 ? c.label
+                          : f == 2 ? c.v0
+                          : f == 3 ? c.v1
+                          : c.v2);
         emit_list(names[f], col);
     }
     return 0;

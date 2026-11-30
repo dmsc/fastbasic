@@ -222,8 +222,6 @@ mc_walk_next:
         sta     tmp2
         lda     #0
         sta     tmp3
-        ; Operand counts are at most six, so the increment cannot wrap.
-        inc     tmp2
         jmp     walk_advance
 
 walk_data:

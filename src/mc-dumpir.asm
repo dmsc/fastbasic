@@ -82,6 +82,8 @@ mc_dump_operands:
         beq     dump_ops_string
         cmp     #$FE
         beq     dump_ops_data
+        sec
+        sbc     #1
         sta     mc_dump_size
         lda     mc_lay_label,y
         sta     mc_dump_lab

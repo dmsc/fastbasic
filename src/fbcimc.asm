@@ -1164,8 +1164,6 @@ mc_next_item:
         tax
         ldy     mc_tok_class,x
         lda     mc_lay_size,y
-        clc
-        adc     #1
         sta     tmp2
         lda     #0
         sta     tmp2+1
