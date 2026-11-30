@@ -38,7 +38,7 @@
         .import         mc_walk_first, mc_walk_next, mc_walk_seek
         .importzp       mc_w_off, mc_w_ptr, mc_w_tok, mc_w_have
         .importzp       mc_w_next, mc_w_label, mc_w_ir_len
-        .import         mc_ir_end, mc_target_base, mc_ref_base
+        .import         mc_ir_end, mc_ir_page, mc_target_base, mc_ref_base
         .import         mc_label_order_base, mc_label_order_count
         .import         mc_rebuild_label_order, mc_sort_label_order
         .import         mc_tables_end, mc_ref_count, mc_ref_limit
@@ -117,12 +117,7 @@ mc_state_color: .res    1
 mc_state_color_pending: .res 1
 mc_state_ioch:  .res    1
 mc_state_ioch_pending: .res 1
-mc_sv_off:      .res    2
-mc_sv_ptr:      .res    2
-mc_sv_tok:      .res    1
-mc_sv_have:     .res    1
 mc_sv_next:     .res    1
-mc_sv_label:    .res    1
 mc_cap_kind:    .res    8
 mc_cap_lo:      .res    8
 mc_cap_hi:      .res    8
@@ -1530,19 +1525,29 @@ mc_guard_handlers:
 ; Walker state save/restore.
 ;----------------------------------------------------------------------
 mc_save_walk:
-        ldy     #7
-:       lda     mc_w_off,y
-        sta     mc_sv_off,y
-        dey
-        bpl     :-
+        ; Only the label-order index is not recoverable from mc_m_start.
+        lda     mc_w_next
+        sta     mc_sv_next
         rts
 
 mc_restore_walk:
-        ldy     #7
-:       lda     mc_sv_off,y
-        sta     mc_w_off,y
-        dey
-        bpl     :-
+        ; mc_match_rule saved the item start before touching the walker.
+        lda     mc_m_start
+        sta     mc_w_off
+        sta     mc_w_ptr
+        lda     mc_m_start+1
+        sta     mc_w_off+1
+        clc
+        adc     mc_ir_page
+        sta     mc_w_ptr+1
+        lda     mc_sv_next
+        sta     mc_w_next
+        lda     #1
+        sta     mc_w_have
+        ; Reload the token byte at the restored pointer.
+        ldy     #0
+        lda     (mc_w_ptr),y
+        sta     mc_w_tok
         rts
 
 ;----------------------------------------------------------------------
