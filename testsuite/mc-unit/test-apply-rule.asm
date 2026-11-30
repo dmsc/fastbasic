@@ -1,7 +1,9 @@
 ; Direct tests for MC peephole rewrite application and table movement.
 
         .import         mc_apply_rule
-        .import         mc_m_start, mc_m_end, mc_m_new_len, mc_new_ir
+        .import         mc_m_end, mc_m_new_len, mc_new_ir
+        .importzp       end_ptr
+mc_m_start = end_ptr
         .import         mc_ir_end, mc_ref_base, mc_label_order_base, mc_tables_end
         .import         mc_ref_count, mc_label_order_count
         .importzp       mc_w_ir_len, label_count

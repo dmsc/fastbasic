@@ -25,7 +25,9 @@
         .import         mc_tok_class, mc_lay_label
         .import         mc_lay_varn0, mc_lay_varn1, mc_lay_varn2
         .import         mc_apply_rule
-        .import         mc_m_start, mc_m_end, mc_m_new_len, mc_new_ir
+        .import         mc_m_end, mc_m_new_len, mc_new_ir
+        .importzp       end_ptr
+mc_m_start = end_ptr
         .importzp       TOK_END, TOK_RET, TOK_CRET, TOK_CNRET
         .importzp       TOK_CRET_Z, TOK_CNRET_Z, TOK_FOR, TOK_FOR_NEXT
         .importzp       TOK_FOR_EXIT, TOK_VAR_LOAD, TOK_PUSH_VAR_LOAD

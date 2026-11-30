@@ -21,7 +21,9 @@
         .export         mc_for_rewrite, mc_for_is_store0, mc_check_tok
         .exportzp       for_saddr_set_tab_off, for_saddr_clear_tab_off
         .import         mc_apply_rule, mc_label_target_ptr, mc_cp_get_varn
-        .import         mc_m_start, mc_m_end, mc_m_new_len, mc_new_ir
+        .import         mc_m_end, mc_m_new_len, mc_new_ir
+        .importzp       end_ptr
+mc_m_start = end_ptr
         .import         mc_walk_first, mc_walk_next, mc_walk_seek
         .importzp       mc_w_off, mc_w_ptr, mc_w_tok, mc_w_ir_len
         .import         mc_sort_label_order

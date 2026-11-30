@@ -31,7 +31,7 @@
         .export         mc_apply_rule
         .export         action_append_span, mc_m_span_start, mc_m_span_end
         .export         mc_m_rule, mc_cap_lo, mc_cap_hi, mc_cap_kind
-        .export         mc_m_start, mc_m_end, mc_m_new_len, mc_new_ir
+        .export         mc_m_end, mc_m_new_len, mc_new_ir
         .export         mc_label_target_ptr, mc_ret_off
         .export         mc_add_delta, mc_m_delta
 
@@ -39,6 +39,7 @@
         .importzp       mc_w_off, mc_w_ptr, mc_w_tok, mc_w_have
         .importzp       mc_w_next, mc_w_label, mc_w_ir_len
         .import         mc_ir_end, mc_ir_page, mc_target_base, mc_ref_base
+        .importzp       end_ptr
         .import         mc_label_order_base, mc_label_order_count
         .import         mc_rebuild_label_order, mc_sort_label_order
         .import         mc_tables_end, mc_ref_count, mc_ref_limit
@@ -93,9 +94,13 @@ mc_m_pat_hi    = mc_x
 mc_m_op        = mc_vec
 mc_m_op_hi     = mc_vec+1
 
+; The source reader is finished before matching starts, so its parser pointer
+; is free for the rewrite start offset.  Keeping it in ZP also makes the hot
+; restore/store paths shorter and faster.
+mc_m_start = end_ptr
+
         .segment "BSS"
 mc_m_rule:      .res    1
-mc_m_start:     .res    2
 mc_m_end:       .res    2
 mc_m_last:      .res    2
 mc_m_caps:      .res    1

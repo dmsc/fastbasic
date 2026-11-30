@@ -21,7 +21,9 @@
         .export         mc_remove_saddr_saves, mc_saddr_del
         .import         mc_apply_rule, mc_check_tok
         .importzp       for_saddr_set_tab_off, for_saddr_clear_tab_off
-        .import         mc_m_start, mc_m_end, mc_m_new_len
+        .import         mc_m_end, mc_m_new_len
+        .importzp       end_ptr
+mc_m_start = end_ptr
         .import         mc_walk_first, mc_walk_next
         .importzp       mc_w_off, mc_w_tok
         .importzp       TOK_PUSH_SADDR, TOK_POP_SADDR
