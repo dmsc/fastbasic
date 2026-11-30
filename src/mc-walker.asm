@@ -200,7 +200,7 @@ seek_ptr:
         jsr     mc_update_ptr
         lda     #0
         sta     mc_w_have
-        jmp     mc_check_labels
+        beq     mc_check_labels
 
 ;----------------------------------------------------------------------
 ; Return the next item.
@@ -222,7 +222,7 @@ mc_walk_next:
         sta     tmp2
         lda     #0
         sta     tmp3
-        jmp     walk_advance
+        beq     walk_advance
 
 walk_data:
         ; TOK_DATA, length word, opaque bytes.
@@ -236,12 +236,11 @@ walk_data:
         ; advance over only the three marker bytes.
         cmp     #$FF
         bne     data_block
-        lda     #3
-        sta     tmp2
         lda     #0
+        sta     tmp2
         sta     tmp3
-        jmp     walk_advance
 data_block:
+        clc
         lda     tmp2
         adc     #3
         sta     tmp2
