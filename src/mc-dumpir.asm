@@ -118,8 +118,8 @@ dump_ops_string:
         jsr     putc
         ldy     #1
         lda     (move_source),y
-        jsr     dbg_print_hex8
         sta     mc_dump_size
+        jsr     dbg_print_hex8
         lda     #2
         sta     mc_dump_i
 dump_ops_str_loop:
