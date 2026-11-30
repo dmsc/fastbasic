@@ -215,9 +215,11 @@ item_loop:
         ldx     mc_w_tok
         cpx     #mc_first_limit
         bcs     next_item
-        jsr     mc_save_walk
         lda     mc_first_start,x
+        cmp     mc_first_start+1,x
+        beq     next_item
         sta     mc_cand_idx
+        jsr     mc_save_walk
         lda     mc_first_start+1,x
         sta     mc_cand_end
 try_rule:
