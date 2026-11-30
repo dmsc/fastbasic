@@ -1536,13 +1536,13 @@ mc_save_walk:
         rts
 
 mc_restore_walk:
+        ; Both callers arrive via BCC: carry is clear for the page add below.
         ; mc_match_rule saved the item start before touching the walker.
         lda     mc_m_start
         sta     mc_w_off
         sta     mc_w_ptr
         lda     mc_m_start+1
         sta     mc_w_off+1
-        clc
         adc     mc_ir_page
         sta     mc_w_ptr+1
         lda     mc_sv_next
