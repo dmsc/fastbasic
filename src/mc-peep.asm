@@ -211,7 +211,6 @@ mc_run_phase:
         sta     mc_state_ioch_pending
         jsr     mc_walk_first
 item_loop:
-        beq     peep_done
         bmi     reset_state
         ldx     mc_w_tok
         cpx     #mc_first_limit
@@ -247,26 +246,27 @@ skip_rule:
 no_match:
 next_item:
         jsr     mc_walk_next
-        jmp     item_loop
+        bne     item_loop
+        rts
 reset_state:
         lda     #0
         sta     mc_state_color
         sta     mc_state_color_pending
         sta     mc_state_ioch
         sta     mc_state_ioch_pending
-        jmp     next_item
+        beq     next_item
 
 matched:
         jsr     mc_apply_rule
         bcc     restore_rule
         lda     #1
         sta     mc_phase_changed
-        jmp     seek
 seek:
         lda     mc_m_start
         ldx     mc_m_start+1
         jsr     mc_walk_seek
-        jmp     item_loop
+        bne     item_loop
+        rts
 
 ;----------------------------------------------------------------------
 ; Rebuild the label-reference table from the IR after peephole.  Label
@@ -276,6 +276,7 @@ seek:
 ; reference capacity.
 ;----------------------------------------------------------------------
 mc_rebuild_refs:
+.export mc_rebuild_refs
         lda     #0
         sta     mc_ref_count
         sta     mc_ref_count+1
@@ -369,19 +370,18 @@ rebuild_ref_token:
         inc     mc_ref_count+1
 rebuild_ref_next:
         jsr     mc_walk_next
-        jmp     rebuild_ref_loop
+; Dispatch beside the loop exits so both conditional branches stay in range.
+rebuild_ref_loop:
+        bmi     rebuild_ref_next
+        beq     rebuild_ref_done
+        jmp     rebuild_ref_token
+
 rebuild_ref_done:
         clc
         rts
 rebuild_ref_overflow:
         sec
         rts
-; Dispatch beside the loop exits so both conditional branches stay in range.
-rebuild_ref_loop:
-        beq     rebuild_ref_done
-        bmi     rebuild_ref_next
-        jmp     rebuild_ref_token
-.export mc_rebuild_refs
 
 ;----------------------------------------------------------------------
 ; Drop code labels that no IR reference uses.  Target slots are not
@@ -404,7 +404,7 @@ unused_clear_loop:
         sta     (tmp1),y
 unused_clear_next:
         inx
-        jmp     unused_clear_loop
+        bne     unused_clear_loop       ; X != 0, as label_count < $FF
 unused_clear_done:
 
         ; Mark targets referenced by the rebuilt reference table.
@@ -442,7 +442,7 @@ unused_ref_loop:
         bne     :+
         dec     tmp2+1
 :       dec     tmp2
-        jmp     unused_ref_loop
+        bcc     unused_ref_loop ; C=0 if tmp1/tmp+1 < $FFFF
 unused_ref_done:
 
         ; Remove unreferenced code labels; clear the used bit on the rest.
@@ -454,23 +454,21 @@ unused_drop_loop:
         jsr     mc_label_target_ptr
         ldy     #2
         lda     (tmp1),y
+        beq     unused_sto_fe
+        bpl     unused_drop_next
         cmp     #$FE
         beq     unused_drop_next
-        cmp     #$80
-        bcc     :+
         and     #$7F
-        sta     (tmp1),y
-        jmp     unused_drop_next
-:       cmp     #0
-        bne     unused_drop_next
+        bpl     unused_store
+unused_sto_fe:
         lda     #$FE
+unused_store:
         sta     (tmp1),y
 unused_drop_next:
         inx
-        jmp     unused_drop_loop
+        bne     unused_drop_loop        ; X!=0 if label_count < $100
 unused_drop_done:
-        jsr     mc_rebuild_label_order
-        rts
+        jmp     mc_rebuild_label_order
 .export mc_remove_unused_labels
 
 ;----------------------------------------------------------------------
@@ -488,7 +486,7 @@ action_lookup:
         beq     action_found
         iny
         iny
-        jmp     action_lookup
+        bne     action_lookup   ; valid if lass than $80 rules
 action_found:
         iny
         lda     mc_action_rules,y
@@ -508,7 +506,7 @@ action_expand_byte:
         sta     mc_new_ir+1
         lda     #0
         sta     mc_new_ir+2
-        jmp     action_len3_done
+        beq     action_len3_done
 
 ; TOK_1 -> TOK_NUM 1
 action_expand_1:
@@ -517,7 +515,7 @@ action_expand_1:
         sta     mc_new_ir+1
         lda     #0
         sta     mc_new_ir+2
-        jmp     action_len3_done
+        beq     action_len3_done
 
 ; TOK_0 -> TOK_NUM 0
 action_expand_0:
