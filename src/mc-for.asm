@@ -187,9 +187,7 @@ mc_for_label_off:
         cmp     mc_w_ir_len
         lda     mc_for_body_off+1
         sbc     mc_w_ir_len+1
-        bcs     mfl_no
-        sec
-        rts
+        bcc     mfcs_yes
 mfl_no:
         clc
         rts
@@ -378,8 +376,7 @@ for_cleanup_loop:
         jsr     mc_apply_rule
         jmp     for_cleanup_markers
 for_cleanup_done:
-        jsr     mc_sort_label_order
-        rts
+        jmp     mc_sort_label_order
 for_cleanup_next:
         jsr     mc_walk_next
         jmp     for_cleanup_loop
@@ -470,7 +467,6 @@ for_val_regular:
         bcs     for_init_complex
         tax
         lda     for_init_value_tab,x
-        jmp     for_val_set
 for_val_set:
         sta     mc_for_value_tok
         ; VAR_STORE v
@@ -573,19 +569,19 @@ for_lim_0:
         lda     #0
         sta     mc_for_limit
         sta     mc_for_limit+1
-        jmp     for_lim_done
+        beq     for_lim_done
 for_lim_1:
         lda     #1
         sta     mc_for_limit
         lda     #0
         sta     mc_for_limit+1
-        jmp     for_lim_done
+        beq     for_lim_done
 for_lim_byte:
         jsr     mc_for_varn0
         sta     mc_for_limit
         lda     #0
         sta     mc_for_limit+1
-        jmp     for_lim_done
+        beq     for_lim_done
 for_lim_word:
         jsr     mc_for_word0
         lda     tmp2
@@ -600,7 +596,7 @@ for_lim_var:
         sta     mc_for_limit_var
         lda     #1
         sta     mc_for_limit_is_var
-        jmp     for_lim_done
+        bne     for_lim_done
 :       jmp     for_next
 for_lim_done:
         ; step push: constant or variable
@@ -626,21 +622,21 @@ for_step_var:
         sta     mc_for_step_var
         lda     #1
         sta     mc_for_step_is_var
-        jmp     for_step_done
+        bne     for_step_done
 :       jmp     for_next
 for_step_p1:
         lda     #1
         sta     mc_for_step_val
         lda     #0
         sta     mc_for_step_val+1
-        jmp     for_step_done
+        beq     for_step_done
 for_step_byte:
         jsr     mc_for_varn0
         beq     :+
         sta     mc_for_step_val
         lda     #0
         sta     mc_for_step_val+1
-        jmp     for_step_done
+        beq     for_step_done
 :       jmp     for_next
 ; The later lookaheads share a second in-range trampoline.
 for_not_token_late:
