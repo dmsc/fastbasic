@@ -498,32 +498,6 @@ action_found:
         sta     tmp1+1
         jmp     (tmp1)
 
-; TOK_BYTE x -> TOK_NUM x
-action_expand_byte:
-        lda     #1
-        sta     mc_new_ir
-        lda     mc_cap_lo
-        sta     mc_new_ir+1
-        lda     #0
-        sta     mc_new_ir+2
-        beq     action_len3_done
-
-; TOK_1 -> TOK_NUM 1
-action_expand_1:
-        lda     #1
-        sta     mc_new_ir
-        sta     mc_new_ir+1
-        lda     #0
-        sta     mc_new_ir+2
-        beq     action_len3_done
-
-; TOK_0 -> TOK_NUM 0
-action_expand_0:
-        lda     #1
-        sta     mc_new_ir
-        lda     #0
-        sta     mc_new_ir+1
-        sta     mc_new_ir+2
 action_len3_done:
         lda     #3
         sta     mc_m_new_len
@@ -1268,9 +1242,6 @@ action_byte_done:
 
         .export mc_action_rules
 mc_action_rules:
-        .byte 4, 1
-        .byte 5, 2
-        .byte 6, 3
         .byte 8, 35
         .byte 9, 36
         .byte 10, 37
@@ -1313,8 +1284,8 @@ mc_action_rules:
         .byte 0
 
 mc_action_handlers:
-        .word match_fail, action_expand_byte, action_expand_1
-        .word action_expand_0, action_shorten_byte, action_add_num
+        .word match_fail, match_fail, match_fail
+        .word match_fail, action_shorten_byte, action_add_num
         .word action_sub_neg, action_poke_byte_const, action_poke_byte_const
         .word action_poke_num, action_for_var, action_neg
         .word action_ushl, action_shl8, action_sub, action_put

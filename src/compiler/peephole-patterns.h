@@ -468,6 +468,15 @@ class peep_rule
                     mode = part[colon + 1];
                 replacement.push_back({true, mode, name});
             }
+            // '#123' emits a fixed 16-bit word operand.
+            else if(part.size() > 1 && part[0] == '#')
+            {
+                char *end = nullptr;
+                long value = std::strtol(part.c_str() + 1, &end, 0);
+                if(!end || *end || value < 0 || value > 0xFFFF)
+                    throw std::runtime_error("invalid peephole word: " + part);
+                replacement.push_back({true, 'n', std::to_string(value)});
+            }
             else
                 replacement.push_back({false, 0, part});
         }
@@ -497,6 +506,8 @@ class peep_rule
                 b.byte(m.word(r.value));
             else if(r.mode == 'w')
                 b.word(m.word(r.value));
+            else if(r.mode == 'n')
+                b.word(std::stoi(r.value));
             else
                 b.raw(m, r.value);
         }

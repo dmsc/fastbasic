@@ -544,18 +544,9 @@ static std::vector<peep_rule> make_peephole_rules(bool mc)
 static std::vector<peep_rule> make_expand_number_rules()
 {
     return {
-        {"TOK_BYTE %b:x",
-            [](const peep_match &m, peep_builder &b) {
-                b.write("TOK_NUM %w", m.word("x"));
-            }},
-        {"TOK_1",
-            [](const peep_match &, peep_builder &b) {
-                b.write("TOK_NUM %w", 1);
-            }},
-        {"TOK_0",
-            [](const peep_match &, peep_builder &b) {
-                b.write("TOK_NUM %w", 0);
-            }},
+        {"TOK_BYTE %b:x", "TOK_NUM $x:w"},
+        {"TOK_1", "TOK_NUM #1"},
+        {"TOK_0", "TOK_NUM #0"},
     };
 }
 
@@ -1282,6 +1273,13 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
                 {
                     if(r.capture)
                     {
+                        if(r.mode == 'n')
+                        {
+                            int value = std::stoi(r.value);
+                            replacement_bytes.push_back(value & 0xFF);
+                            replacement_bytes.push_back((value >> 8) & 0xFF);
+                            continue;
+                        }
                         auto it = slots.find(r.value);
                         if(it == slots.end())
                             continue;
@@ -1636,6 +1634,14 @@ int dump_mc_peephole(const std::string &outfile, const syntax::sm_list &sl)
                 {
                     if(r.capture)
                     {
+                        if(r.mode == 'n')
+                        {
+                            int value = std::stoi(r.value);
+                            replacement_text << '#' << value << ' ';
+                            replacement_bytes.push_back(value & 0xFF);
+                            replacement_bytes.push_back((value >> 8) & 0xFF);
+                            continue;
+                        }
                         if(slots.find(r.value) == slots.end())
                         {
                             errors.push_back(
