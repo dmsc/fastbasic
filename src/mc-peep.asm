@@ -792,7 +792,7 @@ do_mul:
         ror     tmp1
         jsr     mul_fixup
         dec     sptr                 ; mul_fixup executed NEXT_INCSP
-        rts
+do_rts: rts
 
 ; A/X = capture 0 (dividend), tmp1/tmp1+1 = capture 1 (divisor).
 do_divmod_setup:
@@ -818,19 +818,15 @@ do_div:
         lda     tmp3
         ldx     tmp3+1
         bit     divmod_sign
-        bpl     do_div_pos
-        jsr     neg_AX
-do_div_pos:
-        rts
+        bpl     do_rts
+        jmp     neg_AX
 
 do_mod:
         jsr     do_divmod_setup
         ldx     tmp2+1
         bit     divmod_sign
-        bvc     do_mod_pos
-        jsr     neg_AX
-do_mod_pos:
-        rts
+        bvc     do_rts
+        jmp     neg_AX
 
 ; NUM x PUSH NUM y MUL -> NUM x*y
 action_mul:
@@ -1101,14 +1097,13 @@ mc_retarget_info:
         lda     tmp2
         cmp     mc_ret_label
         beq     retarget_no
+retarget_sto:
         sta     mc_ret_new
         sec
         rts
 retarget_ret:
         lda     #$FF
-        sta     mc_ret_new
-        sec
-        rts
+        bne     retarget_sto
 retarget_no:
         clc
         rts
@@ -1131,29 +1126,27 @@ action_retarget_emit:
         lda     #1
         sta     mc_m_new_len
         sec
+action_ret:
         rts
 
 action_retarget_jump:
         jsr     mc_retarget_info
-        bcs     :+
-        rts
-:       lda     #TOK_JUMP
+        bcc     action_ret
+        lda     #TOK_JUMP
         ldy     #TOK_RET
         jmp     action_retarget_emit
 
 action_retarget_cjump:
         jsr     mc_retarget_info
-        bcs     :+
-        rts
-:       lda     #TOK_CJUMP
+        bcc     action_ret
+        lda     #TOK_CJUMP
         ldy     #TOK_CRET
         jmp     action_retarget_emit
 
 action_retarget_cnjump:
         jsr     mc_retarget_info
-        bcs     :+
-        rts
-:       lda     #TOK_CNJUMP
+        bcc     action_ret
+        lda     #TOK_CNJUMP
         ldy     #TOK_CNRET
         jmp     action_retarget_emit
 
@@ -1215,14 +1208,13 @@ apcs_loop:
         bne     apcs_loop
 apcs_done:
         sec
+action_ret_2:
         rts
 
 ; NUM x SADDR <span> POKE -> <span> BYTE_POKE x
 action_poke_byte_const:
         jsr     action_append_span
-        bcs     :+
-        rts
-:
+        bcc     action_ret_2
         lda     #TOK_BYTE_POKE
         jsr     mc_emit_byte
         lda     mc_cap_lo
@@ -1233,9 +1225,7 @@ action_poke_byte_const:
 ; NUM x SADDR <span> POKE -> <span> NUM_POKE x
 action_poke_num:
         jsr     action_append_span
-        bcs     :+
-        rts
-:
+        bcc     action_ret_2
         lda     #TOK_NUM_POKE
         jsr     mc_emit_byte
         lda     mc_cap_lo
@@ -1258,15 +1248,13 @@ action_for_var:
         lda     #TOK_PUSH
         jsr     mc_emit_byte
         jsr     action_append_span
-        bcs     :+
-        rts
-:
+        bcc     :+
         lda     #TOK_VAR_STORE
         jsr     mc_emit_byte
         lda     mc_cap_lo
         jsr     mc_emit_byte
         sec
-        rts
+:       rts
 
 ; TOK_NUM x -> TOK_BYTE x
 action_shorten_byte:
@@ -1452,65 +1440,55 @@ guard_w1_1_v0_v2:
 guard_w2_1_v0_v1:
         lda     mc_cap_lo+2
         cmp     #1
-        bne     :+
+        bne     clc_ret
         lda     mc_cap_hi+2
-        beq     :++
-:       clc
-        rts
-:       lda     mc_cap_lo
+        bne     clc_ret
+        lda     mc_cap_lo
         cmp     mc_cap_lo+1
-        beq     :+
+        beq     sec_ret
+clc_ret:
         clc
         rts
-:
+sec_ret:
         sec
         rts
 
 ; word0 fits in a byte (host m.word() range 0..255)
 guard_w0_byte:
         lda     mc_cap_hi
-        beq     :+
+        beq     sec_ret
         clc
-        rts
-:       sec
         rts
 
 ; capture 0/1 is the PRINT_COLOR byte operand
 guard_b0_print_color:
         lda     mc_cap_lo
         cmp     #PRINT_COLOR
-        beq     :+
+        beq     sec_ret
         clc
-        rts
-:       sec
         rts
 guard_b1_print_color:
         lda     mc_cap_lo+1
         cmp     #PRINT_COLOR
-        beq     :+
+        beq     sec_ret
         clc
-        rts
-:       sec
         rts
 
 ; low bytes of word captures 0 and 2 are equal
 guard_w0_w2_low_eq:
         lda     mc_cap_lo
         cmp     mc_cap_lo+2
-        beq     :+
+        beq     sec_ret
         clc
-        rts
-:       sec
         rts
 
 ; capture 0 is a positive word greater than 255
 guard_w0_gt_255:
         lda     mc_cap_hi
-        beq     :+
-        bmi     :+
-        sec
-        rts
-:       clc
+        beq     clc_ret2
+        bpl     sec_ret
+clc_ret2:
+        clc
         rts
 
 ; label target can be retargeted
@@ -1521,38 +1499,30 @@ guard_can_retarget:
 guard_l0_eq_l1:
         lda     mc_cap_lo
         cmp     mc_cap_lo+1
-        beq     :+
+        beq     sec_ret
         clc
-        rts
-:       sec
         rts
 
 ; word capture 1 == 0 and label ref capture 0 == label marker capture 2
 guard_v1_zero_l0_eq_l2:
         lda     mc_cap_lo+1
         ora     mc_cap_hi+1
-        beq     :+
-        clc
-        rts
-:       lda     mc_cap_lo
+        bne     clc_ret2
+        lda     mc_cap_lo
         cmp     mc_cap_lo+2
-        beq     :+
-        clc
-        rts
-:       sec
+        bne     clc_ret2
+        sec
         rts
 
 ; string capture 0 is shorter than 3 and print color is known
 guard_str0_short_color:
         lda     mc_cap_len
         cmp     #3
-        bcs     :+
+        bcs     clc_ret2
         lda     mc_state_color
         cmp     #$FF
-        beq     :+
+        beq     clc_ret2
         sec
-        rts
-:       clc
         rts
 
 mc_guard_rules:
@@ -1902,10 +1872,8 @@ end_range:
         bcc     :+
         lda     mc_actions_ok
         beq     match_fail
-        jsr     mc_action_build
-        rts
-:       jsr     mc_build_replacement
-        rts
+        jmp     mc_action_build
+:       jmp     mc_build_replacement
 match_fail:
         clc
         rts
@@ -2093,6 +2061,7 @@ apply_grow:
         adc     #0
         sta     tmp1+1
         bcc     grow_check_top
+clc_rts_3:
         clc
         rts
 grow_check_top:
@@ -2119,10 +2088,7 @@ apply_same_len:
 apply_cmp_loop:
         ldy     mc_m_tmp
         cpy     mc_m_new_len
-        bne     :+
-        clc
-        rts
-:
+        beq     clc_rts_3
         lda     (tmp2),y
         cmp     mc_new_ir,y
         bne     apply_copy
@@ -2232,8 +2198,6 @@ move_down_loop:
         dec     tmp2
 :       dec     tmp1
         jmp     move_down_loop
-move_down_done:
-        rts
 
 ; Add signed delta in mc_m_delta to AX and return the result in AX.
 ; BIT preserves the low-byte ADC carry and loads the delta sign into N.
@@ -2248,6 +2212,8 @@ noinc:  rts
 add_delta_neg:
         bcs     noinc
         dex
+move_down_done:
+target_done:
         rts
 
 ; Shift target offsets at or after old_end.
@@ -2293,8 +2259,6 @@ target_next:
         inc     tmp1+1
 :       inx
         jmp     target_loop
-target_done:
-        rts
 
 ; Shift all heap-table boundaries and the cached IR length by signed delta.
 ;
