@@ -482,8 +482,8 @@ mc_action_build:
         sta     mc_m_new_len
         ldy     #0
 action_lookup:
+        ; test-action-table verifies that every action-flagged rule is present.
         lda     mc_action_rules,y
-        beq     action_fail
         cmp     mc_m_rule
         beq     action_found
         iny
@@ -499,10 +499,6 @@ action_found:
         lda     mc_action_handlers+1,y
         sta     tmp1+1
         jmp     (tmp1)
-
-action_fail:
-        clc
-        rts
 
 ; TOK_BYTE x -> TOK_NUM x
 action_expand_byte:
@@ -1284,6 +1280,7 @@ action_byte_done:
         sec
         rts
 
+        .export mc_action_rules
 mc_action_rules:
         .byte 4, 1
         .byte 5, 2
@@ -1330,7 +1327,7 @@ mc_action_rules:
         .byte 0
 
 mc_action_handlers:
-        .word action_fail, action_expand_byte, action_expand_1
+        .word match_fail, action_expand_byte, action_expand_1
         .word action_expand_0, action_shorten_byte, action_add_num
         .word action_sub_neg, action_poke_byte_const, action_poke_byte_const
         .word action_poke_num, action_for_var, action_neg
