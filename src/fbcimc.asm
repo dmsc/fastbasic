@@ -110,7 +110,7 @@ MC_PMGMODE  = MC_PMGBASE + 1
         .importzp       mc_w_off
         .include        "mc-walker.inc"
 .endif
-        .import         mc_tok_size, mc_tok_label_offset
+        .import         mc_tok_class, mc_lay_size, mc_lay_label
         .import         mc_peep_run, mc_rebuild_refs, mc_remove_unused_labels
         .import         mc_const_prop, mc_remove_saddr_saves
         .import         mc_for_rewrite
@@ -1163,7 +1163,8 @@ mc_next_item:
         cmp     #TOK_CSTRING
         beq     next_item_string
         tax
-        lda     mc_tok_size,x
+        ldy     mc_tok_class,x
+        lda     mc_lay_size,y
         clc
         adc     #1
         sta     tmp2
@@ -1306,7 +1307,8 @@ add_local_loop:
         ldy     #0
         lda     (tmp3),y
         tax
-        lda     mc_tok_label_offset,x
+        ldy     mc_tok_class,x
+        lda     mc_lay_label,y
         cmp     #$FF
         bne     :+
         jmp     add_local_next

@@ -25,6 +25,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <tuple>
 
 namespace
 {
@@ -516,45 +517,55 @@ int dump_mc_tokens(const std::string &outfile, const syntax::sm_list &sl)
     }
 
     // Token tables stay after CODE, outside the generated-code staging area.
-    out << "\n.segment \"MCTOK\"\n"
-        << "mc_tok_size:\n";
+    // Only a handful of distinct operand layouts exist, so the per-token data
+    // is one class byte indexing small per-class tables.
+    struct layout_t
+    {
+        int size, label, v0, v1, v2;
+        bool operator<(const layout_t &o) const
+        {
+            return std::tie(size, label, v0, v1, v2) <
+                   std::tie(o.size, o.label, o.v0, o.v1, o.v2);
+        }
+    };
+    std::vector<layout_t> classes;
+    std::vector<int> tok_class(table_size, 0);
     for(int i = 0; i < table_size; i++)
     {
-        if(i % 16 == 0)
-            out << (i ? "\n" : "") << ".byte ";
-        else
-            out << ", ";
-        out << sizes[i];
+        layout_t l{sizes[i], label_off[i], varn_off0[i], varn_off1[i],
+                   varn_off2[i]};
+        size_t c = 0;
+        while(c < classes.size() && (classes[c] < l || l < classes[c]))
+            c++;
+        if(c == classes.size())
+            classes.push_back(l);
+        tok_class[i] = (int)c;
     }
-    out << "\n.export mc_tok_size\n";
-
-    out << "\nmc_tok_label_offset:\n";
-    for(int i = 0; i < table_size; i++)
-    {
-        if(i % 16 == 0)
-            out << (i ? "\n" : "") << ".byte ";
-        else
-            out << ", ";
-        out << label_off[i];
-    }
-    out << "\n.export mc_tok_label_offset\n";
-
-    const std::vector<int> *vtables[3] = {&varn_off0, &varn_off1,
-                                          &varn_off2};
-    static const char *vnames[3] = {"mc_tok_varn0", "mc_tok_varn1",
-                                    "mc_tok_varn2"};
-    for(int v = 0; v < 3; v++)
-    {
-        out << "\n" << vnames[v] << ":\n";
-        for(int i = 0; i < table_size; i++)
+    auto emit_list = [&](const char *name, const std::vector<int> &v) {
+        out << "\n" << name << ":\n";
+        for(size_t i = 0; i < v.size(); i++)
         {
             if(i % 16 == 0)
                 out << (i ? "\n" : "") << ".byte ";
             else
                 out << ", ";
-            out << (*vtables[v])[i];
+            out << v[i];
         }
-        out << "\n.export " << vnames[v] << "\n";
+        out << "\n.export " << name << "\n";
+    };
+    out << "\n.segment \"MCTOK\"";
+    emit_list("mc_tok_class", tok_class);
+    std::vector<int> col;
+    for(int f = 0; f < 5; f++)
+    {
+        static const char *names[5] = {"mc_lay_size", "mc_lay_label",
+                                       "mc_lay_varn0", "mc_lay_varn1",
+                                       "mc_lay_varn2"};
+        col.clear();
+        for(auto &c : classes)
+            col.push_back(f == 0 ? c.size : f == 1 ? c.label : f == 2 ? c.v0
+                          : f == 3 ? c.v1 : c.v2);
+        emit_list(names[f], col);
     }
     return 0;
 }

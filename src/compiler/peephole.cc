@@ -1331,14 +1331,12 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
         << "mc_rule_count: .byte " << rules.size() << "\n"
         << "mc_phase_count: .byte " << phases.size() << "\n";
 
-    auto emit_words = [&](const char *name, const std::vector<int> &v) {
-        out << name << ":\n\t.word ";
-        for(size_t i = 0; i < v.size(); i++)
-            out << (i ? ", " : "") << v[i];
-        out << "\n";
-    };
-    emit_words("mc_phase_start", phase_start);
-    emit_words("mc_phase_end", phase_end);
+    // Rule numbers always fit in a byte (checked below).
+    if(rules.size() > 255)
+    {
+        std::cerr << "mc-dump-rules: too many rules for byte indices\n";
+        return 1;
+    }
 
     auto emit_byte_list = [&](const char *name, const std::vector<int> &v) {
         out << name << ":\n\t.byte ";
@@ -1346,6 +1344,15 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
             out << (i ? ", " : "") << v[i];
         out << "\n";
     };
+    emit_byte_list("mc_phase_start", phase_start);
+    emit_byte_list("mc_phase_end", phase_end);
+    // Tokens above the last first-token of any rule have no rules: the table
+    // stops there and the matcher checks the token against mc_first_limit.
+    int last_first = 0;
+    for(auto &r : rules)
+        last_first = std::max(last_first, r.first);
+    first_start.resize(last_first + 2);
+    out << "mc_first_limit = " << (last_first + 1) << "\n";
     emit_byte_list("mc_first_start", first_start);
     emit_byte_list("mc_first_rules", first_rules);
 
@@ -1356,78 +1363,59 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
         out << "\n";
     };
 
-    std::vector<int> firsts, flags, slot_counts, pat_lens, rep_lens;
+    // Per-rule bytes: flags (1 = action, 2 = guard, 4 = unsupported), packed
+    // lengths (pattern in the low nibble, replacement in the high nibble) and
+    // the pattern address; the replacement data follows its pattern.
+    std::vector<int> flags, lens;
     for(auto &r : rules)
     {
-        firsts.push_back(r.first);
+        if(r.pattern.size() > 15 || r.replacement.size() > 15)
+        {
+            std::cerr << "mc-dump-rules: rule pattern/replacement longer "
+                         "than 15 bytes\n";
+            return 1;
+        }
         flags.push_back(r.flags);
-        slot_counts.push_back(r.slots);
-        pat_lens.push_back((int)r.pattern.size());
-        rep_lens.push_back((int)r.replacement.size());
+        lens.push_back((int)r.pattern.size() | ((int)r.replacement.size() << 4));
     }
-    std::vector<int> guard_ids, action_ids;
-    for(size_t i = 0; i < rules.size(); i++)
-    {
-        guard_ids.push_back(0);
-        action_ids.push_back(0);
-    }
-    // The rule vector is phase-ordered; record which rules have a guard/action
-    // using the global rule number as the stable ID.
+    // Guards and actions are found through the flags, check they agree with
+    // the rule definitions.
     {
         size_t gi = 0;
         for(auto &phase : phases)
-        {
-            size_t local = 0;
             for(auto &rule : phase.rule_list())
             {
-                if(rule.condition)
-                    guard_ids[gi] = (int)gi + 1;
-                if(rule.action)
-                    action_ids[gi] = (int)gi + 1;
+                if(((flags[gi] & 2) != 0) != (rule.condition ? true : false) ||
+                   ((flags[gi] & 1) != 0) != (rule.action ? true : false))
+                {
+                    std::cerr << "mc-dump-rules: rule " << gi
+                              << " flags do not match guard/action\n";
+                    return 1;
+                }
                 gi++;
-                local++;
             }
-            (void)local;
-        }
     }
-    emit_bytes("mc_rule_first", firsts);
     emit_bytes("mc_rule_flags", flags);
-    emit_bytes("mc_rule_guard_id", guard_ids);
-    emit_bytes("mc_rule_action_id", action_ids);
-    emit_bytes("mc_rule_slots", slot_counts);
-    emit_bytes("mc_rule_pat_len", pat_lens);
-    emit_bytes("mc_rule_rep_len", rep_lens);
+    emit_bytes("mc_rule_len", lens);
 
     out << "mc_rule_pat_lo:\n\t.byte ";
     for(size_t i = 0; i < rules.size(); i++)
-        out << (i ? ", <" : "<")
-            << (rules[i].pattern.empty() ? "mc_rule_empty" : "mc_pat_" + std::to_string(i));
+        out << (i ? ", <" : "<") << "mc_pat_" << i;
     out << "\nmc_rule_pat_hi:\n\t.byte ";
     for(size_t i = 0; i < rules.size(); i++)
-        out << (i ? ", >" : ">")
-            << (rules[i].pattern.empty() ? "mc_rule_empty" : "mc_pat_" + std::to_string(i));
-    out << "\nmc_rule_rep_lo:\n\t.byte ";
-    for(size_t i = 0; i < rules.size(); i++)
-        out << (i ? ", <" : "<")
-            << (rules[i].replacement.empty() ? "mc_rule_empty" : "mc_rep_" + std::to_string(i));
-    out << "\nmc_rule_rep_hi:\n\t.byte ";
-    for(size_t i = 0; i < rules.size(); i++)
-        out << (i ? ", >" : ">")
-            << (rules[i].replacement.empty() ? "mc_rule_empty" : "mc_rep_" + std::to_string(i));
-    out << "\nmc_rule_empty: .byte 0\n";
+        out << (i ? ", >" : ">") << "mc_pat_" << i;
+    out << "\n";
 
     for(size_t i = 0; i < rules.size(); i++)
     {
-        if(!rules[i].pattern.empty())
-        {
-            out << "mc_pat_" << i << ":\n\t.byte ";
-            for(size_t j = 0; j < rules[i].pattern.size(); j++)
-                out << (j ? ", " : "") << rules[i].pattern[j];
-            out << "\n";
-        }
+        // Patterns are never empty; the replacement follows its pattern.
+        out << "mc_pat_" << i << ":\n\t.byte ";
+        for(size_t j = 0; j < rules[i].pattern.size(); j++)
+            out << (j ? ", " : "") << rules[i].pattern[j];
+        out << "\n";
         if(!rules[i].replacement.empty())
         {
-            out << "mc_rep_" << i << ":\n\t.byte ";
+            out << "\t.byte ";
             for(size_t j = 0; j < rules[i].replacement.size(); j++)
                 out << (j ? ", " : "") << rules[i].replacement[j];
             out << "\n";
@@ -1436,13 +1424,11 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
 
     const char *exports[] = {
         "mc_rule_count", "mc_phase_count", "mc_phase_start", "mc_phase_end",
-        "mc_rule_first", "mc_rule_flags", "mc_rule_slots", "mc_rule_pat_len",
-        "mc_rule_rep_len", "mc_rule_pat_lo", "mc_rule_pat_hi",
-        "mc_rule_guard_id", "mc_rule_action_id",
-        "mc_first_start", "mc_first_rules",
-        "mc_rule_rep_lo", "mc_rule_rep_hi", "mc_rule_empty"};
+        "mc_rule_flags", "mc_rule_len", "mc_rule_pat_lo", "mc_rule_pat_hi",
+        "mc_first_start", "mc_first_rules"};
     for(auto e : exports)
         out << ".export " << e << "\n";
+    out << ".exportzp mc_first_limit\n";
     return 0;
 }
 

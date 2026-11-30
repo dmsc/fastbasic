@@ -41,7 +41,7 @@
         .import         mc_ir_end, mc_target_base
         .import         mc_label_order_base, mc_label_order_count
         .import         mc_label_target_ptr
-        .import         mc_tok_size
+        .import         mc_tok_class, mc_lay_size
         .importzp       TOK_DATA, TOK_CSTRING
         .importzp       tmp1, tmp2, tmp3, move_source
 
@@ -217,7 +217,8 @@ mc_walk_next:
         beq     walk_string
 
         tax
-        lda     mc_tok_size,x
+        ldy     mc_tok_class,x
+        lda     mc_lay_size,y
         sta     tmp2
         lda     #0
         sta     tmp3

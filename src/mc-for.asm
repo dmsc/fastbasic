@@ -27,7 +27,6 @@
         .import         mc_sort_label_order
         .import         mc_ir_end
         .importzp       label_count
-        .import         mc_tok_varn0, mc_tok_varn1
         .importzp       tmp1, tmp2, tmp3
         .import         __HEAP_RUN__
         .importzp       TOK_0, TOK_1, TOK_BYTE, TOK_NUM

@@ -42,11 +42,11 @@
         .import         mc_label_order_base, mc_label_order_count
         .import         mc_rebuild_label_order, mc_sort_label_order
         .import         mc_tables_end, mc_ref_count, mc_ref_limit
-        .import         mc_rule_count, mc_rule_first, mc_rule_flags
+        .import         mc_rule_flags
+        .importzp       mc_first_limit
         .import         mc_phase_count, mc_phase_start, mc_phase_end
         .import         mc_label_order_base, mc_label_order_count
-        .import         mc_rule_slots, mc_rule_pat_len, mc_rule_rep_len
-        .import         mc_rule_guard_id, mc_rule_action_id
+        .import         mc_rule_len
         .importzp       TOK_BYTE_POKE, TOK_NUM_POKE, TOK_FOR_VAR
         .importzp       TOK_VAR_ADDR, TOK_PUSH, TOK_VAR_STORE
         .importzp       TOK_BYTE_PUT, TOK_BIT_OR, TOK_COMP_0
@@ -73,9 +73,8 @@
         .import         mul_fixup, divmod_fixup
         .importzp       sptr
         .importzp       PRINT_COLOR
-        .import         mc_tok_label_offset
+        .import         mc_tok_class, mc_lay_label
         .import         mc_rule_pat_lo, mc_rule_pat_hi
-        .import         mc_rule_rep_lo, mc_rule_rep_hi
         .import         mc_first_start, mc_first_rules
         .import         mc_check_tok
         .importzp       label_count
@@ -195,9 +194,7 @@ peep_done:
 mc_run_phase:
         lda     #0
         sta     mc_phase_changed
-        lda     mc_phase
-        asl
-        tay
+        ldy     mc_phase
         lda     mc_phase_start,y
         sta     mc_rule_start
         lda     mc_phase_end,y
@@ -213,6 +210,8 @@ item_loop:
         bmi     reset_state
         jsr     mc_save_walk
         ldx     mc_w_tok
+        cpx     #mc_first_limit
+        bcs     no_match
         lda     mc_first_start,x
         sta     mc_cand_idx
         lda     mc_first_start+1,x
@@ -281,7 +280,8 @@ mc_rebuild_refs:
         jmp     rebuild_ref_loop
 rebuild_ref_token:
         ldx     mc_w_tok
-        lda     mc_tok_label_offset,x
+        ldy     mc_tok_class,x
+        lda     mc_lay_label,y
         cmp     #$FF
         bne     :+
         jmp     rebuild_ref_next
@@ -1645,13 +1645,23 @@ mc_match_rule:
         sta     mc_m_pat
         lda     mc_rule_pat_hi,x
         sta     mc_m_pat+1
-        lda     mc_rule_rep_lo,x
-        sta     mc_m_rep
-        lda     mc_rule_rep_hi,x
-        sta     mc_m_rep+1
-        lda     mc_rule_pat_len,x
+        ; Packed lengths: pattern in the low nibble, replacement in the high
+        ; nibble.  The replacement data follows the pattern.
+        lda     mc_rule_len,x
+        pha
+        and     #$0F
         sta     mc_m_pat_left
-        lda     mc_rule_rep_len,x
+        clc
+        adc     mc_m_pat
+        sta     mc_m_rep
+        lda     mc_m_pat+1
+        adc     #0
+        sta     mc_m_rep+1
+        pla
+        lsr
+        lsr
+        lsr
+        lsr
         sta     mc_m_rep_left
 
         ; First literal token must match the current item.
@@ -1901,14 +1911,16 @@ end_range:
         ; Guards must run before actions: action handlers update the color and
         ; channel state, and a guard failure must not leave those updates.
         ldx     mc_m_rule
-        lda     mc_rule_guard_id,x
+        lda     mc_rule_flags,x
+        and     #$02
         beq     :+
         jsr     mc_guard_check
         bcc     match_fail
 :
         ldx     mc_m_rule
-        lda     mc_rule_action_id,x
-        beq     :+
+        lda     mc_rule_flags,x
+        lsr
+        bcc     :+
         lda     mc_actions_ok
         beq     match_fail
         jsr     mc_action_build

@@ -27,7 +27,7 @@
 .ifdef MC_DUMP_IR
         .import         mc_walk_first, mc_walk_next
         .importzp       mc_w_tok, mc_w_label, mc_w_ptr
-        .import         mc_tok_size, mc_tok_label_offset
+        .import         mc_tok_class, mc_lay_size, mc_lay_label
 .endif
 .ifdef MC_LABEL_DEBUG
         .import         __HEAP_RUN__
@@ -76,13 +76,14 @@ mc_dump_operands:
         lda     mc_w_ptr+1
         sta     move_source+1
         ldx     mc_w_tok
-        lda     mc_tok_size,x
+        ldy     mc_tok_class,x
+        lda     mc_lay_size,y
         cmp     #$FF
         beq     dump_ops_string
         cmp     #$FE
         beq     dump_ops_data
         sta     mc_dump_size
-        lda     mc_tok_label_offset,x
+        lda     mc_lay_label,y
         sta     mc_dump_lab
         lda     #0
         sta     mc_dump_i

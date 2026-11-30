@@ -22,8 +22,8 @@
         .import         mc_walk_first, mc_walk_next, mc_walk_seek
         .importzp       mc_w_off, mc_w_ptr, mc_w_tok
         .import         mc_ir_end
-        .import         mc_tok_label_offset
-        .import         mc_tok_varn0, mc_tok_varn1, mc_tok_varn2
+        .import         mc_tok_class, mc_lay_label
+        .import         mc_lay_varn0, mc_lay_varn1, mc_lay_varn2
         .import         mc_apply_rule
         .import         mc_m_start, mc_m_end, mc_m_new_len, mc_new_ir
         .importzp       TOK_END, TOK_RET, TOK_CRET, TOK_CNRET
@@ -259,7 +259,8 @@ cpb_yes:
         rts
 cpb_label:
         ldx     mc_w_tok
-        lda     mc_tok_label_offset,x
+        ldy     mc_tok_class,x
+        lda     mc_lay_label,y
         cmp     #$FF
         bne     cpb_yes
         clc
@@ -337,7 +338,8 @@ cp_scan_token:
         sta     mc_cp_prefix+1
 :
         ldx     mc_w_tok
-        lda     mc_tok_varn0,x
+        ldy     mc_tok_class,x
+        lda     mc_lay_varn0,y
         cmp     #$FF
         beq     cp_scan_advance
 
@@ -358,17 +360,19 @@ cp_scan_token:
         cmp     #TOK_FOR_VAR
         beq     cp_scan_advance
         ; Anything else with varn operands marks them bad.
-        lda     mc_tok_varn0,x
+        lda     mc_lay_varn0,y
         jsr     mc_cp_get_varn
         jsr     mc_cp_note_bad
         ldx     mc_w_tok
-        lda     mc_tok_varn1,x
+        ldy     mc_tok_class,x
+        lda     mc_lay_varn1,y
         cmp     #$FF
         beq     cp_scan_advance
         jsr     mc_cp_get_varn
         jsr     mc_cp_note_bad
         ldx     mc_w_tok
-        lda     mc_tok_varn2,x
+        ldy     mc_tok_class,x
+        lda     mc_lay_varn2,y
         cmp     #$FF
         beq     cp_scan_advance
         jsr     mc_cp_get_varn
@@ -376,14 +380,16 @@ cp_scan_token:
         jmp     cp_scan_advance
 cp_scan_read:
         ldx     mc_w_tok
-        lda     mc_tok_varn0,x
+        ldy     mc_tok_class,x
+        lda     mc_lay_varn0,y
         jsr     mc_cp_get_varn
         jsr     mc_cp_note_read
         jmp     cp_scan_advance
 cp_scan_store:
         jsr     mc_cp_store_value
         ldx     mc_w_tok
-        lda     mc_tok_varn0,x
+        ldy     mc_tok_class,x
+        lda     mc_lay_varn0,y
         jsr     mc_cp_get_varn
         jsr     mc_cp_note_store
 cp_scan_advance:
@@ -423,7 +429,8 @@ cp_rewrite_loop:
         bne     cp_rewrite_next
 cp_rewrite_read:
         ldx     mc_w_tok
-        lda     mc_tok_varn0,x
+        ldy     mc_tok_class,x
+        lda     mc_lay_varn0,y
         jsr     mc_cp_get_varn
         jsr     mc_cp_eligible
         bcc     cp_rewrite_next
