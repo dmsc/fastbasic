@@ -208,10 +208,10 @@ mc_run_phase:
 item_loop:
         beq     peep_done
         bmi     reset_state
-        jsr     mc_save_walk
         ldx     mc_w_tok
         cpx     #mc_first_limit
-        bcs     no_match
+        bcs     next_item
+        jsr     mc_save_walk
         lda     mc_first_start,x
         sta     mc_cand_idx
         lda     mc_first_start+1,x
@@ -224,19 +224,22 @@ try_rule:
         lda     mc_first_rules,y
         sta     mc_m_rule
         cmp     mc_rule_start
-        bcc     next_rule
+        bcc     skip_rule
         cmp     mc_rule_end
         bcs     no_match
         tax
-        jsr     mc_restore_walk
         lda     mc_rule_flags,x
         and     #$04            ; unsupported capture
-        bne     next_rule
+        bne     skip_rule
         jsr     mc_match_rule
-        bcc     next_rule
+        bcc     restore_rule
         jmp     matched
-no_match:
+restore_rule:
         jsr     mc_restore_walk
+skip_rule:
+        inc     mc_cand_idx
+        jmp     try_rule
+no_match:
 next_item:
         jsr     mc_walk_next
         jmp     item_loop
@@ -250,15 +253,10 @@ reset_state:
 
 matched:
         jsr     mc_apply_rule
-        bcc     :+
+        bcc     restore_rule
         lda     #1
         sta     mc_phase_changed
         jmp     seek
-:
-next_rule:
-        jsr     mc_restore_walk
-        inc     mc_cand_idx
-        jmp     try_rule
 seek:
         lda     mc_m_start
         ldx     mc_m_start+1
