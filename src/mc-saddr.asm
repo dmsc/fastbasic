@@ -77,15 +77,9 @@ mc_remove_saddr_saves:
         sta     mc_saddr_live_state
         jsr     mc_walk_first
         jmp     saddr_loop
-; saddr_done is outside conditional-branch range from the loop.
-saddr_end:
-        jmp     saddr_done
 saddr_loop:
-        beq     saddr_end
-        bpl     saddr_token
-        lda     #0
-        sta     mc_saddr_live_state
-        jmp     saddr_next
+        beq     saddr_done
+        bmi     saddr_clear
 saddr_token:
         ; live=false tokens
         lda     mc_w_tok
@@ -103,10 +97,10 @@ saddr_token:
         jmp     saddr_next
 saddr_clear:
         lda     #0
-        sta     mc_saddr_live_state
-        jmp     saddr_next
+        beq     saddr_store
 saddr_set:
         lda     #1
+saddr_store:
         sta     mc_saddr_live_state
         jmp     saddr_next
 saddr_push:
@@ -116,10 +110,9 @@ saddr_push:
         cmp     #128
         bcs     saddr_push_overflow
         tax
-        lda     mc_saddr_live_state
-        sta     mc_saddr_live,x
         inc     mc_saddr_sp
         lda     mc_saddr_live_state
+        sta     mc_saddr_live,x
         bne     saddr_push_keep
         jsr     mc_saddr_add_del
 saddr_push_keep:
@@ -127,22 +120,18 @@ saddr_push_keep:
 saddr_push_overflow:
         lda     #1
         sta     mc_saddr_overflow
-        jmp     saddr_clear
+        bne     saddr_clear
 saddr_pop:
         lda     mc_saddr_overflow
         bne     saddr_next
         lda     mc_saddr_sp
-        beq     saddr_pop_empty
+        beq     saddr_clear
         dec     mc_saddr_sp
         tax
         lda     mc_saddr_live,x
         sta     mc_saddr_live_state
         bne     saddr_next
         jsr     mc_saddr_add_del
-        jmp     saddr_next
-saddr_pop_empty:
-        lda     #0
-        sta     mc_saddr_live_state
 saddr_next:
         jsr     mc_walk_next
         jmp     saddr_loop
