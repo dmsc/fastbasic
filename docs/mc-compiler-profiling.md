@@ -87,6 +87,48 @@ Important details:
   or missing XEX is recorded, not treated as a profiling failure.  Compare
   `status.tsv` between revisions to detect changed compile behavior.
 
+## Worked example: DATA backpatch
+
+A merged report can expose a redundant reload directly.  In
+`mc_backpatch_data`, the profiler marked `LDA tmp1` as having no useful work:
+`A` still contains the saved low byte after `STA tmp1`, and `STX` does not
+change it.  The high byte can likewise come from `TXA` instead of reloading
+`tmp1+1`:
+
+```asm
+; Before
+sta     tmp1
+stx     tmp1+1
+clc
+lda     tmp1
+adc     #3
+sta     tmp2
+lda     tmp1+1
+adc     #0
+sta     tmp2+1
+
+; After
+sta     tmp1
+stx     tmp1+1
+clc
+adc     #3
+sta     tmp2
+txa
+adc     #0
+sta     tmp2+1
+```
+
+The final `ADC #0` was also marked as having no useful work, but it is required
+when `ADC #3` carries into the next page.  `testsuite/tests/data-backpatch-carry.bas`
+adds padding so the real compiler reaches this routine with a saved operand
+address ending in `$FD`.  Removing the high-byte `ADC #0` makes that test fail
+with an internal compiler error, while the correct code compiles and runs in
+the native INT/FP MC and cross-compiler modes.
+
+This is the intended use of the profile: annotations identify candidate hot
+spots, and targeted tests distinguish real redundancy from conditions the
+current corpus simply never reaches.
+
 ## Find code the corpus did not execute
 
 `merged.txt` lists executed instruction addresses and cycle counts.  Compiler

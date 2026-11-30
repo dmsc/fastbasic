@@ -53,6 +53,7 @@
         .importzp       TOK_FOR_EXIT
 .ifdef FB_MC
         .importzp       TOK_DATA
+        .export         mc_backpatch_data
 .endif
 
 .ifdef FASTBASIC_FP
@@ -947,10 +948,9 @@ no_elif:
         stx     tmp1+1
         ; tmp2 points at the two-byte length field after the DATA marker.
         clc
-        lda     tmp1
         adc     #3
         sta     tmp2
-        lda     tmp1+1
+        txa
         adc     #0
         sta     tmp2+1
         ; Valid DATA lengths are below 256 pages, so only $FFFF is a code
