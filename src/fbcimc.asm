@@ -1441,24 +1441,14 @@ mc_next_line:
         lda     #>mc_buf
         sta     move_dest+1
 
-        lda     tmp2
-        sta     tmp1
-        lda     tmp2+1
-        sta     tmp1+1
+        ; A normal line consumes at least one byte from the 256-byte buffer,
+        ; so the non-zero remainder always fits in tmp2 alone.
         ldy     #0
 mc_copy_loop:
         lda     (move_source), y
         sta     (move_dest), y
         iny
-        bne     :+
-        inc     move_source+1
-        inc     move_dest+1
-:       lda     tmp1
-        bne     :+
-        dec     tmp1+1
-:       dec     tmp1
-        lda     tmp1
-        ora     tmp1+1
+        cpy     tmp2
         bne     mc_copy_loop
 mc_compacted:
         lda     #0

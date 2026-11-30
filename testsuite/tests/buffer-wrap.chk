@@ -1,0 +1,4 @@
+Name: MC source buffer 255-byte remainder
+Test: run-cross fp mcfp mc
+Output:
+2
