@@ -72,6 +72,7 @@
         .importzp       TOK_USR_CALL
         .import         mul_fixup, divmod_fixup
         .importzp       sptr
+        .importzp       mc_a, mc_x, mc_vec
         .importzp       PRINT_COLOR
         .import         mc_tok_class, mc_lay_label
         .import         mc_rule_pat_lo, mc_rule_pat_hi
@@ -84,6 +85,12 @@
 
         .include        "atari.inc"
         .include        "mc-walker.inc"
+
+; Matcher pointers use otherwise-unused runtime zero-page state.
+mc_m_pat       = mc_a
+mc_m_pat_hi    = mc_x
+mc_m_op        = mc_vec
+mc_m_op_hi     = mc_vec+1
 
         .segment "BSS"
 mc_m_rule:      .res    1
@@ -99,10 +106,6 @@ mc_m_old_end:   .res    2
 mc_m_delta:     .res    1
 mc_m_new_len:   .res    1
 mc_m_old_len:   .res    1
-mc_m_pat:       .res    2
-mc_m_rep:       .res    2
-mc_m_op:        .res    2
-mc_m_pat_left:  .res    1
 mc_m_rep_left:  .res    1
 mc_m_tmp:       .res    1
 mc_ref_patch:   .res    2
@@ -1636,20 +1639,10 @@ mc_match_rule:
         lda     mc_rule_pat_lo,x
         sta     mc_m_pat
         lda     mc_rule_pat_hi,x
-        sta     mc_m_pat+1
-        ; Packed lengths: pattern in the low nibble, replacement in the high
-        ; nibble.  The replacement data follows the pattern.
+        sta     mc_m_pat_hi
+        ; MATCH_END advances mc_m_pat to the replacement bytes, so only the
+        ; packed replacement-length nibble is needed here.
         lda     mc_rule_len,x
-        pha
-        and     #$0F
-        sta     mc_m_pat_left
-        clc
-        adc     mc_m_pat
-        sta     mc_m_rep
-        lda     mc_m_pat+1
-        adc     #0
-        sta     mc_m_rep+1
-        pla
         lsr
         lsr
         lsr
@@ -1663,8 +1656,6 @@ mc_match_rule:
         jsr     mc_match_literal_state
 
 match_loop:
-        lda     mc_m_pat_left
-        beq     match_fail_1
         jsr     mc_pat_fetch
         cmp     #192
         bcc     match_literal
@@ -1703,7 +1694,7 @@ mc_match_literal_state:
         sta     mc_m_op
         lda     mc_w_ptr+1
         adc     #0
-        sta     mc_m_op+1
+        sta     mc_m_op_hi
         rts
 
 match_literal:
@@ -1924,17 +1915,12 @@ match_fail:
 
 ; Fetch pattern byte and advance the pattern pointer.
 mc_pat_fetch:
-        lda     mc_m_pat
-        sta     tmp1
-        lda     mc_m_pat+1
-        sta     tmp1+1
         ldy     #0
-        lda     (tmp1),y
+        lda     (mc_m_pat),y
         inc     mc_m_pat
         bne     :+
-        inc     mc_m_pat+1
-:       dec     mc_m_pat_left
-        rts
+        inc     mc_m_pat_hi
+:       rts
 
 ; Fetch a capture slot number into mc_m_tmp.
 mc_pat_slot:
@@ -1946,39 +1932,31 @@ mc_pat_slot:
 
 ; Read a word operand at mc_m_op, advance by two.
 mc_operand_word:
-        lda     mc_m_op
-        sta     tmp1
-        lda     mc_m_op+1
-        sta     tmp1+1
         ldy     #0
-        lda     (tmp1),y
+        lda     (mc_m_op),y
         sta     tmp2
         iny
-        lda     (tmp1),y
+        lda     (mc_m_op),y
         sta     tmp2+1
         clc
         lda     mc_m_op
         adc     #2
         sta     mc_m_op
         bcc     :+
-        inc     mc_m_op+1
+        inc     mc_m_op_hi
 :       rts
 
 ; Read a byte operand at mc_m_op, advance by one.
 mc_operand_byte:
-        lda     mc_m_op
-        sta     tmp1
-        lda     mc_m_op+1
-        sta     tmp1+1
         ldy     #0
-        lda     (tmp1),y
+        lda     (mc_m_op),y
         sta     tmp2
         clc
         lda     mc_m_op
         adc     #1
         sta     mc_m_op
         bcc     :+
-        inc     mc_m_op+1
+        inc     mc_m_op_hi
 :       rts
 
 ;----------------------------------------------------------------------
@@ -2045,15 +2023,11 @@ build_done:
         rts
 
 mc_rep_fetch:
-        lda     mc_m_rep
-        sta     tmp1
-        lda     mc_m_rep+1
-        sta     tmp1+1
         ldy     #0
-        lda     (tmp1),y
-        inc     mc_m_rep
+        lda     (mc_m_pat),y
+        inc     mc_m_pat
         bne     :+
-        inc     mc_m_rep+1
+        inc     mc_m_pat_hi
 :       dec     mc_m_rep_left
         rts
 
