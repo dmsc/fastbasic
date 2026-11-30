@@ -418,9 +418,7 @@ for_candidate:
         bmi     for_next
         lda     mc_w_tok
         cmp     #TOK_VAR_ADDR
-        beq     :+
-        jmp     for_next
-:
+        bne     for_next
         jsr     mc_for_varn0
         sta     mc_for_var
         ; init value token
@@ -440,16 +438,14 @@ for_candidate:
         bmi     for_next
         lda     mc_w_tok
         cmp     #TOK_VAR_STORE_0
-        beq     :+
         ; Plain PUSH followed by a complex init expression: the PUSH is the
         ; FOR address marker, not a value.  Keep prefix_len=5 so it is removed
         ; with the FOR_VAR/VAR_ADDR prefix, and scan the expression.
-        jmp     for_init_complex_ready
-:       jsr     mc_for_varn0
+        bne     for_init_complex_ready
+        jsr     mc_for_varn0
         cmp     mc_for_var
-        beq     :+
-        jmp     for_next
-:       lda     mc_w_off
+        bne     for_next
+        lda     mc_w_off
         adc     #1
         sta     mc_for_init_end
         lda     mc_w_off+1
@@ -475,16 +471,12 @@ for_val_set:
         bmi     for_not_token
         lda     mc_w_tok
         cmp     #TOK_VAR_STORE
-        beq     :+
         ; Fused push followed by a longer init expression: keep the value
         ; token and scan the rest of the expression for the final store.
-        jmp     for_init_complex_ready
-:
+        bne     for_init_complex_ready
         jsr     mc_for_varn0
         cmp     mc_for_var
-        beq     :+
-        jmp     for_init_complex_ready
-:
+        bne     for_init_complex_ready
         clc
         lda     mc_w_off
         adc     #2
@@ -515,9 +507,8 @@ for_init_complex_loop:
         cmp     #TOK_SUB_VAR_STORE
         beq     for_init_addsub
         cmp     #TOK_FOR
-        bne     :+
-        jmp     for_next
-:       jsr     mc_walk_next
+        beq     for_not_token
+        jsr     mc_walk_next
         bpl     for_init_complex_loop
         jmp     for_not_token
 for_init_store:
@@ -603,9 +594,8 @@ for_lim_done:
         lda     #0
         sta     mc_for_step_is_var
         jsr     mc_walk_next
-        bpl     :+
-        jmp     for_next
-:       lda     mc_w_tok
+        bmi     for_not_token_late
+        lda     mc_w_tok
         cmp     #TOK_PUSH_1
         beq     for_step_p1
         cmp     #TOK_PUSH_BYTE
@@ -618,12 +608,11 @@ for_lim_done:
 for_step_var:
         jsr     mc_for_varn0
         cmp     mc_for_var
-        beq     :+
+        beq     for_not_token_late
         sta     mc_for_step_var
         lda     #1
         sta     mc_for_step_is_var
         bne     for_step_done
-:       jmp     for_next
 for_step_p1:
         lda     #1
         sta     mc_for_step_val
@@ -632,12 +621,11 @@ for_step_p1:
         beq     for_step_done
 for_step_byte:
         jsr     mc_for_varn0
-        beq     :+
+        beq     for_not_token_late
         sta     mc_for_step_val
         lda     #0
         sta     mc_for_step_val+1
         beq     for_step_done
-:       jmp     for_next
 ; The later lookaheads share a second in-range trampoline.
 for_not_token_late:
         jmp     for_next
@@ -645,7 +633,7 @@ for_step_num:
         jsr     mc_for_word0
         lda     tmp2
         ora     tmp3
-        beq     :+
+        beq     for_step_done
         lda     tmp2
         sta     mc_for_step_val
         lda     tmp3
@@ -657,39 +645,30 @@ for_step_done:
         bmi     for_not_token_late
         lda     mc_w_tok
         cmp     #TOK_FOR
-        beq     :+
-        jmp     for_next
-:
+        bne     for_not_token_late
         ; CNJUMP exit label
         jsr     mc_walk_next
         beq     for_not_token_late
         bmi     for_not_token_late
         lda     mc_w_tok
         cmp     #TOK_CNJUMP
-        beq     :+
-        jmp     for_next
-:
+        bne     for_not_token_late
         jsr     mc_for_word0
         lda     tmp2
         sta     mc_for_exit_label
         lda     tmp3
-        beq     :+
-        jmp     for_next
-:
+        bne     for_not_token_late
         ; Find the matching FOR_NEXT.  Nested loops are handled inside-out:
         ; skip this outer candidate and let a later pass rewrite the inner
         ; loop first.
 for_find_next:
         jsr     mc_walk_next
         bmi     for_find_next
-        bne     :+
-        jmp     for_next
-:
+        beq     for_not_token_late
         lda     mc_w_tok
         jsr     mc_for_check_store
-        bcc     :+
-        jmp     for_next
-:       lda     mc_w_tok
+        bcs     for_not_token_late
+        lda     mc_w_tok
         cmp     #TOK_FOR
         bne     for_not_for
         jmp     for_skip_nested
@@ -698,9 +677,7 @@ for_not_for:
         bne     for_not_exit
         lda     mc_for_cleanup_count
         cmp     #32
-        bcc     :+
-        jmp     for_next
-:
+        bcs     for_not_token_late
         asl
         tax
         lda     mc_w_off
@@ -719,32 +696,23 @@ for_have_next:
         sta     mc_for_next_off+1
         ; CJUMP body label
         jsr     mc_walk_next
-        bpl     :+
-        jmp     for_next
-:       lda     mc_w_tok
+        bmi     for_next_2
+        lda     mc_w_tok
         cmp     #TOK_CJUMP
-        beq     :+
-        jmp     for_next
-:
+        bne     for_next_2
         jsr     mc_for_word0
         lda     tmp2
         sta     mc_for_body_label
         lda     tmp3
-        beq     :+
-        jmp     for_next
-:
+        bne     for_next_2
         ; skip optional labels to the FOR_EXIT
 for_skip_exit_labels:
         jsr     mc_walk_next
         bmi     for_skip_exit_labels
-        bne     :+
-        jmp     for_next
-:
+        beq     for_next_2
         lda     mc_w_tok
         cmp     #TOK_FOR_EXIT
-        beq     :+
-        jmp     for_next
-:
+        bne     for_next_2
         lda     mc_w_off
         sta     mc_for_exit_off
         lda     mc_w_off+1
@@ -752,9 +720,7 @@ for_skip_exit_labels:
         ; resolve body/exit offsets
         lda     mc_for_body_label
         jsr     mc_for_label_off
-        bcs     :+
-        jmp     for_next
-:
+        bcc     for_next_2
         lda     mc_for_body_off
         sta     mc_for_test_off
         lda     mc_for_body_off+1
@@ -765,22 +731,19 @@ for_skip_exit_labels:
         lda     mc_for_test_off+1
         sbc     mc_for_init_end+1
         bcs     :+
+for_next_2:
         jmp     for_next
 :
         ; exit label offset
         lda     mc_for_exit_label
         jsr     mc_for_label_off
-        bcs     :+
-        jmp     for_next
-:
+        bcc     for_next_2
         ; exit must be after next
         lda     mc_for_body_off
         cmp     mc_for_next_off
         lda     mc_for_body_off+1
         sbc     mc_for_next_off+1
-        bcs     :+
-        jmp     for_next
-:
+        bcc     for_next_2
         ; header length = test_off - init_end, 1..31
         sec
         lda     mc_for_test_off
@@ -788,17 +751,11 @@ for_skip_exit_labels:
         sta     tmp2
         lda     mc_for_test_off+1
         sbc     mc_for_init_end+1
-        beq     :+
-        jmp     for_next
-:
+        bne     for_next_2
         lda     tmp2
-        bne     :+
-        jmp     for_next
-:
+        beq     for_next_2
         cmp     #32
-        bcc     :+
-        jmp     for_next
-:
+        bcs     for_next_2
 
         ; --- rewrites ---
         ; 0) remove RETURN cleanup FOR_EXIT tokens
