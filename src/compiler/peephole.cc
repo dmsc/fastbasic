@@ -1232,6 +1232,18 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
                       rule_index == 2)))
                     phase2_unsupported = true;
 
+            // The 6502 matcher relies on the final TOK_END sentinel remaining
+            // a token item.  A supported rule must not consume or rewrite it.
+            if (!phase2_unsupported)
+              for (auto &i : items)
+                if (i.type == 't' && i.value == "TOK_END") {
+                  std::cerr << "mc-dump-rules: " << phase.phase_name()
+                            << " rule " << rule_index
+                            << " cannot match the TOK_END sentinel: "
+                            << rule.pattern.source_text() << "\n";
+                  return 1;
+                }
+
             std::vector<int> pattern_bytes;
             for(auto &i : items)
             {
@@ -1299,10 +1311,15 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
             }
 
             auto first = token_ids.find(rule.pattern.first());
+            if (first == token_ids.end()) {
+              std::cerr << "mc-dump-rules: " << phase.phase_name() << " rule "
+                        << rule_index << " must start with a literal token: "
+                        << rule.pattern.source_text() << "\n";
+              return 1;
+            }
             int flags = (has_action ? 1 : 0) | (rule.condition ? 2 : 0) |
                         (phase2_unsupported ? 4 : 0);
-            rules.push_back({first == token_ids.end() ? 0 : first->second,
-                             flags, slot_count, pattern_bytes,
+            rules.push_back({first->second, flags, slot_count, pattern_bytes,
                              replacement_bytes});
             rule_index++;
         }

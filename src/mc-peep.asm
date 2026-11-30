@@ -1651,10 +1651,11 @@ mc_match_rule:
         lsr
         sta     mc_m_rep_left
 
-        ; First literal token must match the current item.
+        ; The dispatcher guarantees that the first literal equals mc_w_tok.
+        ; Fetch it to advance the pattern, then set the carry used below to
+        ; form mc_m_op = mc_w_ptr + 1.
         jsr     mc_pat_fetch
-        cmp     mc_w_tok
-        bne     match_fail_1
+        sec
         jsr     mc_match_literal_state
 
 match_loop:
@@ -1667,10 +1668,6 @@ match_loop:
         pha
         lda     match_tab_lo,x
         pha
-        rts
-
-match_fail_1:
-        clc
         rts
 
 match_tab_lo:
@@ -1710,7 +1707,8 @@ match_literal:
         beq     :++
         bne     match_not_item
 :       jsr     mc_walk_next
-        beq     match_not_item
+        ; Valid IR ends with a TOK_END token, so literal matching can fail on
+        ; that token but cannot advance to IR_END here.
         bmi     match_not_item
         lda     mc_m_tmp
         cmp     mc_w_tok
