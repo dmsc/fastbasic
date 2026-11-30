@@ -265,10 +265,10 @@ mc_compiler_start:
         ; Convert the parser's absolute label-address list into compact
         ; relative target/reference tables.
         jsr     mc_convert_labels
+        bcs     mc_nomem_jmp
+        jsr     mc_add_local_labels
         bcc     :+
-        jmp     mc_nomem
-:       jsr     mc_add_local_labels
-        bcc     :+
+mc_nomem_jmp:
         jmp     mc_nomem
 :       jsr     mc_sort_label_order
 .ifdef MC_WRITE_XEX
@@ -278,9 +278,8 @@ mc_compiler_start:
         ; is extracted before code generation.
         jsr     mc_extract_data
         lda     mc_gen_err
-        beq     :+
-        jmp     mc_data_error
-:       jsr     mc_reloc_data
+        bne     mc_data_error
+        jsr     mc_reloc_data
 .endif
 .ifdef MC_RUN_PASSES
         jsr     mc_const_prop
@@ -291,18 +290,16 @@ mc_compiler_start:
         jsr     mc_for_rewrite
 .endif
         jsr     mc_rebuild_refs
-        bcc     :+
-        jmp     mc_nomem
-:       jsr     mc_remove_unused_labels
+        bcs     mc_nomem_jmp
+        jsr     mc_remove_unused_labels
 
 .ifdef MC_WRITE_XEX
         ; CSTRINGs are dead to the peephole now.  Extract them before codegen
         ; so mc_data_len is final when code generation starts.
         jsr     mc_extract_cstrings
         lda     mc_gen_err
-        beq     :+
-        jmp     mc_data_error
-:       jsr     mc_move_ir_to_top
+        bne     mc_data_error
+        jsr     mc_move_ir_to_top
         bcc     :+
         lda     #1
         sta     mc_gen_err
@@ -459,8 +456,7 @@ mc_open_input:
         ldx     #>basic_prompt
         jsr     mc_get_filename
         ldy     #OPNIN
-        jsr     mc_open_iocb
-        rts
+        jmp     mc_open_iocb
 
 ; Close IOCB #1 without changing the parser result in carry.
 mc_close_input:
@@ -499,9 +495,8 @@ mc_open_iocb:
         sta     ICCOM,x
         jsr     CIOV
         cpy     #1
-        beq     :+
-        jmp     mc_file_error
-:       lda     #$10
+        bne     mf_io_error_jmp
+        lda     #$10
         sta     mc_input_iocb
         rts
 
@@ -519,6 +514,7 @@ mc_close_output:
         lda     mc_io_error
         cmp     #1
         beq     :+
+mf_io_error_jmp:
         jmp     mc_file_error
 :       rts
 
@@ -735,9 +731,8 @@ conv_count:
         cmp     mem_end
         lda     move_source+1
         sbc     mem_end+1
-        bcc     :+
-        jmp     conv_counted
-:       ldy     #1
+        bcs     conv_counted
+        ldy     #1
         lda     (move_source),y
         cmp     #128
         bne     :+
@@ -761,10 +756,7 @@ conv_counted:
         lda     tmp1+1
         sbc     mc_patch+1
         sta     mc_ref_count+1
-        bcs     :+
-        sec
-        rts
-:
+        bcc     conv_fail_jmp
         clc
         lda     mc_ref_count
         adc     mc_extra_labels
@@ -815,6 +807,7 @@ conv_counted:
         txa
         sbc     MEMTOP+1
         bcc     :+
+conv_fail_jmp:
         jmp     conv_fail
 :
 
@@ -873,9 +866,7 @@ conv_scan:
         ldy     #1
         lda     (move_source),y
         cmp     #128
-        bne     :+
-        jmp     conv_target
-:
+        beq     conv_target
 
         ; Reference: entry[2]=address high, entry[3]=address low.
         ldy     #3
@@ -1332,9 +1323,7 @@ add_local_loop:
         iny
         lda     (tmp3),y
         sta     mc_scan_target+1
-        bne     :+
-        jmp     add_local_next
-:
+        beq     add_local_next
         ; absolute target address -> IR offset
         lda     mc_scan_target+1
         sec
@@ -1342,9 +1331,7 @@ add_local_loop:
         sta     mc_scan_target+1
 
         jsr     mc_find_target
-        bcc     :+
-        jmp     add_local_store
-:
+        bcs     add_local_store
         lda     label_count
         cmp     mc_label_limit
         bcs     add_local_overflow
@@ -1396,9 +1383,7 @@ add_local_overflow:
 ;----------------------------------------------------------------------
 mc_next_line:
         lda     mc_have_line
-        bne     :+
-        jmp     mc_scan
-:
+        beq     mc_scan
 
         ; consumed = buf_ptr - mc_buf
         lda     buf_ptr
@@ -1489,6 +1474,7 @@ mc_found:
         lda     tmp1+1
         adc     #0
         sta     end_ptr+1
+mc_line_ret:
         lda     #<mc_buf
         sta     buf_ptr
         lda     #>mc_buf
@@ -1539,18 +1525,11 @@ mc_final_line:
 mc_long_line:
         ; No EOL in 256 bytes: hand the first 256 bytes to the parser, which
         ; reports the normal "line too long" error.
-        lda     #<mc_buf
-        sta     buf_ptr
-        lda     #>mc_buf
-        sta     buf_ptr+1
         lda     #<(mc_buf+256)
         sta     end_ptr
         lda     #>(mc_buf+256)
         sta     end_ptr+1
-        lda     #1
-        sta     mc_have_line
-        clc
-        rts
+        jmp     mc_line_ret
 
 mc_read:
         ; CIO GETCHR on the selected input IOCB, length = 256 - mc_len.
@@ -1581,8 +1560,7 @@ mc_read:
         beq     mc_read_eof
         lda     #1
         sta     mc_io_error
-        sta     mc_eof
-        jmp     mc_scan
+        jmp     mc_read_set_eof
 mc_read_eof:
         lda     #1
         sta     mc_eof
@@ -1592,6 +1570,7 @@ mc_read_status:
         ora     ICBLH,x
         bne     mc_read_got
         lda     #1
+mc_read_set_eof:
         sta     mc_eof
         jmp     mc_scan
 mc_read_got:
@@ -1859,7 +1838,6 @@ mc_emit_var_hi:
 :       txa
         jmp     mc_emit_code
 mc_var_ref_overflow:
-        jmp     mc_err_too_large
 mc_err_too_large:
         lda     #1
         sta     mc_gen_err
@@ -1879,13 +1857,14 @@ mc_extract_data:
 mc_data_scan:
         cmp     #IR_END
         bne     :+
-        jmp     mc_data_scan_done
+mc_data_scan_done:
+        rts
 :       cmp     #IR_TOKEN
-        beq     :+
-        jmp     mc_data_scan_next
-:       lda     mc_w_tok
+        bne     mc_data_scan_next_jmp
+        lda     mc_w_tok
         cmp     #TOK_DATA
         beq     :+
+mc_data_scan_next_jmp:
         jmp     mc_data_scan_next
 :
         ; Length at mc_w_ptr+1/+2.
@@ -1897,9 +1876,7 @@ mc_data_scan:
         sta     mc_data_copy_len+1
         ; Valid DATA lengths are below 256 pages; $FFxx is the code marker.
         cmp     #$FF
-        bne     mc_data_real
-        jmp     mc_data_scan_next
-mc_data_real:
+        beq     mc_data_scan_next_jmp
         ; Bounds: data buffer is 2048 bytes.
         clc
         lda     mc_data_len
@@ -1907,14 +1884,10 @@ mc_data_real:
         lda     mc_data_len+1
         adc     mc_data_copy_len+1
         cmp     #$08
-        bcc     mc_data_fits
-        jmp     mc_data_overflow
-mc_data_fits:
+        bcs     mc_data_overflow
         lda     mc_data_map_count
         cmp     #64
-        bcc     :+
-        jmp     mc_data_overflow
-:
+        bcs     mc_data_overflow
         ; Record the absolute address of the data bytes.  NUM operands keep
         ; these addresses even when a later pass moves the IR block.
         lda     mc_w_ptr
@@ -1959,14 +1932,11 @@ mc_data_fits:
         lda     mc_data_len+1
         adc     mc_data_copy_len+1
         sta     mc_data_len+1
-        jmp     mc_data_scan_next
-mc_data_overflow:
-        jmp     mc_err_too_large
 mc_data_scan_next:
         jsr     mc_walk_next
         jmp     mc_data_scan
-mc_data_scan_done:
-        rts
+mc_data_overflow:
+        jmp     mc_err_too_large
 
 ; Copy disjoint DATA/CSTRING bytes from the IR heap to the lower BSS buffer.
 mc_copy_data:
@@ -1991,9 +1961,8 @@ mc_extract_cstrings:
         jsr     mc_walk_first
 mc_cstr_scan:
         cmp     #IR_END
-        bne     :+
-        jmp     mc_cstr_scan_done
-:       cmp     #IR_TOKEN
+        beq     mc_cstr_scan_done
+        cmp     #IR_TOKEN
         bne     mc_cstr_scan_next
         lda     mc_w_tok
         cmp     #TOK_CSTRING
@@ -2391,8 +2360,7 @@ mc_add_fix:
         inc     mc_fix_count+1
 :       lda     #0
         jsr     mc_emit_code
-        jsr     mc_emit_code
-        rts
+        jmp     mc_emit_code
 mc_fix_overflow:
         lda     #1
         sta     mc_gen_err
@@ -2516,15 +2484,13 @@ mc_gen_cstring:
         adc     #1
         adc     mc_str_addr
         sta     mc_str_addr
-        bcc     :+
+        bcc     mc_gen_next
         inc     mc_str_addr+1
-:       jmp     mc_gen_next
 mc_gen_next:
         lda     mc_gen_err
-        bne     :+
+        bne     mc_gen_done
         jsr     mc_walk_next
         jmp     mc_gen_loop
-:       jmp     mc_gen_done
 mc_gen_done:
         lda     mc_gen_err
         bne     :+
@@ -2658,8 +2624,7 @@ xex_error_fixfull:
         lda     #<xex_fix_full
         ldx     #>xex_fix_full
 xex_error_msg:
-        jsr     EXE_PRINT_STR
-        rts
+        jmp     EXE_PRINT_STR
 
 ; AX -> four-byte start/end address pair.
 xex_write_header:
@@ -2780,9 +2745,10 @@ xex_interp_loop:
 
 xex_done:
 .ifdef MC_FILE_IO
-        jsr     mc_close_output
-.endif
+        jmp     mc_close_output
+.else
         rts
+.endif
 
 ; Copy mc_xex_left bytes from move_source.  Y stays zero; putc preserves Y.
 xex_write_bytes:
