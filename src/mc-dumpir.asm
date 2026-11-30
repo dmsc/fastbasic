@@ -64,8 +64,7 @@ dump_item_next:
         jmp     dump_item_loop
 dump_item_done:
         lda     #$9B
-        jsr     putc
-        rts
+        jmp     putc
 .export mc_dump_items
 
 .ifdef MC_DUMP_OPERANDS
@@ -82,8 +81,7 @@ mc_dump_operands:
         beq     dump_ops_string
         cmp     #$FE
         beq     dump_ops_data
-        sec
-        sbc     #1
+        sbc     #0
         sta     mc_dump_size
         lda     mc_lay_label,y
         sta     mc_dump_lab
@@ -137,7 +135,7 @@ dump_ops_data:
         lda     #':'
         jsr     putc
         lda     #'?'
-        jsr     putc
+        jmp     putc
 dump_ops_done:
         rts
 .endif

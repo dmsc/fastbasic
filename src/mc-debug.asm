@@ -54,8 +54,7 @@ dbg_print_hex8:
         jsr     dbg_print_nibble
         pla
         and     #$0F
-        jsr     dbg_print_nibble
-        rts
+        jmp     dbg_print_nibble
 
 dbg_print_hex16:
         pha
@@ -100,7 +99,7 @@ mc_debug_after_passes:
         jsr     mc_dump_items
         sec
         rts
-.endif
+.else
 .ifdef MC_LABEL_DEBUG
         jsr     mc_dump_layout
         jsr     mc_dump_tables
@@ -109,6 +108,7 @@ mc_debug_after_passes:
 .endif
         clc
         rts
+.endif
 
 dbg_c:  .byte 2, "C "
 
