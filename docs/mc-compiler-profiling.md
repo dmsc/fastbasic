@@ -158,6 +158,27 @@ Raw addresses move whenever the compiler size changes.  Compare source-mapped
 instructions between revisions rather than comparing address columns directly,
 and regenerate the map, labels, and listings for every build.
 
+## Treat layout-driven profile changes as noise
+
+A smaller instruction sequence can still make the profile slower purely because
+the linked code moved and a hot branch now crosses a page.  It can also become
+faster for the same reason.  These changes are not stable: the next size
+reduction moves the code again.
+
+Therefore:
+
+- accept a correct size optimization even when the immediate profile regresses
+  slightly;
+- do not add padding or NOPs just to restore the previous profile;
+- use the profile to find large, repeatable hot spots and unexecuted paths, not
+  to rank small code-size changes;
+- re-measure after several related optimizations, rather than after every
+  layout shift.
+
+The FOR failure-branch inversion is an example.  It appeared to regress in one
+layout and improved both FP and INT profiles after later cleanups.  Optimizing
+for the earlier layout would have discarded bytes for a temporary effect.
+
 A zero-count path should be removed only after control-flow proof or a targeted
 test.  Error handling, unsupported syntax, rare runtime targets, and capacity
 limits are often absent from an otherwise broad corpus.
