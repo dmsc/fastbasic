@@ -51,14 +51,14 @@ if [ -z "$rules" ] || [ "$rules" -lt 100 ]; then
     echo "check-mc-peephole: unexpected rule count '$rules'" >&2
     exit 1
 fi
-asm_rules=$(sed -n 's/^mc_rule_count: \.byte \([0-9][0-9]*\)$/\1/p' "$TMP/rules.asm")
+asm_rules=$(sed -n 's/^mc_rule_count = \([0-9][0-9]*\)$/\1/p' "$TMP/rules.asm")
 if [ "$asm_rules" != "$rules" ]; then
     echo "check-mc-peephole: asm rule count '$asm_rules' != dump '$rules'" >&2
     exit 1
 fi
-grep -q '^mc_phase_count: \.byte 10$' "$TMP/rules.asm"
-grep -q '^mc_rule_pat_lo:$' "$TMP/rules.asm"
-grep -q '^mc_rule_rep_hi:$' "$TMP/rules.asm"
+grep -q '^mc_phase_count = 10$' "$TMP/rules.asm"
+grep -q '^mc_phase_bounds:$' "$TMP/rules.asm"
+grep -q '^mc_rule_len:$' "$TMP/rules.asm"
 parser_count=$(sed -n 's/^# target tokens: parser \([0-9][0-9]*\), internal \([0-9][0-9]*\)$/\1/p' "$TMP/dump")
 internal_count=$(sed -n 's/^# target tokens: parser \([0-9][0-9]*\), internal \([0-9][0-9]*\)$/\2/p' "$TMP/dump")
 if [ -z "$parser_count" ] || [ -z "$internal_count" ] || [ "$internal_count" -eq 0 ]; then
@@ -104,9 +104,11 @@ cat > "$TMP/test.cfg" <<'EOF'
 MEMORY {
     ZP: start = $80, size = $80, type = rw, define = yes;
     MAIN: start = $2000, size = $4000, file = %O, type = rw;
+    TOKENS: start = $3000, size = $1000, file = %O, type = ro;
 }
 SEGMENTS {
     CODE: load = MAIN, type = ro;
+    MCTOK: load = TOKENS, type = ro;
 }
 EOF
 build/bin/ca65 -t atari -I build/gen/int -o "$TMP/test.o" "$TMP/test.asm"

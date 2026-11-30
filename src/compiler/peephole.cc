@@ -1328,8 +1328,8 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
     out << "; MC peephole rule tables for the Atari compiler\n"
         << "; generated from the host rules; do not edit\n"
         << ".segment \"CODE\"\n"
-        << "mc_rule_count: .byte " << rules.size() << "\n"
-        << "mc_phase_count: .byte " << phases.size() << "\n";
+        << "mc_rule_count = " << rules.size() << "\n"
+        << "mc_phase_count = " << phases.size() << "\n";
 
     // Rule numbers always fit in a byte (checked below).
     if(rules.size() > 255)
@@ -1344,8 +1344,9 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
             out << (i ? ", " : "") << v[i];
         out << "\n";
     };
-    emit_byte_list("mc_phase_start", phase_start);
-    emit_byte_list("mc_phase_end", phase_end);
+    std::vector<int> phase_bounds = phase_start;
+    phase_bounds.push_back(phase_end.back());
+    emit_byte_list("mc_phase_bounds", phase_bounds);
     // Tokens above the last first-token of any rule have no rules: the table
     // stops there and the matcher checks the token against mc_first_limit.
     int last_first = 0;
@@ -1423,12 +1424,11 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
     }
 
     const char *exports[] = {
-        "mc_rule_count", "mc_phase_count", "mc_phase_start", "mc_phase_end",
-        "mc_rule_flags", "mc_rule_len", "mc_rule_pat_lo", "mc_rule_pat_hi",
-        "mc_first_start", "mc_first_rules"};
+        "mc_phase_bounds", "mc_rule_flags", "mc_rule_len", "mc_rule_pat_lo",
+        "mc_rule_pat_hi", "mc_first_start", "mc_first_rules"};
     for(auto e : exports)
         out << ".export " << e << "\n";
-    out << ".exportzp mc_first_limit\n";
+    out << ".exportzp mc_rule_count, mc_phase_count, mc_first_limit\n";
     return 0;
 }
 

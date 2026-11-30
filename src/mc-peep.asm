@@ -44,7 +44,8 @@
         .import         mc_tables_end, mc_ref_count, mc_ref_limit
         .import         mc_rule_flags
         .importzp       mc_first_limit
-        .import         mc_phase_count, mc_phase_start, mc_phase_end
+        .importzp       mc_phase_count
+        .import         mc_phase_bounds
         .import         mc_label_order_base, mc_label_order_count
         .import         mc_rule_len
         .importzp       TOK_BYTE_POKE, TOK_NUM_POKE, TOK_FOR_VAR
@@ -163,7 +164,7 @@ mc_peep_run:
         sta     mc_phase
 phase_loop:
         lda     mc_phase
-        cmp     mc_phase_count
+        cmp     #mc_phase_count
         bcs     peep_done
 .ifdef MC_PEEP_PHASE_LIMIT
         cmp     #MC_PEEP_PHASE_LIMIT
@@ -198,9 +199,10 @@ mc_run_phase:
         lda     #0
         sta     mc_phase_changed
         ldy     mc_phase
-        lda     mc_phase_start,y
+        lda     mc_phase_bounds,y
         sta     mc_rule_start
-        lda     mc_phase_end,y
+        iny
+        lda     mc_phase_bounds,y
         sta     mc_rule_end
         lda     #0
         sta     mc_state_color
