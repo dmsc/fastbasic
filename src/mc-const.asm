@@ -198,14 +198,13 @@ cpv_one:
         sec
         rts
 cpv_byte:
-        lda     #2
-        jmp     cpv_adjacent
+        lda     #1
+        bne     cpv_adjacent
 cpv_word:
-        lda     #3
+        lda     #2
 cpv_adjacent:
         sta     tmp2
-        ; require prev_off + token size == current item offset
-        clc
+        ; Both entries arrive with C=1, so this adds one more than tmp2.
         lda     mc_cp_prev_off
         adc     tmp2
         sta     tmp2
@@ -246,9 +245,7 @@ mc_cp_is_barrier:
         cmp     #TOK_RET
         bcc     cpb_label
         cmp     #TOK_FOR_EXIT + 1
-        bcs     cpb_zero_ret
-        sec                         ; RET through FOR_EXIT
-        rts
+        bcc     cpb_yes             ; RET through FOR_EXIT
 cpb_zero_ret:
         cmp     #TOK_CNRET_Z
         beq     cpb_yes
@@ -305,10 +302,9 @@ cpe_no:
 ; A = current token, varn offset in A?  Note: use mc_w_tok.
 mc_const_prop:
         lda     var_count
+        beq     mc_cp_skip
         cmp     #MC_CP_MAX_VARS + 1
-        bcs     mc_cp_skip
-        lda     var_count
-        bne     mc_cp_run
+        bcc     mc_cp_run
 mc_cp_skip:
         rts
 mc_cp_run:
@@ -403,7 +399,7 @@ cp_scan_next:
 cp_scan_label:
         lda     #$FF
         sta     mc_cp_prev_tok
-        jmp     cp_scan_next
+        bne     cp_scan_next
 ; Dispatch beside the loop exits so both conditional branches stay in range.
 cp_scan_loop:
         beq     cp_scan_done
@@ -430,10 +426,9 @@ cp_rewrite_read:
         bcc     cp_rewrite_next
         lda     mc_w_tok
         cmp     #TOK_PUSH_VAR_LOAD
-        beq     :+
         lda     #TOK_NUM
-        bne     :++
-:       lda     #TOK_PUSH_NUM
+        bcc     :+
+        lda     #TOK_PUSH_NUM
 :       sta     mc_new_ir
         lda     tmp2
         sta     mc_new_ir+1
