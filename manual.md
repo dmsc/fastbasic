@@ -1162,6 +1162,10 @@ Console Print and Input Statements
       S = 1234
       ? #6, "SCORE: "; COLOR(32) S
 
+  Do not change the internal print-color
+  shadow with `POKE`; use `COLOR()` so
+  the statement-local reset is applied.
+
   A function called from within a
   `PRINT` statement must only compute
   and return its value. It must not

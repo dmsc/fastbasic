@@ -250,6 +250,8 @@ next_item:
         jsr     mc_walk_next
         bne     item_loop
         rts
+; Color/channel tracking assumes these shadows are modified only by
+; compiler-generated COLOR()/PRINT # tokens, never by direct POKEs.
 reset_state:
         lda     #0
         sta     mc_state_color
