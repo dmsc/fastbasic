@@ -394,8 +394,7 @@ xit:    rts
         ; data.  Only touch the two length bytes when a real marker is
         ; present, otherwise the last two data bytes are zeroed.
         jsr     get_codep
-        sec
-        sbc     #3
+        sbc     #2
         sta     tmp2
         txa
         sbc     #0
@@ -939,6 +938,20 @@ no_elif:
         rts     ; C is cleared on exit!
 .endproc
 
+.proc   E_ELSEIF
+        ; Pop the old position to patch (from IF)
+        lda     #LT_IF
+        jsr     pop_codep
+        pha
+        stx     tmp1+1
+        ; Emit a jump to a new position (loop type ELIF/ELSE from code)
+        jsr     E_PUSH_LT
+        ; Parch current position + 2 (over jump)
+        pla
+        ldx     tmp1+1
+        bne     patch_codep
+.endproc
+
 .ifdef FB_MC
 ; AX = saved jump-operand address.  If the following DATA marker is not the
 ; code marker ($FFFF), backpatch its length with the bytes up to the current
@@ -987,25 +1000,5 @@ backpatch_ret:
         rts
 .endproc
 .endif
-
-.proc   E_ELSEIF
-        ; Pop the old position to patch (from IF)
-        lda     #LT_IF
-        jsr     pop_codep
-        pha
-        stx     tmp1+1
-        ; Emit a jump to a new position (loop type ELIF/ELSE from code)
-        jsr     E_PUSH_LT
-        ; Parch current position + 2 (over jump)
-        pla
-        ldx     tmp1+1
-.ifdef FB_MC
-        beq     :+
-        jmp     patch_codep
-:
-.else
-        bne     patch_codep
-.endif
-.endproc
 
 ; vi:syntax=asm_ca65
