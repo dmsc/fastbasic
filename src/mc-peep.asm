@@ -81,7 +81,7 @@
         .import         mc_check_tok
         .importzp       label_count
         .importzp       tmp1, tmp2, tmp3, divmod_sign, move_source, move_dest
-        .import         move_dwn, neg_AX
+        .import         move_up, move_dwn, neg_AX
         .import         __HEAP_RUN__
 
         .include        "atari.inc"
@@ -2109,45 +2109,32 @@ mc_move_tail_up:
 
 ; Move [old_end, tables_end) down by tmp3 bytes.
 mc_move_tail_down:
+        ; absolute source = __HEAP_RUN__ + old_end
         clc
         lda     mc_m_old_end
         adc     #<__HEAP_RUN__
         sta     move_source
-        sta     tmp1
         lda     mc_m_old_end+1
         adc     #>__HEAP_RUN__
         sta     move_source+1
-        sta     tmp1+1
+        ; dest = source - shrinking amount
         sec
-        lda     tmp1
+        lda     move_source
         sbc     tmp3
         sta     move_dest
-        lda     tmp1+1
+        lda     move_source+1
         sbc     #0
         sta     move_dest+1
+        ; length = tables_end - source, returned directly in AX.
         sec
         lda     mc_tables_end
         sbc     move_source
-        sta     tmp1
+        tay
         lda     mc_tables_end+1
         sbc     move_source+1
-        sta     tmp2
-        ldy     #0
-move_down_loop:
-        lda     tmp1
-        ora     tmp2
-        beq     move_down_done
-        lda     (move_source),y
-        sta     (move_dest),y
-        iny
-        bne     :+
-        inc     move_source+1
-        inc     move_dest+1
-:       lda     tmp1
-        bne     :+
-        dec     tmp2
-:       dec     tmp1
-        jmp     move_down_loop
+        tax
+        tya
+        jmp     move_up
 
 ; Add signed delta in mc_m_delta to AX and return the result in AX.
 ; BIT preserves the low-byte ADC carry and loads the delta sign into N.
