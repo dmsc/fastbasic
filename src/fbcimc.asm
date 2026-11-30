@@ -1138,7 +1138,6 @@ mc_target_ptr_label:
         lda     tmp1+1
         adc     #0
         sta     tmp1+1
-        clc
         lda     mc_target_base
         adc     tmp1
         sta     tmp2
