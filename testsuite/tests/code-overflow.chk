@@ -1,0 +1,3 @@
+Name: MC generated code overflow
+Test: error fp mc mcfp
+Error: program too large
