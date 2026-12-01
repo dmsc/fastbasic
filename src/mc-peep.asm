@@ -987,6 +987,10 @@ action_peek:
 ; Label-target support.  All IR label operands are label numbers.
 ;----------------------------------------------------------------------
 
+; Code generation reuses the CODE segment as its output buffer while the
+; walker still resolves label targets.  Keep this helper in MCGEN so generated
+; bytes cannot overwrite it.
+        .segment "MCGEN"
 ; tmp1 = target table pointer for A = label number.
 mc_label_target_ptr:
         sta     mc_ret_label
@@ -1007,6 +1011,7 @@ mc_label_target_ptr:
         adc     tmp1+1
         sta     tmp1+1
         rts
+        .code
 
 ; Guard/action helper.  Uses label capture 0.  Returns carry set when the
 ; target falls through to RET or another JUMP with a different label.

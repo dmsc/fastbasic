@@ -1,0 +1,4 @@
+Name: MC label lookup after code staging
+Test: run-cross fp mcfp mc
+Output:
+400
