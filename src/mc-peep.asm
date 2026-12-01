@@ -1646,8 +1646,10 @@ match_literal:
 match_w:
         jsr     mc_pat_slot
         jsr     mc_operand_word
-        ldx     mc_m_tmp
         lda     #1
+; A = capture kind, tmp2/tmp2+1 = low/high value.
+match_store_capture:
+        ldx     mc_m_tmp
         sta     mc_cap_kind,x
         lda     tmp2
         sta     mc_cap_lo,x
@@ -1658,28 +1660,19 @@ match_w:
 match_b:
         jsr     mc_pat_slot
         jsr     mc_operand_byte
-        ldx     mc_m_tmp
         lda     #2
-        sta     mc_cap_kind,x
-        lda     tmp2
-        sta     mc_cap_lo,x
-        lda     #0
-        sta     mc_cap_hi,x
-        jmp     match_loop
+        jmp     match_store_capture0
 
 match_c:
         jsr     mc_pat_slot
         jsr     mc_operand_word
         lda     tmp2+1
         bne     match_not_item
-        ldx     mc_m_tmp
+        ; tmp2+1 is zero here.  Earlier speculative %w rules usually wrote
+        ; these same captures; the store remains required when %c is the
+        ; first capture attempted.
         lda     #1
-        sta     mc_cap_kind,x
-        lda     tmp2
-        sta     mc_cap_lo,x
-        lda     #0
-        sta     mc_cap_hi,x
-        jmp     match_loop
+        jmp     match_store_capture0
 
 ; Shared long-branch target for matcher item rejections.
 match_not_item:
@@ -1777,8 +1770,10 @@ span_found:
 match_v:
         jsr     mc_pat_slot
         jsr     mc_operand_byte
-        ldx     mc_m_tmp
         lda     #3
+; A = capture kind, tmp2 = low value, high value is zero.
+match_store_capture0:
+        ldx     mc_m_tmp
         sta     mc_cap_kind,x
         lda     tmp2
         sta     mc_cap_lo,x
@@ -1789,14 +1784,8 @@ match_v:
 match_l:
         jsr     mc_pat_slot
         jsr     mc_operand_word
-        ldx     mc_m_tmp
         lda     #4
-        sta     mc_cap_kind,x
-        lda     tmp2
-        sta     mc_cap_lo,x
-        lda     tmp2+1
-        sta     mc_cap_hi,x
-        jmp     match_loop
+        jmp     match_store_capture
 
 match_end:
         lda     mc_m_caps
