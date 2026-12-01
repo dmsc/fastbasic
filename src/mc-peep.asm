@@ -211,7 +211,9 @@ mc_run_phase:
         sta     mc_state_ioch_pending
         jsr     mc_walk_first
 item_loop:
-        bmi     reset_state
+        ; Labels are statement boundaries; print color and channel state are
+        ; statement-local and reset by the generated tokens before any label.
+        bmi     next_item
         ldx     mc_w_tok
         cpx     #mc_first_limit
         bcs     next_item
@@ -250,16 +252,6 @@ next_item:
         jsr     mc_walk_next
         bne     item_loop
         rts
-; Color/channel tracking assumes these shadows are modified only by
-; compiler-generated COLOR()/PRINT # tokens, never by direct POKEs.
-reset_state:
-        lda     #0
-        sta     mc_state_color
-        sta     mc_state_color_pending
-        sta     mc_state_ioch
-        sta     mc_state_ioch_pending
-        beq     next_item
-
 matched:
         jsr     mc_apply_rule
         bcc     restore_rule

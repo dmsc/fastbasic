@@ -750,8 +750,6 @@ class peephole
     {
         for(size_t i = 0; i < code.size(); i++)
         {
-            if(code[i].is_label())
-                state.on_label();
             if(!code[i].is_tok())
                 continue;
             apply_rules_at(i, table, state);

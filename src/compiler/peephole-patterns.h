@@ -46,14 +46,6 @@ struct peep_state
     int ioch = 0;
     bool ioch_pending = false;
     std::map<std::string, std::string> tgt;
-
-    void on_label()
-    {
-        print_color = 0;
-        color_pending = false;
-        ioch = 0;
-        ioch_pending = false;
-    }
 };
 
 class peep_match
