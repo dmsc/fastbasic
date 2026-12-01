@@ -1643,6 +1643,12 @@ match_literal:
         jsr     mc_match_literal_state
         jmp     match_loop
 
+match_l:
+        jsr     mc_pat_slot
+        jsr     mc_operand_word
+        lda     #4
+        bne     match_store_capture ; always taken: A != 0
+
 match_w:
         jsr     mc_pat_slot
         jsr     mc_operand_word
@@ -1656,23 +1662,6 @@ match_store_capture:
         lda     tmp2+1
         sta     mc_cap_hi,x
         jmp     match_loop
-
-match_b:
-        jsr     mc_pat_slot
-        jsr     mc_operand_byte
-        lda     #2
-        jmp     match_store_capture0
-
-match_c:
-        jsr     mc_pat_slot
-        jsr     mc_operand_word
-        lda     tmp2+1
-        bne     match_not_item
-        ; tmp2+1 is zero here.  Earlier speculative %w rules usually wrote
-        ; these same captures; the store remains required when %c is the
-        ; first capture attempted.
-        lda     #1
-        jmp     match_store_capture0
 
 ; Shared long-branch target for matcher item rejections.
 match_not_item:
@@ -1781,11 +1770,19 @@ match_store_capture0:
         sta     mc_cap_hi,x
         jmp     match_loop
 
-match_l:
+match_b:
+        jsr     mc_pat_slot
+        jsr     mc_operand_byte
+        lda     #2
+        bne     match_store_capture0 ; always taken: A != 0
+
+match_c:
         jsr     mc_pat_slot
         jsr     mc_operand_word
-        lda     #4
-        jmp     match_store_capture
+        lda     tmp2+1
+        bne     match_fail_3
+        lda     #1
+        bne     match_store_capture0 ; always taken: A != 0
 
 match_end:
         lda     mc_m_caps
@@ -1817,11 +1814,10 @@ end_range:
         ldx     mc_m_rule
         lda     mc_rule_flags,x
         lsr
-        bcc     :+
+        bcc     mc_build_replacement
         lda     mc_actions_ok
         beq     match_fail
         jmp     mc_action_build
-:       jmp     mc_build_replacement
 match_fail:
         clc
         rts
@@ -1896,14 +1892,6 @@ build_special:
         beq     build_raw
         clc
         rts
-build_w:
-        jsr     mc_rep_slot
-        ldx     mc_m_tmp
-        lda     mc_cap_lo,x
-        jsr     mc_emit_byte
-        lda     mc_cap_hi,x
-        jsr     mc_emit_byte
-        bne     build_loop
 build_b:
         jsr     mc_rep_slot
         ldx     mc_m_tmp
@@ -1915,7 +1903,7 @@ build_raw:
         ldx     mc_m_tmp
         lda     mc_cap_kind,x
         cmp     #5
-        beq     build_raw_label
+        beq     build_loop
         cmp     #1
         beq     build_raw_word
         cmp     #4
@@ -1923,8 +1911,10 @@ build_raw:
         lda     mc_cap_lo,x
         jsr     mc_emit_byte
         bne     build_loop
-build_raw_label:
-        jmp     build_loop
+build_w:
+        ; REPL_W shares the word tail below.
+        jsr     mc_rep_slot
+        ldx     mc_m_tmp
 build_raw_word:
         lda     mc_cap_lo,x
         jsr     mc_emit_byte
@@ -2060,11 +2050,38 @@ copy_new:
         lda     mc_new_ir,y
         sta     (move_dest),y
         iny
-        ; mc_apply_rule rejects lengths of 32 or more.
-        jmp     copy_new
+        ; mc_apply_rule rejects new_len >= 32; the loop starts at Y=0 and
+        ; exits when Y == new_len, so Y is 1..31 here.
+        bne     copy_new
 
 apply_offsets:
-        jsr     mc_shift_state
+; Shift all heap-table boundaries and the cached IR length by signed delta.
+;
+; The four absolute heap boundaries are contiguous words:
+; mc_ir_end:          end of IR / start of targets (mc_target_base aliases it)
+; mc_ref_base:        start of the reference/fixup table
+; mc_label_order_base: start of the label-order byte list
+; mc_tables_end:      end of all IR and metadata tables in the heap
+;
+; mc_w_ir_len is the walker's cached IR length and lives in zero page.
+        ldy     #6
+shift_state_loop:
+        lda     mc_ir_end,y
+        ldx     mc_ir_end+1,y
+        jsr     mc_add_delta
+        sta     mc_ir_end,y
+        txa
+        sta     mc_ir_end+1,y
+        dey
+        dey
+        bpl     shift_state_loop
+
+        lda     mc_w_ir_len
+        ldx     mc_w_ir_len+1
+        jsr     mc_add_delta
+        sta     mc_w_ir_len
+        stx     mc_w_ir_len+1
+
         sec
         rts
 
@@ -2196,34 +2213,5 @@ target_next:
         inc     tmp1+1
 :       inx
         jmp     target_loop
-
-; Shift all heap-table boundaries and the cached IR length by signed delta.
-;
-; The four absolute heap boundaries are contiguous words:
-; mc_ir_end:          end of IR / start of targets (mc_target_base aliases it)
-; mc_ref_base:        start of the reference/fixup table
-; mc_label_order_base: start of the label-order byte list
-; mc_tables_end:      end of all IR and metadata tables in the heap
-;
-; mc_w_ir_len is the walker's cached IR length and lives in zero page.
-mc_shift_state:
-        ldy     #6
-shift_state_loop:
-        lda     mc_ir_end,y
-        ldx     mc_ir_end+1,y
-        jsr     mc_add_delta
-        sta     mc_ir_end,y
-        txa
-        sta     mc_ir_end+1,y
-        dey
-        dey
-        bpl     shift_state_loop
-
-        lda     mc_w_ir_len
-        ldx     mc_w_ir_len+1
-        jsr     mc_add_delta
-        sta     mc_w_ir_len
-        stx     mc_w_ir_len+1
-        rts
 
 ; vi:syntax=asm_ca65
