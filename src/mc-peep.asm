@@ -106,8 +106,7 @@ mc_m_start = end_ptr
         .segment "BSS"
 mc_m_rule:      .res    1
 mc_m_flags:     .res    1
-mc_m_rule_len:  .res    1
-mc_m_rule_end:  .res    2
+mc_m_rule_end:  .res    1
 mc_rule_ptr:    .res    2
 mc_main_phase:  .res    1
 mc_m_end:       .res    2
@@ -223,27 +222,16 @@ phase_done:
 try_rule:
         ldy     #0
         lda     (tmp1),y
-        bne     :+
-        jmp     no_match
-:
-        and     #$1F
-        sta     mc_m_rule_len
-        lda     (tmp1),y
+        beq     next_item
         eor     mc_main_phase
-        bmi     next_rule
-        asl
+        sec
+        rol
         sta     mc_m_flags
-        lda     mc_m_rule_len
-        clc
+        bcs     next_rule
+        lsr     ; C=1 after this
+        and     #$1F
         adc     tmp1
         sta     mc_m_rule_end
-        lda     tmp1+1
-        adc     #0
-        sta     mc_m_rule_end+1
-        inc     mc_m_rule_end
-        bne     :+
-        inc     mc_m_rule_end+1
-:
         ldy     #1
         bit     mc_m_flags
         bpl     no_guard
@@ -277,24 +265,18 @@ no_phase:
         sta     tmp1
         lda     mc_rule_ptr+1
         sta     tmp1+1
-        bcc     restore_rule
-        jmp     matched
+        bcs     matched
 restore_rule:
         jsr     mc_restore_walk
 next_rule:
-        lda     tmp1
-        clc
-        adc     mc_m_rule_len
+        lda     mc_m_flags
+        lsr     ; C=1 after this
+        and     #$1F
+        adc     tmp1
         sta     tmp1
-        lda     tmp1+1
-        adc     #0
-        sta     tmp1+1
-        inc     tmp1
-        bne     :+
+        bcc     try_rule
         inc     tmp1+1
-:       jmp     try_rule
-no_match:
-        jmp     next_item
+        bcs     try_rule
 matched:
         jsr     mc_apply_rule
         bcs     :+
