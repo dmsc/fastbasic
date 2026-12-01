@@ -112,6 +112,14 @@ SEGMENTS {
     MCTOK: load = TOKENS, type = ro;
 }
 EOF
+# The native rule object imports the action/guard handler labels from
+# mc-peep.asm.  This standalone structural check supplies dummy absolute
+# definitions for those imports.
+for sym in $(sed -n 's/^\.import //p' "$TMP/rules.asm"); do
+    echo ".export $sym"
+    echo "$sym = \$1000"
+done >> "$TMP/test.asm"
+
 build/bin/ca65 -t atari -I build/gen/int -o "$TMP/test.o" "$TMP/test.asm"
 build/bin/ca65 -t atari -o "$TMP/rules.o" "$TMP/rules.asm"
 build/bin/ld65 -C "$TMP/test.cfg" -o "$TMP/test.bin" "$TMP/tokens.o" "$TMP/rules.o" "$TMP/test.o"

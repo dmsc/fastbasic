@@ -1368,7 +1368,7 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
             int data_len = (int)pattern_bytes.size() - 1 +
                            (int)replacement_bytes.size();
             int total_len = data_len + (phase_number != 5 ? 1 : 0) +
-                            (has_guard ? 1 : 0) + (has_action ? 1 : 0);
+                            (has_guard ? 2 : 0) + (has_action ? 2 : 0);
             if(total_len > 31)
             {
                 std::cerr << "mc-dump-rules: rule too large for native table: "
@@ -1447,8 +1447,23 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
     }
     out << "; MC peephole rule tables for the Atari compiler\n"
         << "; generated from the host rules; do not edit\n"
-        << ".segment \"CODE\"\n"
-        << "mc_rule_count = " << rules.size() << "\n"
+        << ".segment \"CODE\"\n";
+    {
+        std::vector<const char *> imported;
+        auto add_imports = [&](const char *const *labels, size_t count) {
+            for(size_t i = 0; i < count; i++)
+                if(std::find(imported.begin(), imported.end(), labels[i]) ==
+                   imported.end())
+                    imported.push_back(labels[i]);
+        };
+        add_imports(mc_action_labels,
+                    sizeof(mc_action_labels) / sizeof(mc_action_labels[0]));
+        add_imports(mc_guard_labels,
+                    sizeof(mc_guard_labels) / sizeof(mc_guard_labels[0]));
+        for(auto label : imported)
+            out << ".import " << label << "\n";
+    }
+    out << "mc_rule_count = " << rules.size() << "\n"
         << "mc_phase_count = " << phases.size() << "\n"
         << "mc_first_limit = " << token_count << "\n";
 
@@ -1485,20 +1500,26 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
         int data_len = (int)r.pattern.size() - 1 +
                        (int)r.replacement.size();
         int total_len = data_len + (r.main ? 0 : 1) +
-                        (r.guard_id >= 0 ? 1 : 0) +
-                        (r.action_id >= 0 ? 1 : 0);
+                        (r.guard_id >= 0 ? 2 : 0) +
+                        (r.action_id >= 0 ? 2 : 0);
         int header = total_len | (r.action_id >= 0 ? 0x20 : 0) |
                      (r.guard_id >= 0 ? 0x40 : 0) |
                      (r.main ? 0x80 : 0);
 
         out << "mc_rule_" << pos << ":\n\t; " << r.comment
             << "\n\t.byte " << header << "\n";
+        if(r.guard_id >= 0)
+        {
+            const char *label = mc_guard_labels[r.guard_id];
+            out << "\t.byte <(" << label << "-1), >(" << label << "-1)\n";
+        }
+        if(r.action_id >= 0)
+        {
+            const char *label = mc_action_labels[r.action_id];
+            out << "\t.byte <(" << label << "-1), >(" << label << "-1)\n";
+        }
         if(!r.main)
             out << "\t.byte " << r.phase << "\n";
-        if(r.guard_id >= 0)
-            out << "\t.byte " << r.guard_id << "\n";
-        if(r.action_id >= 0)
-            out << "\t.byte " << r.action_id << "\n";
         out << "\t.byte ";
         for(size_t j = 1; j < r.pattern.size(); j++)
             out << (j > 1 ? ", " : "") << r.pattern[j];

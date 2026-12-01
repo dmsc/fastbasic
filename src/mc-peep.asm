@@ -34,6 +34,14 @@
         .export         mc_m_end, mc_m_new_len, mc_new_ir
         .export         mc_label_target_ptr, mc_ret_off
         .export         mc_add_delta, mc_m_delta
+        .export         match_fail, action_shorten_byte, action_add_num, action_sub_neg, action_poke_byte_const, action_poke_num, action_for_var, action_neg
+        .export         action_ushl, action_shl8, action_sub, action_put, action_and, action_or, action_xor, action_comp0
+        .export         action_gt_not, action_lt_not, action_mul, action_div, action_mod, action_iochn_call, action_iochn_num, action_iochn
+        .export         action_main_color_num, action_main_color, action_print_color_num, action_num_poke_dedup, action_peek, action_str_idx, action_retarget_jump, action_retarget_cjump
+        .export         action_retarget_cnjump, action_num_cnjump, action_num_cjump, action_keep, action_print_char_string, guard_fail, guard_v0_v1, guard_w0_eq_256
+        .export         guard_w0_eq_4, guard_w0_eq_2, guard_w0_eq_1, guard_w0_eq_0, guard_w0_1_v1_v2, guard_w1_1_v0_v2, guard_w2_1_v0_v1, guard_w0_byte
+        .export         guard_w0_ne_0, guard_b1_print_color, guard_b0_print_color, guard_w0_w2_low_eq, guard_w0_gt_255, guard_can_retarget, guard_l0_eq_l1, guard_v1_zero_l0_eq_l2
+        .export         guard_str0_short_color
 
         .import         mc_walk_first, mc_walk_next, mc_walk_seek
         .importzp       mc_w_off, mc_w_ptr, mc_w_tok, mc_w_have
@@ -98,8 +106,6 @@ mc_m_start = end_ptr
         .segment "BSS"
 mc_m_rule:      .res    1
 mc_m_flags:     .res    1
-mc_m_action:    .res    1
-mc_m_guard:     .res    1
 mc_m_rule_len:  .res    1
 mc_m_rule_end:  .res    2
 mc_rule_ptr:    .res    2
@@ -238,25 +244,23 @@ try_rule:
         bne     :+
         inc     mc_m_rule_end+1
 :
-        bit     mc_main_phase
-        bmi     check_rule
-        iny
-        lda     (tmp1),y
-        cmp     mc_phase
-        bne     next_rule
-check_rule:
-        iny
+        ldy     #1
         bit     mc_m_flags
         bpl     no_guard
-        lda     (tmp1),y
-        sta     mc_m_guard
+        iny
         iny
 no_guard:
         bvc     no_action
-        lda     (tmp1),y
-        sta     mc_m_action
+        iny
         iny
 no_action:
+        bit     mc_main_phase
+        bmi     no_phase
+        lda     (tmp1),y
+        cmp     mc_phase
+        bne     next_rule
+        iny
+no_phase:
         tya
         clc
         adc     tmp1
@@ -516,10 +520,16 @@ unused_drop_done:
 mc_action_build:
         lda     #0
         sta     mc_m_new_len
-        ldy     mc_m_action
-        lda     mc_action_handlers_h,y
+        ldy     #2
+        bit     mc_m_flags
+        bpl     no_guard_2
+        iny
+        iny
+no_guard_2:
+        lda     (tmp1),y
         pha
-        lda     mc_action_handlers_l,y
+        dey
+        lda     (tmp1),y
         pha
         rts
 
@@ -1245,30 +1255,17 @@ action_byte_done:
         sec
         rts
 
-mc_action_handlers_l:
-	.byte <(match_fail-1), <(match_fail-1), <(match_fail-1), <(match_fail-1), <(action_shorten_byte-1), <(action_add_num-1), <(action_sub_neg-1), <(action_poke_byte_const-1)
-	.byte <(action_poke_byte_const-1), <(action_poke_num-1), <(action_for_var-1), <(action_neg-1), <(action_ushl-1), <(action_shl8-1), <(action_sub-1), <(action_put-1)
-	.byte <(action_and-1), <(action_or-1), <(action_xor-1), <(action_comp0-1), <(action_gt_not-1), <(action_lt_not-1), <(action_mul-1), <(action_div-1)
-	.byte <(action_mod-1), <(action_iochn_call-1), <(action_iochn_num-1), <(action_iochn-1), <(action_main_color_num-1), <(action_main_color-1), <(action_print_color_num-1), <(action_main_color-1)
-	.byte <(action_num_poke_dedup-1), <(action_peek-1), <(action_str_idx-1), <(action_retarget_jump-1), <(action_retarget_cjump-1), <(action_retarget_cnjump-1), <(action_num_cnjump-1), <(action_num_cjump-1)
-	.byte <(action_keep-1), <(action_print_char_string-1)
-mc_action_handlers_h:
-	.byte >(match_fail-1), >(match_fail-1), >(match_fail-1), >(match_fail-1), >(action_shorten_byte-1), >(action_add_num-1), >(action_sub_neg-1), >(action_poke_byte_const-1)
-	.byte >(action_poke_byte_const-1), >(action_poke_num-1), >(action_for_var-1), >(action_neg-1), >(action_ushl-1), >(action_shl8-1), >(action_sub-1), >(action_put-1)
-	.byte >(action_and-1), >(action_or-1), >(action_xor-1), >(action_comp0-1), >(action_gt_not-1), >(action_lt_not-1), >(action_mul-1), >(action_div-1)
-	.byte >(action_mod-1), >(action_iochn_call-1), >(action_iochn_num-1), >(action_iochn-1), >(action_main_color_num-1), >(action_main_color-1), >(action_print_color_num-1), >(action_main_color-1)
-	.byte >(action_num_poke_dedup-1), >(action_peek-1), >(action_str_idx-1), >(action_retarget_jump-1), >(action_retarget_cjump-1), >(action_retarget_cnjump-1), >(action_num_cnjump-1), >(action_num_cjump-1)
-	.byte >(action_keep-1), >(action_print_char_string-1)
 
 ;----------------------------------------------------------------------
 ; Guard dispatch.  The table maps global rule index -> handler ID; handlers
 ; for guards not yet ported simply return fail.
 ;----------------------------------------------------------------------
 mc_guard_check:
-        ldy     mc_m_guard
-        lda     mc_guard_handlers_h,y
+        ldy     #2
+        lda     (tmp1),y
         pha
-        lda     mc_guard_handlers_l,y
+        dey
+        lda     (tmp1),y
         pha
         rts
 
@@ -1442,14 +1439,6 @@ guard_str0_short_color:
         sec
         rts
 
-mc_guard_handlers_l:
-	.byte <(guard_fail-1), <(guard_v0_v1-1), <(guard_w0_eq_256-1), <(guard_w0_eq_4-1), <(guard_w0_eq_2-1), <(guard_w0_eq_1-1), <(guard_w0_eq_0-1), <(guard_w0_1_v1_v2-1)
-	.byte <(guard_w1_1_v0_v2-1), <(guard_w2_1_v0_v1-1), <(guard_w0_byte-1), <(guard_w0_ne_0-1), <(guard_b1_print_color-1), <(guard_b0_print_color-1), <(guard_w0_w2_low_eq-1), <(guard_w0_gt_255-1)
-	.byte <(guard_can_retarget-1), <(guard_l0_eq_l1-1), <(guard_v1_zero_l0_eq_l2-1), <(guard_str0_short_color-1)
-mc_guard_handlers_h:
-	.byte >(guard_fail-1), >(guard_v0_v1-1), >(guard_w0_eq_256-1), >(guard_w0_eq_4-1), >(guard_w0_eq_2-1), >(guard_w0_eq_1-1), >(guard_w0_eq_0-1), >(guard_w0_1_v1_v2-1)
-	.byte >(guard_w1_1_v0_v2-1), >(guard_w2_1_v0_v1-1), >(guard_w0_byte-1), >(guard_w0_ne_0-1), >(guard_b1_print_color-1), >(guard_b0_print_color-1), >(guard_w0_w2_low_eq-1), >(guard_w0_gt_255-1)
-	.byte >(guard_can_retarget-1), >(guard_l0_eq_l1-1), >(guard_v1_zero_l0_eq_l2-1), >(guard_str0_short_color-1)
 
 ;----------------------------------------------------------------------
 ; Walker state restore.  Only the label-order index is saved separately.
@@ -1708,6 +1697,11 @@ end_token_only:
         adc     #0
         sta     mc_m_end+1
 end_range:
+        ; Restore the rule-block pointer for the guard/action address fields.
+        lda     mc_rule_ptr
+        sta     tmp1
+        lda     mc_rule_ptr+1
+        sta     tmp1+1
         ; mc_m_pat now points to the replacement bytes.
         lda     mc_m_rule_end
         sec
@@ -1721,6 +1715,12 @@ end_range:
         jsr     mc_guard_check
         bcc     match_fail
 end_no_guard:
+        ; A guard handler may clobber tmp1; restore the rule pointer before
+        ; reading a direct action address.
+        lda     mc_rule_ptr
+        sta     tmp1
+        lda     mc_rule_ptr+1
+        sta     tmp1+1
         bit     mc_m_flags
         bvc     mc_build_replacement
         jmp     mc_action_build
