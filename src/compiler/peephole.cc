@@ -1195,6 +1195,7 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
         std::vector<int> replacement;
     };
     std::vector<asm_rule> rules;
+    std::vector<std::string> rule_comments;
     std::vector<int> phase_start, phase_end;
 
     for(auto &phase : phases)
@@ -1315,8 +1316,33 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
             }
             int flags = (has_action ? 1 : 0) | (rule.condition ? 2 : 0) |
                         (phase2_unsupported ? 4 : 0);
+            std::string comment = rule.pattern.source_text();
+            if(has_action)
+                comment += " -> action";
+            else if(!rule.replacement.empty())
+            {
+                comment += " ->";
+                for(auto &r : rule.replacement)
+                {
+                    comment += ' ';
+                    if(!r.capture)
+                        comment += r.value;
+                    else if(r.mode == 'n')
+                        comment += "#" + r.value;
+                    else
+                    {
+                        comment += '$' + r.value;
+                        if(r.mode)
+                        {
+                            comment += ':';
+                            comment += r.mode;
+                        }
+                    }
+                }
+            }
             rules.push_back({first->second, flags, slot_count, pattern_bytes,
                              replacement_bytes});
+            rule_comments.push_back(std::move(comment));
             rule_index++;
         }
         phase_end.push_back((int)rules.size());
@@ -1429,7 +1455,8 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
     for(size_t i = 0; i < rules.size(); i++)
     {
         // Patterns are never empty; the replacement follows its pattern.
-        out << "mc_pat_" << i << ":\n\t.byte ";
+        out << "mc_pat_" << i << ":\n\t; " << rule_comments[i]
+            << "\n\t.byte ";
         // Skip the first (literal) token, see above.
         for(size_t j = 1; j < rules[i].pattern.size(); j++)
             out << (j > 1 ? ", " : "") << rules[i].pattern[j];
