@@ -1377,20 +1377,27 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
         out << "\n";
     };
 
-    // Per-rule bytes: flags (1 = action, 2 = guard, 4 = unsupported), packed
-    // lengths (pattern in the low nibble, replacement in the high nibble) and
-    // the pattern address; the replacement data follows its pattern.
-    std::vector<int> flags, lens;
+    // Per-rule bytes: flags (1 = action, 2 = guard, 4 = unsupported) in bits
+    // 0-2 and the replacement length in bits 3-6; the pattern address is
+    // stored separately and the replacement data follows its pattern.  The
+    // first pattern byte is not stored: it is the literal token that selected
+    // the rule through mc_first_start.
+    std::vector<int> flags;
     for(auto &r : rules)
     {
-        if(r.pattern.size() > 15 || r.replacement.size() > 15)
+        if(r.replacement.size() > 15)
         {
-            std::cerr << "mc-dump-rules: rule pattern/replacement longer "
-                         "than 15 bytes\n";
+            std::cerr << "mc-dump-rules: rule replacement longer than 15 "
+                         "bytes\n";
             return 1;
         }
-        flags.push_back(r.flags);
-        lens.push_back((int)r.pattern.size() | ((int)r.replacement.size() << 4));
+        if(r.pattern.empty() || r.pattern[0] >= 192)
+        {
+            std::cerr << "mc-dump-rules: rule pattern must start with a "
+                         "literal token\n";
+            return 1;
+        }
+        flags.push_back(r.flags | ((int)r.replacement.size() << 3));
     }
     // Guards and actions are found through the flags, check they agree with
     // the rule definitions.
@@ -1410,7 +1417,6 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
             }
     }
     emit_bytes("mc_rule_flags", flags);
-    emit_bytes("mc_rule_len", lens);
 
     out << "mc_rule_pat_lo:\n\t.byte ";
     for(size_t i = 0; i < rules.size(); i++)
@@ -1424,8 +1430,9 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
     {
         // Patterns are never empty; the replacement follows its pattern.
         out << "mc_pat_" << i << ":\n\t.byte ";
-        for(size_t j = 0; j < rules[i].pattern.size(); j++)
-            out << (j ? ", " : "") << rules[i].pattern[j];
+        // Skip the first (literal) token, see above.
+        for(size_t j = 1; j < rules[i].pattern.size(); j++)
+            out << (j > 1 ? ", " : "") << rules[i].pattern[j];
         out << "\n";
         if(!rules[i].replacement.empty())
         {
@@ -1437,7 +1444,7 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
     }
 
     const char *exports[] = {
-        "mc_phase_bounds", "mc_rule_flags", "mc_rule_len", "mc_rule_pat_lo",
+        "mc_phase_bounds", "mc_rule_flags", "mc_rule_pat_lo",
         "mc_rule_pat_hi", "mc_first_start", "mc_first_rules"};
     for(auto e : exports)
         out << ".export " << e << "\n";

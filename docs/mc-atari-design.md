@@ -509,12 +509,15 @@ Generated from the cross-compiler sources:
 - token enum, layout table, internal tokens;
 - per phase/rule: phase range, rule ID, first token, pattern bytes,
   replacement bytes or action ID, capture slot count, guard/action flags;
-- `build/gen/atari-int/mc-rules.asm` contains:
-  `mc_phase_start/end`, `mc_rule_first/flags/slots`,
-  `mc_rule_pat_len/rep_len`, byte pointer arrays `mc_rule_pat_lo/hi` and
-  `mc_rule_rep_lo/hi`, and the payload bytes;
+- `build/gen/atari-int/mc-rules.asm` contains `mc_phase_bounds`,
+  `mc_rule_count`, `mc_rule_flags`, byte pointer arrays `mc_rule_pat_lo/hi`,
+  `mc_first_start/rules`, and the payload bytes;
 - `mc_rule_flags`: bit 0 = action, bit 1 = guard, bit 2 = capture kind not
-  yet supported by the Phase 2 matcher (label/string/span).
+  yet supported by the Phase 2 matcher (label/string/span); bits 3-6 hold the
+  replacement length;
+- the first pattern literal is not stored: `mc_first_start/rules` selects the
+  rule from the current token, and matching resumes at the second pattern
+  byte.
 - `mc_rule_guard_id`/`mc_rule_action_id` contain the global rule number + 1
   for rules with a guard/action.  The matcher skips actions and unsupported
   captures; guard rules dispatch through `mc_guard_rules` to the ported

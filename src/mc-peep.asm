@@ -48,7 +48,6 @@
         .importzp       mc_phase_count
         .import         mc_phase_bounds
         .import         mc_label_order_base, mc_label_order_count
-        .import         mc_rule_len
         .importzp       TOK_BYTE_POKE, TOK_NUM_POKE, TOK_FOR_VAR
         .importzp       TOK_VAR_ADDR, TOK_PUSH, TOK_VAR_STORE
         .importzp       TOK_BYTE_PUT, TOK_BIT_OR, TOK_COMP_0
@@ -1560,18 +1559,16 @@ mc_match_rule:
         lda     mc_rule_pat_hi,x
         sta     mc_m_pat_hi
         ; MATCH_END advances mc_m_pat to the replacement bytes, so only the
-        ; packed replacement-length nibble is needed here.
-        lda     mc_rule_len,x
-        lsr
+        ; replacement length (flags bits 3-6) is needed here.
+        lda     mc_rule_flags,x
         lsr
         lsr
         lsr
         sta     mc_m_rep_left
 
-        ; The dispatcher guarantees that the first literal equals mc_w_tok.
-        ; Fetch it to advance the pattern, then set the carry used below to
+        ; The first literal is not stored in the pattern: the dispatcher
+        ; guarantees that it equals mc_w_tok.  Set the carry used below to
         ; form mc_m_op = mc_w_ptr + 1.
-        jsr     mc_pat_fetch
         sec
         jsr     mc_match_literal_state
 
