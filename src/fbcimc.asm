@@ -689,15 +689,11 @@ mc_convert_labels:
         lsr     tmp1+1
         ror     tmp1
 
-        ; Reserve temporary capacity for local labels created from the
-        ; parser's absolute FOR/IF jump targets.  Up to 128 extra slots.
+        ; Reserve capacity for local labels created from the parser's
+        ; absolute FOR/IF jump targets.  Label numbers are bytes, so use all
+        ; slots remaining after the parser labels.
         lda     label_count
-        cmp     #128
-        bcc     :+
         eor     #$FF
-        sta     mc_extra_labels
-        jmp     :++
-:       lda     #128
         sta     mc_extra_labels
 :       clc
         lda     label_count
