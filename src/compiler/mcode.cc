@@ -352,12 +352,18 @@ void emit_mc(parse &s, std::ostream &ofile, const compiler &comp)
         if(data_mode)
         {
             if(c.is_tok())
-                throw std::runtime_error("line " + std::to_string(c.linenum()) +
-                                         ": token " + c.get_tok() +
-                                         " inside a DATA block");
-            body << c.to_asm() << "\n";
-            i++;
-            continue;
+            {
+                // A token starts code after the final DATA block.  The block
+                // may not be followed by its own label, for example when an
+                // unused PROC is emitted after the DATA blocks.
+                data_mode = false;
+            }
+            else
+            {
+                body << c.to_asm() << "\n";
+                i++;
+                continue;
+            }
         }
         if(!c.is_tok())
             throw std::runtime_error("line " + std::to_string(c.linenum()) +

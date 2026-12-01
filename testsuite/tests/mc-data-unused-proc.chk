@@ -1,0 +1,4 @@
+Name: MC DATA before unused PROC
+Test: run-cross fp mcfp mc
+Output:
+7
