@@ -38,7 +38,6 @@
         .exportzp       move_source, move_dest, move_ins, move_loop
 .ifdef FB_MC
         .exportzp       sptr, cptr, next_ins_incsp, next_instruction
-        .exportzp       mc_a, mc_x, mc_vec
         .export         compiled_entry_lo, compiled_entry_hi
 .else
         .importzp       sptr, cptr, next_instruction
@@ -72,9 +71,6 @@ PRINT_COLOR:
         ; MC runtime zero-page state
 sptr:   .res    1
 cptr:   .res    2
-mc_a:   .res    1
-mc_x:   .res    1
-mc_vec: .res    2
 .endif
 
 interpreter_cptr = cptr
