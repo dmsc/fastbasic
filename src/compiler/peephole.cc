@@ -1162,6 +1162,27 @@ bool capture_is_operand(char kind, char cap)
 // Emit the MC peephole rules as assembly tables for the Atari matcher.
 // This intentionally mirrors the pattern/replacement construction in
 // dump_mc_peephole(); keep the two paths in sync when rules change.
+// Rules the native matcher cannot execute.  Unsupported captures are omitted
+// from the generated table, as are the branch-to-jump rules that need a
+// label-0 == label-2 guard not implemented by the 6502 dispatcher.
+static bool mc_native_rule_unsupported(const std::string &phase,
+                                       size_t rule_index,
+                                       const peep_rule &rule)
+{
+    for(auto &i : rule.pattern.describe())
+        if(i.type == 'a' ||
+           (i.type == 's' && !(phase == "print-char" && rule_index == 2)))
+            return true;
+    if(phase == "main")
+    {
+        const auto &text = rule.pattern.source_text();
+        if(text == "TOK_CJUMP %l:from TOK_JUMP %l:to %L:end" ||
+           text == "TOK_CNJUMP %l:from TOK_JUMP %l:to %L:end")
+            return true;
+    }
+    return false;
+}
+
 int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
 {
     std::vector<mc_token_entry> token_table;
@@ -1197,6 +1218,7 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
     };
     std::vector<asm_rule> rules;
     std::vector<std::string> rule_comments;
+    std::vector<std::pair<bool, bool>> rule_checks;
     std::vector<int> phase_start, phase_end;
 
     for(auto &phase : phases)
@@ -1213,26 +1235,25 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
                    slots.find(i.name) == slots.end())
                     slots[i.name] = slot_count++;
 
-            // Label/string/span captures need relocation or matching support
-            // that the Phase 2 6502 engine does not have yet.
-            bool phase2_unsupported = false;
-            for(auto &i : items)
-                if(i.type == 'a' ||
-                   (i.type == 's' &&
-                    !(phase.phase_name() == "print-char" &&
-                      rule_index == 2)))
-                    phase2_unsupported = true;
+            // Omit rules the native matcher can never execute.  Keeping them
+            // would only add pattern/pointer bytes to the compiler.
+            if(mc_native_rule_unsupported(phase.phase_name(), rule_index,
+                                          rule))
+            {
+                rule_index++;
+                continue;
+            }
 
             // The 6502 matcher relies on the final TOK_END sentinel remaining
             // a token item.  A supported rule must not consume or rewrite it.
-            if (!phase2_unsupported)
-              for (auto &i : items)
-                if (i.type == 't' && i.value == "TOK_END") {
-                  std::cerr << "mc-dump-rules: " << phase.phase_name()
-                            << " rule " << rule_index
-                            << " cannot match the TOK_END sentinel: "
-                            << rule.pattern.source_text() << "\n";
-                  return 1;
+            for(auto &i : items)
+                if(i.type == 't' && i.value == "TOK_END")
+                {
+                    std::cerr << "mc-dump-rules: " << phase.phase_name()
+                              << " rule " << rule_index
+                              << " cannot match the TOK_END sentinel: "
+                              << rule.pattern.source_text() << "\n";
+                    return 1;
                 }
 
             std::vector<int> pattern_bytes;
@@ -1315,8 +1336,7 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
                         << rule.pattern.source_text() << "\n";
               return 1;
             }
-            int flags = (has_action ? 1 : 0) | (rule.condition ? 2 : 0) |
-                        (phase2_unsupported ? 4 : 0);
+            int flags = (has_action ? 1 : 0) | (rule.condition ? 2 : 0);
             std::string comment = rule.pattern.source_text();
             if(has_action)
                 comment += " -> action";
@@ -1344,6 +1364,8 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
             rules.push_back({first->second, flags, slot_count, pattern_bytes,
                              replacement_bytes});
             rule_comments.push_back(std::move(comment));
+            rule_checks.push_back(
+                {rule.condition ? true : false, has_action});
             rule_index++;
         }
         phase_end.push_back((int)rules.size());
@@ -1427,21 +1449,16 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
         flags.push_back(r.flags | ((int)r.replacement.size() << 3));
     }
     // Guards and actions are found through the flags, check they agree with
-    // the rule definitions.
+    // the emitted rule definitions.
+    for(size_t gi = 0; gi < rules.size(); gi++)
     {
-        size_t gi = 0;
-        for(auto &phase : phases)
-            for(auto &rule : phase.rule_list())
-            {
-                if(((flags[gi] & 2) != 0) != (rule.condition ? true : false) ||
-                   ((flags[gi] & 1) != 0) != (rule.action ? true : false))
-                {
-                    std::cerr << "mc-dump-rules: rule " << gi
-                              << " flags do not match guard/action\n";
-                    return 1;
-                }
-                gi++;
-            }
+        if(((flags[gi] & 2) != 0) != rule_checks[gi].first ||
+           ((flags[gi] & 1) != 0) != rule_checks[gi].second)
+        {
+            std::cerr << "mc-dump-rules: rule " << gi
+                      << " flags do not match guard/action\n";
+            return 1;
+        }
     }
     emit_bytes("mc_rule_flags", flags);
 
@@ -1547,6 +1564,12 @@ int dump_mc_peephole(const std::string &outfile, const syntax::sm_list &sl)
         size_t rule_index = 0;
         for(auto &rule : phase.rule_list())
         {
+            if(mc_native_rule_unsupported(phase.phase_name(), rule_index,
+                                          rule))
+            {
+                rule_index++;
+                continue;
+            }
             auto items = rule.pattern.describe();
             std::map<std::string, int> slots;
             std::map<std::string, char> slot_kind;

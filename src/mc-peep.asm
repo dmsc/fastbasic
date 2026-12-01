@@ -1207,38 +1207,38 @@ mc_action_rules:
         .byte 11, 25
         .byte 12, 26
         .byte 13, 27
-        .byte 148, 4
-        .byte 27, 5
-        .byte 142, 6
         .byte 14, 11
         .byte 15, 12
         .byte 16, 13
+        .byte 27, 5
         .byte 28, 14
         .byte 33, 15
-        .byte 46, 16
-        .byte 47, 17
         .byte 35, 32
         .byte 36, 28
         .byte 37, 29
         .byte 38, 33
-        .byte 43, 22
-        .byte 44, 23
-        .byte 45, 24
-        .byte 48, 18
-        .byte 73, 19
-        .byte 74, 38
-        .byte 75, 39
-        .byte 98, 20
-        .byte 99, 34
-        .byte 100, 21
         .byte 40, 7
         .byte 41, 8
         .byte 42, 9
-        .byte 109, 10
-        .byte 134, 40
-        .byte 143, 30
-        .byte 144, 31
-        .byte 145, 41
+        .byte 43, 22
+        .byte 44, 23
+        .byte 45, 24
+        .byte 46, 16
+        .byte 47, 17
+        .byte 48, 18
+        .byte 71, 19
+        .byte 72, 38
+        .byte 73, 39
+        .byte 96, 20
+        .byte 97, 34
+        .byte 98, 21
+        .byte 101, 10
+        .byte 126, 40
+        .byte 134, 6
+        .byte 135, 30
+        .byte 136, 31
+        .byte 137, 41
+        .byte 140, 4
         .byte 0
 
 mc_action_handlers:
@@ -1454,6 +1454,9 @@ guard_str0_short_color:
 
 mc_guard_rules:
         .byte 7, 1
+        .byte 8, 16
+        .byte 9, 16
+        .byte 10, 16
         .byte 17, 2
         .byte 18, 3
         .byte 19, 4
@@ -1465,32 +1468,33 @@ mc_guard_rules:
         .byte 25, 6
         .byte 26, 6
         .byte 29, 6
+        .byte 35, 14
+        .byte 36, 12
+        .byte 37, 13
         .byte 51, 1
         .byte 52, 1
         .byte 53, 1
         .byte 54, 7
         .byte 55, 8
-        .byte 68, 17
-        .byte 88, 9
-        .byte 89, 9
-        .byte 119, 10
-        .byte 120, 10
-        .byte 146, 6
-        .byte 147, 5
-        .byte 148, 10
-        .byte 142, 11
-        .byte 36, 12
-        .byte 37, 13
-        .byte 143, 12
-        .byte 144, 13
-        .byte 145, 19
-        .byte 8, 16
-        .byte 9, 16
-        .byte 10, 16
-        .byte 133, 17
-        .byte 134, 18
-        .byte 35, 14
-        .byte 99, 15
+        .byte 67, 17
+        .byte 68, 18
+        .byte 69, 17
+        .byte 70, 18
+        .byte 86, 9
+        .byte 87, 9
+        .byte 97, 15
+        .byte 99, 17
+        .byte 111, 10
+        .byte 112, 10
+        .byte 125, 17
+        .byte 126, 18
+        .byte 134, 11
+        .byte 135, 12
+        .byte 136, 13
+        .byte 137, 19
+        .byte 138, 6
+        .byte 139, 5
+        .byte 140, 10
         .byte 0
 
 mc_guard_handlers:
