@@ -57,8 +57,9 @@ if [ "$asm_rules" != "$rules" ]; then
     exit 1
 fi
 grep -q '^mc_phase_count = 10$' "$TMP/rules.asm"
-grep -q '^mc_phase_bounds:$' "$TMP/rules.asm"
-grep -q '^mc_rule_flags:$' "$TMP/rules.asm"
+grep -q '^mc_first_limit = ' "$TMP/rules.asm"
+grep -q '^mc_rules_by_tok_lo:$' "$TMP/rules.asm"
+grep -q '^mc_rules_by_tok_hi:$' "$TMP/rules.asm"
 parser_count=$(sed -n 's/^# target tokens: parser \([0-9][0-9]*\), internal \([0-9][0-9]*\)$/\1/p' "$TMP/dump")
 internal_count=$(sed -n 's/^# target tokens: parser \([0-9][0-9]*\), internal \([0-9][0-9]*\)$/\2/p' "$TMP/dump")
 if [ -z "$parser_count" ] || [ -z "$internal_count" ] || [ "$internal_count" -eq 0 ]; then

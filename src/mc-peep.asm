@@ -43,10 +43,8 @@
         .import         mc_label_order_base, mc_label_order_count
         .import         mc_rebuild_label_order, mc_sort_label_order
         .import         mc_tables_end, mc_ref_count, mc_ref_limit
-        .import         mc_rule_flags
         .importzp       mc_first_limit
         .importzp       mc_phase_count
-        .import         mc_phase_bounds
         .import         mc_label_order_base, mc_label_order_count
         .importzp       TOK_BYTE_POKE, TOK_NUM_POKE, TOK_FOR_VAR
         .importzp       TOK_VAR_ADDR, TOK_PUSH, TOK_VAR_STORE
@@ -76,8 +74,7 @@
         .importzp       mc_a, mc_x, mc_vec
         .importzp       PRINT_COLOR
         .import         mc_tok_class, mc_lay_label
-        .import         mc_rule_pat_lo, mc_rule_pat_hi
-        .import         mc_first_start, mc_first_rules
+        .import         mc_rules_by_tok_lo, mc_rules_by_tok_hi
         .import         mc_check_tok
         .importzp       label_count
         .importzp       tmp1, tmp2, tmp3, divmod_sign, move_source, move_dest
@@ -100,6 +97,13 @@ mc_m_start = end_ptr
 
         .segment "BSS"
 mc_m_rule:      .res    1
+mc_m_flags:     .res    1
+mc_m_action:    .res    1
+mc_m_guard:     .res    1
+mc_m_rule_len:  .res    1
+mc_m_rule_end:  .res    2
+mc_rule_ptr:    .res    2
+mc_main_phase:  .res    1
 mc_m_end:       .res    2
 mc_m_last:      .res    2
 mc_m_caps:      .res    1
@@ -130,10 +134,6 @@ mc_cap_len:     .res    8
 ; three-byte NUM_POKE suffix is the largest temporary replacement.
 mc_new_ir:      .res    34
 mc_phase:       .res    1
-mc_rule_start:  .res    1
-mc_rule_end:    .res    1
-mc_cand_idx:    .res    1
-mc_cand_end:    .res    1
 mc_phase_changed: .res  1
 mc_group_changed: .res  1
 
@@ -176,16 +176,17 @@ phase_loop:
 peep_done:
         rts
 
-; Run one phase range to a fixed point.
+; Run one phase to a fixed point.
 mc_run_phase:
         lda     #0
         sta     mc_phase_changed
-        ldy     mc_phase
-        lda     mc_phase_bounds,y
-        sta     mc_rule_start
-        iny
-        lda     mc_phase_bounds,y
-        sta     mc_rule_end
+        sta     mc_main_phase
+        lda     mc_phase
+        cmp     #5
+        bne     :+
+        lda     #$80
+        sta     mc_main_phase
+:
         lda     #0
         sta     mc_state_color
         sta     mc_state_color_pending
@@ -199,53 +200,111 @@ item_loop:
         ldx     mc_w_tok
         cpx     #mc_first_limit
         bcs     next_item
-        lda     mc_first_start,x
-        cmp     mc_first_start+1,x
+        lda     mc_rules_by_tok_hi,x
         beq     next_item
-        sta     mc_cand_idx
+        sta     tmp1+1
         lda     mc_w_next
         sta     mc_sv_next
-        lda     mc_first_start+1,x
-        sta     mc_cand_end
+        lda     mc_rules_by_tok_lo,x
+        sta     tmp1
+        jmp     try_rule
+next_item:
+        jsr     mc_walk_next
+        beq     phase_done
+        jmp     item_loop
+phase_done:
+        rts
 try_rule:
-        lda     mc_cand_idx
-        cmp     mc_cand_end
-        bcs     no_match
-        tay
-        lda     mc_first_rules,y
-        sta     mc_m_rule
-        cmp     mc_rule_start
-        bcc     skip_rule
-        cmp     mc_rule_end
-        bcs     no_match
-        tax
-        lda     mc_rule_flags,x
-        and     #$04            ; unsupported capture
-        bne     skip_rule
+        ldy     #0
+        lda     (tmp1),y
+        bne     :+
+        jmp     no_match
+:
+        and     #$1F
+        sta     mc_m_rule_len
+        lda     (tmp1),y
+        eor     mc_main_phase
+        bmi     next_rule
+        asl
+        sta     mc_m_flags
+        lda     mc_m_rule_len
+        clc
+        adc     tmp1
+        sta     mc_m_rule_end
+        lda     tmp1+1
+        adc     #0
+        sta     mc_m_rule_end+1
+        inc     mc_m_rule_end
+        bne     :+
+        inc     mc_m_rule_end+1
+:
+        bit     mc_main_phase
+        bmi     check_rule
+        iny
+        lda     (tmp1),y
+        cmp     mc_phase
+        bne     next_rule
+check_rule:
+        iny
+        bit     mc_m_flags
+        bpl     no_guard
+        lda     (tmp1),y
+        sta     mc_m_guard
+        iny
+no_guard:
+        bvc     no_action
+        lda     (tmp1),y
+        sta     mc_m_action
+        iny
+no_action:
+        tya
+        clc
+        adc     tmp1
+        sta     mc_m_pat
+        lda     tmp1+1
+        adc     #0
+        sta     mc_m_pat_hi
+        lda     tmp1
+        sta     mc_rule_ptr
+        lda     tmp1+1
+        sta     mc_rule_ptr+1
         jsr     mc_match_rule
+        lda     mc_rule_ptr
+        sta     tmp1
+        lda     mc_rule_ptr+1
+        sta     tmp1+1
         bcc     restore_rule
         jmp     matched
 restore_rule:
         jsr     mc_restore_walk
-skip_rule:
-        inc     mc_cand_idx
-        jmp     try_rule
+next_rule:
+        lda     tmp1
+        clc
+        adc     mc_m_rule_len
+        sta     tmp1
+        lda     tmp1+1
+        adc     #0
+        sta     tmp1+1
+        inc     tmp1
+        bne     :+
+        inc     tmp1+1
+:       jmp     try_rule
 no_match:
-next_item:
-        jsr     mc_walk_next
-        bne     item_loop
-        rts
+        jmp     next_item
 matched:
         jsr     mc_apply_rule
-        bcc     restore_rule
+        bcs     :+
+        jmp     restore_rule
+:
         lda     #1
         sta     mc_phase_changed
 seek:
         lda     mc_m_start
         ldx     mc_m_start+1
         jsr     mc_walk_seek
-        bne     item_loop
+        bne     :+
         rts
+:       jmp     item_loop
 
 ;----------------------------------------------------------------------
 ; Rebuild the label-reference table from the IR after peephole.  Label
@@ -457,18 +516,7 @@ unused_drop_done:
 mc_action_build:
         lda     #0
         sta     mc_m_new_len
-        ldy     #0
-action_lookup:
-        ; test-action-table verifies that every action-flagged rule is present.
-        lda     mc_action_rules,y
-        cmp     mc_m_rule
-        beq     action_found
-        iny
-        iny
-        bne     action_lookup   ; valid if lass than $80 rules
-action_found:
-        iny
-        lda     mc_action_rules,y
+        lda     mc_m_action
         asl
         tay
         lda     mc_action_handlers,y
@@ -1199,48 +1247,6 @@ action_byte_done:
         sec
         rts
 
-        .export mc_action_rules
-mc_action_rules:
-        .byte 8, 35
-        .byte 9, 36
-        .byte 10, 37
-        .byte 11, 25
-        .byte 12, 26
-        .byte 13, 27
-        .byte 14, 11
-        .byte 15, 12
-        .byte 16, 13
-        .byte 27, 5
-        .byte 28, 14
-        .byte 33, 15
-        .byte 35, 32
-        .byte 36, 28
-        .byte 37, 29
-        .byte 38, 33
-        .byte 40, 7
-        .byte 41, 8
-        .byte 42, 9
-        .byte 43, 22
-        .byte 44, 23
-        .byte 45, 24
-        .byte 46, 16
-        .byte 47, 17
-        .byte 48, 18
-        .byte 71, 19
-        .byte 72, 38
-        .byte 73, 39
-        .byte 96, 20
-        .byte 97, 34
-        .byte 98, 21
-        .byte 101, 10
-        .byte 126, 40
-        .byte 134, 6
-        .byte 135, 30
-        .byte 136, 31
-        .byte 137, 41
-        .byte 140, 4
-        .byte 0
-
 mc_action_handlers:
         .word match_fail, match_fail, match_fail
         .word match_fail, action_shorten_byte, action_add_num
@@ -1262,18 +1268,7 @@ mc_action_handlers:
 ; for guards not yet ported simply return fail.
 ;----------------------------------------------------------------------
 mc_guard_check:
-        ldy     #0
-guard_lookup:
-        lda     mc_guard_rules,y
-        beq     guard_fail
-        cmp     mc_m_rule
-        beq     guard_found
-        iny
-        iny
-        jmp     guard_lookup
-guard_found:
-        iny
-        lda     mc_guard_rules,y
+        lda     mc_m_guard
         asl
         tay
         lda     mc_guard_handlers,y
@@ -1452,51 +1447,6 @@ guard_str0_short_color:
         sec
         rts
 
-mc_guard_rules:
-        .byte 7, 1
-        .byte 8, 16
-        .byte 9, 16
-        .byte 10, 16
-        .byte 17, 2
-        .byte 18, 3
-        .byte 19, 4
-        .byte 20, 5
-        .byte 21, 5
-        .byte 22, 6
-        .byte 23, 6
-        .byte 24, 6
-        .byte 25, 6
-        .byte 26, 6
-        .byte 29, 6
-        .byte 35, 14
-        .byte 36, 12
-        .byte 37, 13
-        .byte 51, 1
-        .byte 52, 1
-        .byte 53, 1
-        .byte 54, 7
-        .byte 55, 8
-        .byte 67, 17
-        .byte 68, 18
-        .byte 69, 17
-        .byte 70, 18
-        .byte 86, 9
-        .byte 87, 9
-        .byte 97, 15
-        .byte 99, 17
-        .byte 111, 10
-        .byte 112, 10
-        .byte 125, 17
-        .byte 126, 18
-        .byte 134, 11
-        .byte 135, 12
-        .byte 136, 13
-        .byte 137, 19
-        .byte 138, 6
-        .byte 139, 5
-        .byte 140, 10
-        .byte 0
-
 mc_guard_handlers:
         .word guard_fail, guard_v0_v1, guard_w0_eq_256
         .word guard_w0_eq_4, guard_w0_eq_2, guard_w0_eq_1
@@ -1541,21 +1491,9 @@ mc_match_rule:
         lda     mc_w_off+1
         sta     mc_m_start+1
 
-        lda     mc_rule_pat_lo,x
-        sta     mc_m_pat
-        lda     mc_rule_pat_hi,x
-        sta     mc_m_pat_hi
-        ; MATCH_END advances mc_m_pat to the replacement bytes, so only the
-        ; replacement length (flags bits 3-6) is needed here.
-        lda     mc_rule_flags,x
-        lsr
-        lsr
-        lsr
-        sta     mc_m_rep_left
-
-        ; The first literal is not stored in the pattern: the dispatcher
-        ; guarantees that it equals mc_w_tok.  Set the carry used below to
-        ; form mc_m_op = mc_w_ptr + 1.
+        ; The dispatcher has set mc_m_pat to the pattern and the first literal
+        ; is implicit in the token bucket.  Set the carry used below to form
+        ; mc_m_op = mc_w_ptr + 1.
         sec
         jsr     mc_match_literal_state
 
@@ -1777,19 +1715,21 @@ end_token_only:
         adc     #0
         sta     mc_m_end+1
 end_range:
+        ; mc_m_pat now points to the replacement bytes.
+        lda     mc_m_rule_end
+        sec
+        sbc     mc_m_pat
+        sta     mc_m_rep_left
+
         ; Guards must run before actions: action handlers update the color and
         ; channel state, and a guard failure must not leave those updates.
-        ldx     mc_m_rule
-        lda     mc_rule_flags,x
-        and     #$02
-        beq     :+
+        bit     mc_m_flags
+        bpl     end_no_guard
         jsr     mc_guard_check
         bcc     match_fail
-:
-        ldx     mc_m_rule
-        lda     mc_rule_flags,x
-        lsr
-        bcc     mc_build_replacement
+end_no_guard:
+        bit     mc_m_flags
+        bvc     mc_build_replacement
         jmp     mc_action_build
 match_fail:
         clc
