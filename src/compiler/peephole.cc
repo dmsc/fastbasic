@@ -486,10 +486,11 @@ static std::vector<peep_rule> make_mc_peephole_rules()
         {"TOK_BYTE_PEEK %B:b TOK_COMP_0",
          "TOK_BYTE_PEEK $b TOK_COMP_0_BYTE"},
         // COMP_0 followed by a branch: test AX directly.
-        // Defer to the common CJUMP/CNJUMP + RET rules so the conditional
-        // return is formed before the generic branch fusion.
+        // Form the conditional return before the generic branch fusion, so
+        // the common CJUMP/CNJUMP + RET rules remain available for branches
+        // that are not preceded by COMP_0.
         {"TOK_COMP_0 TOK_CJUMP %l:t TOK_RET %L:end",
-            [](const peep_match &, peep_builder &b) { b.keep(); },
+            "TOK_COMP_0 TOK_CNRET $end",
             [](const peep_match &m) {
                 return m.text("t") == m.text("end");
             }},

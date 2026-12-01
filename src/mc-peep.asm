@@ -1235,7 +1235,6 @@ mc_action_rules:
         .byte 41, 8
         .byte 42, 9
         .byte 109, 10
-        .byte 133, 40
         .byte 134, 40
         .byte 143, 30
         .byte 144, 31
@@ -1471,6 +1470,7 @@ mc_guard_rules:
         .byte 53, 1
         .byte 54, 7
         .byte 55, 8
+        .byte 68, 17
         .byte 88, 9
         .byte 89, 9
         .byte 119, 10
