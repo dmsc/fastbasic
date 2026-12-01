@@ -76,6 +76,24 @@ run_variant int build/bin/fbci.xex build/bin/fbci.lbl
 
 `timeout` is GNU coreutils; omit it or use `gtimeout` on systems without it.
 
+## Debug: catch code generation calling into CODE
+
+The native compiler writes generated code over its `CODE` segment. No `CODE`
+routine may be called once that staging starts. Two opt-in debug builds poison
+the whole `CODE` segment with `BRK` after all analysis and before code
+generation:
+
+```sh
+make build/bin/fbc-zerocode.xex      # floating point
+make build/bin/fbci-zerocode.xex     # integer
+```
+
+Run one exactly like the normal compiler. If code generation still calls a
+`CODE` routine, the emulator stops with `BRK instruction executed at address
+$...`; resolve the address with the generated `.lbl` file. The poison also
+clears the label/fix overlays, which `mc_gen_code` reinitializes. These are
+diagnostic builds only and are not part of the default target.
+
 Important details:
 
 - `tr` converts host LF to Atari EOL (`$9B`) before the compiler reads a file.

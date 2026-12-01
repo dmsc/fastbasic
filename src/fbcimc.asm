@@ -313,6 +313,9 @@ mc_nomem_jmp:
         lda     #>bytecode_start
         adc     mc_data_len+1
         sta     mc_code_base+1
+.ifdef MC_DEBUG_ZERO_CODE
+        jsr     mc_debug_zero_code
+.endif
         jsr     mc_gen_code
         lda     mc_gen_err
         bne     :+
@@ -2767,6 +2770,33 @@ xex_bytes_loop:
         ora     mc_xex_left+1
         bne     xex_bytes_loop
         rts
+
+.ifdef MC_DEBUG_ZERO_CODE
+; Poison the CODE staging segment with BRK after all analysis.  Debug builds
+; only: any call into a CODE routine during generation stops at a zero opcode.
+; mc_gen_code reinitializes the label and fix overlays after this returns.
+mc_debug_zero_code:
+        lda     #<bytecode_start
+        sta     tmp1
+        lda     #>bytecode_start
+        sta     tmp1+1
+        ldy     #0
+zero_code_loop:
+        lda     #0
+        sta     (tmp1),y
+        inc     tmp1
+        bne     :+
+        inc     tmp1+1
+:       lda     tmp1+1
+        cmp     #>__MCTOK_RUN__
+        bcc     zero_code_loop
+        bne     zero_code_done
+        lda     tmp1
+        cmp     #<__MCTOK_RUN__
+        bcc     zero_code_loop
+zero_code_done:
+        rts
+.endif
 
 ; Code-generation error messages in runtime counted-string format.
 xex_internal:  .byte 15, "internal error", $9B

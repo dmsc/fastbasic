@@ -39,7 +39,7 @@ clean:
 	$(Q)rm -f $(FASTBASIC_HOST_DEPS) $(FASTBASIC_TARGET_DEPS)
 	$(Q)rm -f $(MC_TOKEN_ENUMS) $(MC_TOKEN_DEFS) $(MC_FP_TOKEN_DEFS) $(MC_RULE_ASMS) $(MC_RULE_ASMS:.asm=.o) $(MC_FP_TOKEN_OBJS)
 	$(Q)rm -f $(MC_CODEGEN_ASM) $(MC_FP_CODEGEN_ASM) $(MC_CODEGEN_H) $(MC_FP_CODEGEN_H) $(MC_CODEGEN_OBJ) $(MC_FP_CODEGEN_OBJ)
-	$(Q)rm -f $(MC_COMP_OBJS) $(MC_COMP_OBJS:.o=.lst) $(MC_SHIM_OBJS:.o=.lst) $(MC_COMP_DUMP_OBJS) $(MC_COMP_DUMPFULL_OBJS) $(MC_COMP_XEXTEST_OBJS) $(MC_COMP_PARSE_OBJS) $(MC_COMP_DUMP_OBJS:.o=.lst) $(MC_COMP_DUMPFULL_OBJS:.o=.lst) $(MC_COMP_XEXTEST_OBJS:.o=.lst) $(MC_COMP_PARSE_OBJS:.o=.lst) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) build/bin/fbcimc-dump.xex build/bin/fbcimc-dumpfull.xex build/bin/fbcimc-xextest.xex build/bin/fbcimc-parse.xex
+	$(Q)rm -f $(MC_COMP_OBJS) $(MC_COMP_OBJS:.o=.lst) $(MC_SHIM_OBJS:.o=.lst) $(MC_COMP_DUMP_OBJS) $(MC_COMP_DUMPFULL_OBJS) $(MC_COMP_XEXTEST_OBJS) $(MC_COMP_PARSE_OBJS) $(MC_COMP_ZEROCODE_OBJS) $(MC_COMP_FP_ZEROCODE_OBJS) $(MC_COMP_DUMP_OBJS:.o=.lst) $(MC_COMP_DUMPFULL_OBJS:.o=.lst) $(MC_COMP_XEXTEST_OBJS:.o=.lst) $(MC_COMP_PARSE_OBJS:.o=.lst) $(MC_COMP_ZEROCODE_OBJS:.o=.lst) $(MC_COMP_FP_ZEROCODE_OBJS:.o=.lst) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) build/bin/fbcimc-dump.xex build/bin/fbcimc-dumpfull.xex build/bin/fbcimc-xextest.xex build/bin/fbcimc-parse.xex build/bin/fbc-zerocode.xex build/bin/fbci-zerocode.xex build/bin/fbc-zerocode.lbl build/bin/fbc-zerocode.map build/bin/fbci-zerocode.lbl build/bin/fbci-zerocode.map
 	$(Q)rm -f $(MC_COMP_FP_OBJS) $(MC_COMP_FP_OBJS:.o=.lst) $(MC_FP_RULE_OBJS)
 	$(Q)rm -f $(MC_DEBUG_DUMP_OBJS) $(MC_DEBUG_DUMP_OBJS:.o=.lst) $(MC_DEBUG_DUMPFULL_OBJS) $(MC_DEBUG_DUMPFULL_OBJS:.o=.lst)
 	$(Q)rm -f $(MC_UNIT_XEX) $(MC_UNIT_OBJS) $(MC_UNIT_OBJS:.o=.lst)
@@ -344,6 +344,14 @@ build/obj/mc-comp/fbcimc-parse.o: src/fbcimc.asm | build/obj/mc-comp $(CA65_HOST
 	$(ECHO) "Assembly MC compiler (parse mode)"
 	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_RUN_PASSES=1 -l $(@:.o=.lst) -o $@ $<
 
+build/obj/mc-comp/fbcimc-zerocode.o: src/fbcimc.asm | build/obj/mc-comp $(CA65_HOST)
+	$(ECHO) "Assembly MC compiler (zero-code debug)"
+	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_WRITE_XEX -D MC_FILE_IO -D MC_RUN_PASSES=1 -D MC_DEBUG_ZERO_CODE -l $(@:.o=.lst) -o $@ $<
+
+build/obj/mc-comp-fp/fbcimc-zerocode.o: src/fbcimc.asm | build/obj/mc-comp-fp $(CA65_HOST)
+	$(ECHO) "Assembly FP MC compiler (zero-code debug)"
+	$(Q)$(CA65_HOST) $(CA65_MC_FP_FLAGS) -D MC_WRITE_XEX -D MC_FILE_IO -D MC_RUN_PASSES=1 -D MC_DEBUG_ZERO_CODE -l $(@:.o=.lst) -o $@ $<
+
 build/bin/fbcimc-parse.xex: $(MC_COMP_PARSE_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) $(LIB_MC_INT) compiler/fastbasic-mc.cfg | build/bin $(LD65_HOST)
 	$(ECHO) "Linking Atari MC compiler (parse mode)"
 	$(Q)$(LD65_HOST) $(LD65_MC_FLAGS) -o $@ $(filter-out compiler/fastbasic-mc.cfg,$^)
@@ -355,10 +363,24 @@ build/bin/fbci.xex: $(MC_COMP_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) $(MC_CODEGE
 	@$(SED) -n -e 's/^[^ ]* 00\([0-9A-F]*\) .*HEAP_RUN.*/\1/p' $(@:.xex=.lbl)
 	@printf "\e[0m"
 
+build/bin/fbci-zerocode.xex: $(MC_COMP_ZEROCODE_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) $(MC_CODEGEN_OBJ) $(LIB_MC_INT) compiler/fastbasic-mc.cfg | build/bin $(LD65_HOST)
+	$(ECHO) "Linking Atari MC compiler (zero-code debug)"
+	$(Q)$(LD65_HOST) $(LD65_MC_FLAGS) -Ln $(@:.xex=.lbl) -m $(@:.xex=.map) -o $@ $(filter-out compiler/fastbasic-mc.cfg,$^)
+	@printf "\e[1;33mMC ZERO-CODE COMPILER HEAP START: "
+	@$(SED) -n -e 's/^[^ ]* 00\([0-9A-F]*\) .*HEAP_RUN.*/\1/p' $(@:.xex=.lbl)
+	@printf "\e[0m"
+
 build/bin/fbc.xex: $(MC_COMP_FP_OBJS) $(MC_FP_TOKEN_OBJS) $(MC_FP_RULE_OBJS) $(MC_FP_CODEGEN_OBJ) $(LIB_MC_FP) compiler/fastbasic-mc.cfg | build/bin $(LD65_HOST)
 	$(ECHO) "Linking Atari FP MC compiler"
 	$(Q)$(LD65_HOST) $(LD65_MC_FLAGS) -Ln $(@:.xex=.lbl) -m $(@:.xex=.map) -o $@ $(filter-out compiler/fastbasic-mc.cfg,$^)
 	@printf "\e[1;33mFP MC COMPILER HEAP START: "
+	@$(SED) -n -e 's/^[^ ]* 00\([0-9A-F]*\) .*HEAP_RUN.*/\1/p' $(@:.xex=.lbl)
+	@printf "\e[0m"
+
+build/bin/fbc-zerocode.xex: $(MC_COMP_FP_ZEROCODE_OBJS) $(MC_FP_TOKEN_OBJS) $(MC_FP_RULE_OBJS) $(MC_FP_CODEGEN_OBJ) $(LIB_MC_FP) compiler/fastbasic-mc.cfg | build/bin $(LD65_HOST)
+	$(ECHO) "Linking Atari FP MC compiler (zero-code debug)"
+	$(Q)$(LD65_HOST) $(LD65_MC_FLAGS) -Ln $(@:.xex=.lbl) -m $(@:.xex=.map) -o $@ $(filter-out compiler/fastbasic-mc.cfg,$^)
+	@printf "\e[1;33mFP MC ZERO-CODE COMPILER HEAP START: "
 	@$(SED) -n -e 's/^[^ ]* 00\([0-9A-F]*\) .*HEAP_RUN.*/\1/p' $(@:.xex=.lbl)
 	@printf "\e[0m"
 

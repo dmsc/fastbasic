@@ -440,6 +440,8 @@ MC_COMP_DUMP_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fb
 MC_COMP_DUMPFULL_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-dumpfull.o)
 MC_COMP_XEXTEST_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-xextest.o)
 MC_COMP_PARSE_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-parse.o)
+MC_COMP_ZEROCODE_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-zerocode.o)
+MC_COMP_FP_ZEROCODE_OBJS=$(MC_COMP_FP_OBJS:build/obj/mc-comp-fp/fbcimc.o=build/obj/mc-comp-fp/fbcimc-zerocode.o)
 MC_DEBUG_AS_SRC=\
     src/mc-debug.asm\
     src/mc-dumpir.asm\
