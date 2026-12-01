@@ -425,6 +425,16 @@ void emit_mc(parse &s, std::ostream &ofile, const compiler &comp)
     if(!usr_stack.empty())
         throw std::runtime_error("USR_ADDR without a matching USR_CALL");
 
+    // Runtime scratch symbols used by the MC templates live in zero page.
+    // The template parser only sees names, so classify these explicitly;
+    // importing them as absolute makes ca65 use absolute operands and makes
+    // ld65 warn about the size mismatch.
+    static const std::set<std::string> runtime_zp = {
+        "move_dest", "saddr", "sptr", "tmp1", "tmp2", "tmp3"};
+    for(const auto &g : runtime_zp)
+        if(imports.erase(g))
+            imports_zp.insert(g);
+
     // A symbol may have been seen both as an absolute template symbol and as
     // a zero-page symbol.  Zero-page wins.
     for(auto &g : imports_zp)
