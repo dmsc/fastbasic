@@ -108,7 +108,7 @@ PROGS=build/bin/fb.xex build/bin/fbi.xex build/bin/fbcb.xex build/bin/fbcib.xex 
       build/bin/fbci.xex build/bin/fbc.xex
 # Removed outputs from earlier layouts.  Keep clean exhaustive.
 STALE_PROGS=build/bin/fbcimc.xex build/bin/fbcmc.xex
-STALE_DISK=build/disk/fbci.com
+STALE_DISK=
 
 # To allow cross-compilation (ie, from Linux to Windows), we build two versions
 # of the compiler, one for the host (build machine) and one for the target.
@@ -164,6 +164,7 @@ STALE_DISK += $(SAMPLE_DISK_COM)
 FILES=\
     build/disk/fb.com \
     build/disk/fbc.com \
+    build/disk/fbci.com \
     build/disk/fbi.com \
     build/disk/readme \
     build/disk/manual.txt \

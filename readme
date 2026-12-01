@@ -8,8 +8,10 @@ Type to run:
  FB     the standard IDE, with editor
         and fast compiler,
  FBI    the integer-only IDE,
- FBC    the command line compiler with
-        machine-code optimization,
+ FBC    the floating-point command line
+        compiler with machine-code
+        optimization,
+ FBCI   the integer command-line compiler,
  EFAST  the screen accelerator.
 
 The IDE compiles fast.  Programs made
