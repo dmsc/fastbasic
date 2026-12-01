@@ -221,7 +221,8 @@ item_loop:
         cmp     mc_first_start+1,x
         beq     next_item
         sta     mc_cand_idx
-        jsr     mc_save_walk
+        lda     mc_w_next
+        sta     mc_sv_next
         lda     mc_first_start+1,x
         sta     mc_cand_end
 try_rule:
@@ -732,15 +733,6 @@ action_store_num:
 ; Compiler-only arithmetic wrappers.  These enter the runtime fixups after
 ; their interpreter-stack reads, so constant folding does not touch stack_l/h.
 
-; tmp1/tmp1+1 = capture 0 (x), A/X = capture 1 (y).
-do_mul:
-        sta     tmp3
-        lsr     tmp1+1
-        ror     tmp1
-        jsr     mul_fixup
-        dec     sptr                 ; mul_fixup executed NEXT_INCSP
-do_rts: rts
-
 ; A/X = capture 0 (dividend), tmp1/tmp1+1 = capture 1 (divisor).
 do_divmod_setup:
         sta     tmp2
@@ -774,6 +766,7 @@ do_mod:
         bit     divmod_sign
         bvc     do_rts
         jmp     neg_AX
+do_rts: rts
 
 ; NUM x PUSH NUM y MUL -> NUM x*y
 action_mul:
@@ -783,7 +776,11 @@ action_mul:
         sta     tmp1+1
         lda     mc_cap_lo+1
         ldx     mc_cap_hi+1
-        jsr     do_mul
+        sta     tmp3
+        lsr     tmp1+1
+        ror     tmp1
+        jsr     mul_fixup
+        dec     sptr                 ; mul_fixup executed NEXT_INCSP
         jmp     action_store_num
 
 ; NUM x PUSH NUM y DIV -> NUM x/y
@@ -1526,14 +1523,8 @@ mc_guard_handlers:
         .word guard_str0_short_color
 
 ;----------------------------------------------------------------------
-; Walker state save/restore.
+; Walker state restore.  Only the label-order index is saved separately.
 ;----------------------------------------------------------------------
-mc_save_walk:
-        ; Only the label-order index is not recoverable from mc_m_start.
-        lda     mc_w_next
-        sta     mc_sv_next
-        rts
-
 mc_restore_walk:
         ; Both callers arrive via BCC: carry is clear for the page add below.
         ; mc_match_rule saved the item start before touching the walker.
@@ -1970,7 +1961,13 @@ mc_apply_rule:
         cmp     #32
         bcs     apply_noop
 
-        jsr     mc_calc_old_end
+        ; Carry is clear after the new-length check above.
+        lda     mc_m_start
+        adc     mc_m_old_len
+        sta     mc_m_old_end
+        lda     mc_m_start+1
+        adc     #0
+        sta     mc_m_old_end+1
 
         sec
         lda     mc_m_new_len
@@ -2083,16 +2080,6 @@ shift_state_loop:
         stx     mc_w_ir_len+1
 
         sec
-        rts
-
-; Compute mc_m_old_end = mc_m_start + mc_m_old_len.
-mc_calc_old_end:
-        lda     mc_m_start
-        adc     mc_m_old_len
-        sta     mc_m_old_end
-        lda     mc_m_start+1
-        adc     #0
-        sta     mc_m_old_end+1
         rts
 
 ; Move [old_end, tables_end) up by delta.

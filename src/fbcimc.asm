@@ -1947,13 +1947,6 @@ mc_copy_data:
         ldx     mc_data_copy_len+1
         jmp     move_dwn
 
-; Copy mc_data_copy_len bytes from move_source to move_dest, backwards.
-; Requires dest > source; used to move the IR and tables to high memory.
-mc_move_up:
-        lda     mc_data_copy_len
-        ldx     mc_data_copy_len+1
-        jmp     move_up
-
 ; Copy CSTRING data in IR order after the DATA blocks.  Code generation sees
 ; the same order and advances mc_str_addr by one length byte plus characters.
 mc_extract_cstrings:
@@ -2192,7 +2185,20 @@ mc_gen_code:
         jsr     mc_emit_code
         jsr     mc_emit_code
         jsr     mc_emit_code
-        jsr     mc_gen_init_labels
+        ldx     #0
+mc_gen_init_loop:
+        cpx     label_count
+        beq     mc_gen_init_done
+        txa
+        jsr     mc_label_code_ptr
+        ldy     #0
+        lda     #$FF
+        sta     (tmp1),y
+        iny
+        sta     (tmp1),y
+        inx
+        jmp     mc_gen_init_loop
+mc_gen_init_done:
         jsr     mc_walk_first
 ; TOKEN falls through; LABEL takes the long jump to its handler.
 mc_gen_loop:
@@ -2371,23 +2377,6 @@ mc_fix_overflow:
         sta     mc_err_kind
         rts
 
-mc_gen_init_labels:
-        ldx     #0
-mc_gen_init_loop:
-        cpx     label_count
-        beq     mc_gen_init_done
-        txa
-        jsr     mc_label_code_ptr
-        ldy     #0
-        lda     #$FF
-        sta     (tmp1),y
-        iny
-        sta     (tmp1),y
-        inx
-        jmp     mc_gen_init_loop
-mc_gen_init_done:
-        rts
-
 mc_gen_label:
         lda     mc_w_label
         jsr     mc_label_code_ptr
@@ -2527,7 +2516,9 @@ mc_move_ir_to_top:
         sta     move_dest
         lda     mc_ir_page
         sta     move_dest+1
-        jsr     mc_move_up
+        lda     mc_data_copy_len
+        ldx     mc_data_copy_len+1
+        jsr     move_up
 
         lda     mc_ir_page
         sec
