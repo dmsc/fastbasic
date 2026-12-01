@@ -598,10 +598,9 @@ through compiler-generated `COLOR()`/`PRINT #` tokens.  Direct `POKE`s to the
 internal print-color or channel variables are outside the supported model; use
 the language statements so the statement-local reset is emitted.  The current
 byte-wise tail move
-makes many small length changes quadratic, so actions are temporarily limited
-to initial IRs below 2048 bytes (`mc_actions_ok`); larger programs use the
-simpler guard/rule subset.  The Phase 5 gap buffer/batched rewrite must
-replace this threshold.
+makes many small length changes quadratic.  Actions now run at every IR size
+for host parity; the byte-wise rewrite can be slow for very large programs.
+The Phase 5 gap buffer/batched rewrite remains the scalability fix.
 
 ### 6.4 `%e` span checks
 

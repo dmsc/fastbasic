@@ -136,30 +136,13 @@ mc_cand_idx:    .res    1
 mc_cand_end:    .res    1
 mc_phase_changed: .res  1
 mc_group_changed: .res  1
-mc_actions_ok:  .res    1
 
         .code
 ;----------------------------------------------------------------------
 ; Run the simple-rule subset to a fixed point.
 ;----------------------------------------------------------------------
 mc_peep_run:
-        ; The byte-wise rewrite path is quadratic for large IRs; use the
-        ; action subset only for programs that fit comfortably below the
-        ; threshold until the gap-buffer rewrite lands.
-        sec
-        lda     mc_ir_end+1
-        sbc     #>__HEAP_RUN__
-        sta     tmp1+1
         lda     #0
-        sta     mc_actions_ok
-        ; The heap and threshold are page aligned, so only the high byte
-        ; decides whether the IR is below 2048 bytes.
-        lda     tmp1+1
-        cmp     #>2048
-        bcs     :+
-        lda     #1
-        sta     mc_actions_ok
-:       lda     #0
         sta     mc_phase
 phase_loop:
         lda     mc_phase
@@ -1803,8 +1786,6 @@ end_range:
         lda     mc_rule_flags,x
         lsr
         bcc     mc_build_replacement
-        lda     mc_actions_ok
-        beq     match_fail
         jmp     mc_action_build
 match_fail:
         clc
