@@ -54,6 +54,8 @@
 .ifdef FB_MC
         .importzp       TOK_DATA
         .export         mc_backpatch_data
+        .import         mc_num_reloc_labels, mc_reloc_label_lo, mc_reloc_label_hi
+        .importzp       ERR_TOO_LONG
 .endif
 
 .ifdef FASTBASIC_FP
@@ -611,8 +613,27 @@ do_create:
         cmp     tmp3
         bne     xit_label_err
 
+.ifdef FB_MC
+        ; Remember the IR location of this DATA address word.  X still holds
+        ; the label index, so preserve it across get_codep.
+        stx     tmp2
+        ldy     mc_num_reloc_labels
+        cpy     #255
+        bcs     reloc_full
+        jsr     get_codep
+        sta     mc_reloc_label_lo,y
+        txa
+        sta     mc_reloc_label_hi,y
+        inc     mc_num_reloc_labels
+        ldx     tmp2
+        jmp     start_searching
+reloc_full:
+        ldy     #ERR_TOO_LONG
+        jmp     parser_error
+.else
         ; Search the label address in the label list (X = label index)
         beq     start_searching
+.endif
 ; Get EXEC label address and store - this is split because we first parse the
 ; label (and create it if needed), then parse arguments and at last emit the
 ; call address

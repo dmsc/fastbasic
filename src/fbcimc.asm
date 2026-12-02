@@ -30,6 +30,9 @@
         .export         mc_ir_end, mc_target_base, mc_ref_base
         .export         mc_ref_count, mc_ref_limit, mc_tables_end, mc_patch
         .export         mc_label_order_base, mc_label_order_count
+.ifdef FB_MC
+        .export         mc_num_reloc_labels, mc_reloc_label_lo, mc_reloc_label_hi
+.endif
         .import         parser_start, parser_alloc_init
         .import         putc, EXE_END
         .import         EXE_PRINT_STR, EXE_INT_STR
@@ -132,6 +135,12 @@ mc_buf = MC_SCRATCH_BASE + $200
 .assert mc_buf + 256 <= MC_SCRATCH_BASE + MC_SCRATCH_SIZE, lderror, "source buffer exceeds scratch"
 
         .segment "BSS"
+.ifdef FB_MC
+; Locations of DATA address words recorded by E_LABEL.
+mc_num_reloc_labels: .res 1
+mc_reloc_label_lo: .res 256
+mc_reloc_label_hi: .res 256
+.endif
 mc_len:         .res    2
 mc_have_line:   .res    1
 mc_eof:         .res    1
@@ -196,13 +205,11 @@ mc_data_len:    .res    2
 mc_data_map_count: .res 1
 mc_data_src_lo: .res    64
 mc_data_src_hi: .res    64
-mc_data_dst_lo: .res    64
-mc_data_dst_hi: .res    64
-mc_data_len_lo: .res    64
-mc_data_len_hi: .res    64
+mc_data_final_lo: .res  64
+mc_data_final_hi: .res  64
 mc_data_copy_len: .res  2
 mc_data_orig_len: .res  2
-mc_reloc_idx:   .res    2
+mc_reloc_idx:   .res    1
 ; Current CSTRING offset in the extracted data area; advanced in IR order.
 mc_str_addr:    .res    2
 mc_fix_count:   .res    2
@@ -221,6 +228,7 @@ mc_compiler_start:
         sta     mc_return_stack
 
         lda     #0
+        sta     mc_num_reloc_labels
         ldx     #5
 :       sta     mc_len,x
         dex
@@ -272,14 +280,14 @@ mc_nomem_jmp:
         jmp     mc_nomem
 :       jsr     mc_sort_label_order
 .ifdef MC_WRITE_XEX
-        ; DATA extraction and address relocation must run before the FOR pass:
+        ; DATA extraction and address patching must run before the FOR pass:
         ; NUM operands still hold absolute IR addresses and FOR can move DATA
         ; blocks.  CSTRING data stays in the IR until after the peephole, then
         ; is extracted before code generation.
         jsr     mc_extract_data
         lda     mc_gen_err
         bne     mc_data_error
-        jsr     mc_reloc_data
+        jsr     mc_patch_data
 .endif
 .ifdef MC_RUN_PASSES
         jsr     mc_const_prop
@@ -1750,7 +1758,7 @@ mc_repl_read_word:
         adc     #1
         jsr     mc_code_operand
         sta     tmp3
-        jmp     mc_data_lookup_range
+        rts
 
 mc_repl_lo_reloc:
         jsr     mc_repl_read_word
@@ -1887,8 +1895,8 @@ mc_data_scan_next_jmp:
         lda     mc_data_map_count
         cmp     #64
         bcs     mc_data_overflow
-        ; Record the absolute address of the data bytes.  NUM operands keep
-        ; these addresses even when a later pass moves the IR block.
+        ; Record the source block start and its final output address.
+        clc
         lda     mc_w_ptr
         adc     #3
         sta     tmp2
@@ -1900,22 +1908,15 @@ mc_data_scan_next_jmp:
         sta     mc_data_src_lo,x
         lda     tmp3
         sta     mc_data_src_hi,x
-        lda     mc_data_len
-        sta     mc_data_dst_lo,x
-        lda     mc_data_len+1
-        sta     mc_data_dst_hi,x
-        lda     mc_data_copy_len
-        sta     mc_data_len_lo,x
-        lda     mc_data_copy_len+1
-        sta     mc_data_len_hi,x
-        inc     mc_data_map_count
+        clc
+        lda     #<bytecode_start
+        adc     mc_data_len
+        sta     mc_data_final_lo,x
+        lda     #>bytecode_start
+        adc     mc_data_len+1
+        sta     mc_data_final_hi,x
 
-        ; tmp2/tmp3 already hold mc_w_ptr + 3 from the map entry.
-        lda     tmp2
-        sta     move_source
-        lda     tmp3
-        sta     move_source+1
-        ; Destination pointer = mc_data_buf + mc_data_len.
+        ; Working destination = mc_data_buf + mc_data_len.
         clc
         lda     #<mc_data_buf
         adc     mc_data_len
@@ -1923,6 +1924,14 @@ mc_data_scan_next_jmp:
         lda     #>mc_data_buf
         adc     mc_data_len+1
         sta     move_dest+1
+
+        ; Move any DATA address words that live inside this block.
+        jsr     mc_adjust_reloc_block
+
+        lda     tmp2
+        sta     move_source
+        lda     tmp3
+        sta     move_source+1
         jsr     mc_copy_data
         clc
         lda     mc_data_len
@@ -1931,11 +1940,64 @@ mc_data_scan_next_jmp:
         lda     mc_data_len+1
         adc     mc_data_copy_len+1
         sta     mc_data_len+1
+        inc     mc_data_map_count
 mc_data_scan_next:
         jsr     mc_walk_next
         jmp     mc_data_scan
 mc_data_overflow:
         jmp     mc_err_too_large
+
+; Move relocation locations that point inside the current DATA block.
+; Input: tmp2/tmp3 = block source, mc_data_copy_len = length,
+;        move_dest = working destination.
+mc_adjust_reloc_block:
+        clc
+        lda     tmp2
+        adc     mc_data_copy_len
+        sta     mc_data_orig_len
+        lda     tmp3
+        adc     mc_data_copy_len+1
+        sta     mc_data_orig_len+1
+        ; delta = destination - source
+        sec
+        lda     move_dest
+        sbc     tmp2
+        sta     tmp1
+        lda     move_dest+1
+        sbc     tmp3
+        sta     tmp1+1
+        ldy     #0
+adj_reloc_loop:
+        cpy     mc_num_reloc_labels
+        beq     adj_reloc_done
+        lda     mc_reloc_label_hi,y
+        cmp     mc_data_orig_len+1
+        bcc     adj_reloc_low
+        bne     adj_reloc_next
+        lda     mc_reloc_label_lo,y
+        cmp     mc_data_orig_len
+        bcs     adj_reloc_next
+adj_reloc_low:
+        lda     mc_reloc_label_hi,y
+        cmp     tmp3
+        bcc     adj_reloc_next
+        bne     adj_reloc_inside
+        lda     mc_reloc_label_lo,y
+        cmp     tmp2
+        bcc     adj_reloc_next
+adj_reloc_inside:
+        clc
+        lda     mc_reloc_label_lo,y
+        adc     tmp1
+        sta     mc_reloc_label_lo,y
+        lda     mc_reloc_label_hi,y
+        adc     tmp1+1
+        sta     mc_reloc_label_hi,y
+adj_reloc_next:
+        iny
+        bne     adj_reloc_loop
+adj_reloc_done:
+        rts
 
 ; Copy disjoint DATA/CSTRING bytes from the IR heap to the lower BSS buffer.
 mc_copy_data:
@@ -2012,143 +2074,61 @@ mc_cstr_overflow:
 mc_cstr_scan_done:
         rts
 
-; Relocate tmp2/tmp3 if they refer to a DATA block.  Raw DATA bytes use the
-; exact-label entry point: arbitrary bytes inside a block must not be mistaken
-; for pointers.  Generated code uses the range entry point because expressions
-; such as ADR(array)+2 legitimately produce interior addresses.
-mc_data_lookup:
+; Convert every recorded DATA address word to its final output address.
+mc_patch_data:
         ldy     #0
-        jmp     mc_data_lookup_common
-mc_data_lookup_range:
-        ldy     #1
-mc_data_lookup_common:
-        lda     mc_data_map_count
-        beq     mc_data_lookup_ret
-        ldx     #0
-mc_data_lookup_loop:
-        cpx     mc_data_map_count
-        beq     mc_data_lookup_ret
+        sty     mc_reloc_idx
+patch_loop:
+        ldy     mc_reloc_idx
+        cpy     mc_num_reloc_labels
+        beq     patch_done
+        lda     mc_reloc_label_lo,y
+        sta     tmp1
+        lda     mc_reloc_label_hi,y
+        sta     tmp1+1
+        ldy     #0
+        lda     (tmp1),y
+        sta     tmp2
+        iny
+        lda     (tmp1),y
+        sta     tmp3
+        ldx     mc_data_map_count
+        dex
+        bmi     patch_next
+patch_find:
         lda     tmp2
         cmp     mc_data_src_lo,x
-        bne     mc_data_lookup_range_check
         lda     tmp3
-        cmp     mc_data_src_hi,x
-        beq     mc_data_lookup_exact
-mc_data_lookup_range_check:
-        tya
-        beq     mc_data_lookup_next
-        ; Subtract the block start; carry is clear for candidates below it.
+        sbc     mc_data_src_hi,x
+        bcs     patch_found
+        dex
+        bpl     patch_find
+        bmi     patch_next
+patch_found:
         sec
         lda     tmp2
         sbc     mc_data_src_lo,x
-        sta     mc_data_copy_len
+        sta     tmp2
         lda     tmp3
         sbc     mc_data_src_hi,x
-        sta     mc_data_orig_len
-        bcc     mc_data_lookup_next
-        ; Delta must be below the block length.
-        lda     mc_data_copy_len
-        cmp     mc_data_len_lo,x
-        lda     mc_data_orig_len
-        sbc     mc_data_len_hi,x
-        bcs     mc_data_lookup_next
-        jmp     mc_data_lookup_reloc
-mc_data_lookup_exact:
-        lda     #0
-        sta     mc_data_copy_len
-        sta     mc_data_orig_len
-mc_data_lookup_reloc:
-        clc
-        lda     mc_data_dst_lo,x
-        adc     mc_data_copy_len
-        sta     tmp2
-        lda     mc_data_dst_hi,x
-        adc     mc_data_orig_len
         sta     tmp3
         clc
-        lda     tmp2
-        adc     #<bytecode_start
+        lda     mc_data_final_lo,x
+        adc     tmp2
         sta     tmp2
-        lda     tmp3
-        adc     #>bytecode_start
+        lda     mc_data_final_hi,x
+        adc     tmp3
         sta     tmp3
-        rts
-mc_data_lookup_next:
-        inx
-        jmp     mc_data_lookup_loop
-mc_data_lookup_ret:
-        rts
-
-; The parser leaves defined DATA-label addresses as IR offsets.  CSTRING
-; bytes and string offsets are already final, but a DATA list can contain a
-; label address (for example "data a() b. = 1, arr1").  Scan the extracted
-; data for such 16-bit values and move any that point into a DATA block to
-; the final $3800-based address.
-mc_reloc_data:
-        lda     #0
-        sta     mc_reloc_idx
-        sta     mc_reloc_idx+1
-mc_reloc_loop:
-        ; Stop when idx+1 is past the end of the data.
-        lda     mc_reloc_idx
-        clc
-        adc     #1
-        sta     tmp2
-        lda     mc_reloc_idx+1
-        adc     #0
-        sta     tmp3
-        lda     tmp3
-        cmp     mc_data_len+1
-        bcc     mc_reloc_read
-        bne     mc_reloc_done
-        lda     tmp2
-        cmp     mc_data_len
-        bcs     mc_reloc_done
-
-mc_reloc_read:
-        lda     #<mc_data_buf
-        adc     mc_reloc_idx
-        sta     tmp1
-        lda     #>mc_data_buf
-        adc     mc_reloc_idx+1
-        sta     tmp1+1
-        ldy     #0
-        lda     (tmp1), y
-        sta     tmp2
-        iny
-        lda     (tmp1), y
-        sta     tmp3
-        jsr     mc_data_lookup
-        ldy     #0
-        lda     (tmp1), y
-        cmp     tmp2
-        bne     mc_reloc_store
-        iny
-        lda     (tmp1), y
-        cmp     tmp3
-        beq     mc_reloc_next
-
-mc_reloc_store:
         ldy     #0
         lda     tmp2
-        sta     (tmp1), y
+        sta     (tmp1),y
         iny
         lda     tmp3
-        sta     (tmp1), y
-        clc
-        lda     mc_reloc_idx
-        adc     #2
-        sta     mc_reloc_idx
-        bcc     mc_reloc_loop
-        inc     mc_reloc_idx+1
-        jmp     mc_reloc_loop
-
-mc_reloc_next:
+        sta     (tmp1),y
+patch_next:
         inc     mc_reloc_idx
-        bne     mc_reloc_loop
-        inc     mc_reloc_idx+1
-        jmp     mc_reloc_loop
-mc_reloc_done:
+        bne     patch_loop
+patch_done:
         rts
 
 mc_gen_code:
