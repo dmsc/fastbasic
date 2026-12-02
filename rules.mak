@@ -108,12 +108,15 @@ build/disk/%.bas: samples/int/%.bas | build/disk
 build/disk/%.bas: tests/%.bas | build/disk
 	$(Q)LC_ALL=C tr '\n' '\233' < $< > $@
 
+# Rule to convert MD to ATASCII
+ATASCII_CONV = LC_ALL=C awk 'BEGIN{for(n=0;n<127;n++)chg[sprintf("%c",n)]=128+n} {l=length($$0);for(i=1;i<=l;i++){c=substr($$0,i,1);if(c=="`"){x=1-x;if(x)c="\002";else c="\026";}else if(x)c=chg[c];printf "%c",c;}printf "\233";}'
+
 # Transform a text file to ATASCII (replace $0A with $9B)
 build/disk/%: % version.mk | build/disk
-	$(Q)$(SED) 's/%VERSION%/$(VERSION)/' < $< | LC_ALL=C tr '\n' '\233' > $@
+	$(Q)$(SED) 's/%VERSION%/$(VERSION)/' < $< | $(ATASCII_CONV) > $@
 
 build/disk/%.txt: %.md version.mk | build/disk
-	$(Q)$(SED) 's/%VERSION%/$(VERSION)/' < $< | LC_ALL=C awk 'BEGIN{for(n=0;n<127;n++)chg[sprintf("%c",n)]=128+n} {l=length($$0);for(i=1;i<=l;i++){c=substr($$0,i,1);if(c=="`"){x=1-x;if(x)c="\002";else c="\026";}else if(x)c=chg[c];printf "%c",c;}printf "\233";}' > $@
+	$(Q)$(SED) 's/%VERSION%/$(VERSION)/' < $< | $(ATASCII_CONV) > $@
 
 # Copy ".XEX" as ".COM"
 build/disk/%.com: build/bin/%.xex | build/disk

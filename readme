@@ -1,22 +1,18 @@
-}
-­­­  ΖαστΒασιγ  ­  βω δνσγ ­­­
-••••••••••••••••••••••••••••••
+}`                                `
+` --- FastBasic  -  by dmsc  --- `
+`                                `
 
 Version: %VERSION%
 
 Type to run:
- FB     the standard IDE, with editor
+`FB`    standard IDE, with editor
         and fast compiler,
- FBI    the integer-only IDE,
- FBC    the floating-point command line
-        compiler with machine-code
-        optimization,
- FBCI   the integer command-line compiler,
- EFAST  the screen accelerator.
-
-The IDE compiles fast.  Programs made
-with FBC run about 5 times faster.
+`FBI`   integer-only IDE,
+`FBC`   floating-point compiler
+        with machine-code output,
+`FBCI`  integer compiler,
+`EFAST` screen accelerator.
 
 Load MANUAL.TXT to read the manual.
 
-Μιστ οζ σανπμε πςοηςανσΊ 
+`List of sample programs:`
