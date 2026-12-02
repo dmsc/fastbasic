@@ -150,7 +150,7 @@ mfcs_step:
         lda     tmp3
         cmp     mc_for_step_var
         beq     mfcs_yes
-        jmp     mfcs_no
+        bne     mfcs_no        ; always: the compare above did not match
 mfcs_varn1:
         jsr     mc_for_varn1
         sta     tmp3
@@ -159,7 +159,7 @@ mfcs_varn1:
         lda     tmp3
         cmp     mc_for_limit_var
         beq     mfcs_yes
-        jmp     mfcs_step
+        bne     mfcs_step      ; always: the compare above did not match
 
 ; Read operand-0 word into tmp2/tmp3.
 mc_for_word0:
@@ -303,7 +303,7 @@ mc_for_build_next:
         sta     mc_new_ir+3
         sta     mc_new_ir+4
         lda     #5
-        jmp     for_next_jump
+        bne     for_next_jump   ; always: A != 0
 for_next_const_step:
         lda     mc_for_step_val
         cmp     #1
@@ -315,7 +315,7 @@ for_next_const_step:
         lda     mc_for_var
         sta     mc_new_ir+1
         lda     #2
-        jmp     for_next_jump
+        bne     for_next_jump   ; always: A != 0
 :       lda     mc_for_step_val
         cmp     #$FF
         bne     :+
@@ -327,7 +327,7 @@ for_next_const_step:
         lda     mc_for_var
         sta     mc_new_ir+1
         lda     #2
-        jmp     for_next_jump
+        bne     for_next_jump   ; always: A != 0
 :       lda     #TOK_NUM
         sta     mc_new_ir
         lda     mc_for_step_val
@@ -512,7 +512,7 @@ for_init_complex_loop:
         beq     for_not_token
         jsr     mc_walk_next
         bpl     for_init_complex_loop
-        jmp     for_not_token
+        bmi     for_not_token   ; always: only LABEL reaches here
 for_init_store:
         jsr     mc_for_varn0
         cmp     mc_for_var
@@ -538,7 +538,7 @@ for_init_addsub:
 for_init_complex_next:
         jsr     mc_walk_next
         bpl     for_init_complex_loop
-        jmp     for_not_token
+        bmi     for_not_token   ; always: only LABEL reaches here
 for_init_done:
         ; constant or variable limit
         lda     #0
@@ -769,16 +769,16 @@ for_cleanup_del_loop:
         lda     mc_for_cleanup_idx
         asl
         tax
+        sec
         lda     mc_for_cleanup,x
         sta     mc_m_start
+        adc     #0
         sta     mc_m_end
         lda     mc_for_cleanup+1,x
         sta     mc_m_start+1
+        adc     #0
         sta     mc_m_end+1
-        inc     mc_m_end
-        bne     :+
-        inc     mc_m_end+1
-:       lda     #0
+        lda     #0
         sta     mc_m_new_len
         jsr     mc_apply_rule
         lda     mc_for_cleanup_idx

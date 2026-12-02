@@ -67,11 +67,11 @@ mc_cp_store_val: .res    2
 ; Runs before peephole and grows reads of eligible variables into constants.
 ;----------------------------------------------------------------------
 mc_cp_clear:
-        ldx     #0
-        lda     #0
-cp_clear_loop:
-        cpx     var_count
+        ldx     var_count
         beq     cp_clear_done
+        lda     #0
+        dex                     ; var_count <= MC_CP_MAX_VARS, so N stays clear
+cp_clear_loop:
         sta     mc_cp_flags,x
         sta     mc_cp_stores,x
         sta     mc_cp_store_lo,x
@@ -82,8 +82,8 @@ cp_clear_loop:
         sta     mc_cp_read_lo,x
         sta     mc_cp_read_hi,x
         lda     #0
-        inx
-        jmp     cp_clear_loop
+        dex
+        bpl     cp_clear_loop
 cp_clear_done:
         rts
 
@@ -93,7 +93,7 @@ mc_cp_note_bad:
         bcs     :+
         tax
         lda     mc_cp_flags,x
-        ora     #$01
+        ora     #$80             ; bit 7: variable is not constant
         sta     mc_cp_flags,x
 :       rts
 
@@ -141,7 +141,7 @@ mc_cp_note_store:
         lda     mc_cp_store_const
         beq     cps_unknown
         lda     mc_cp_flags,x
-        ora     #$02
+        ora     #$40             ; bit 6: single constant store
         sta     mc_cp_flags,x
         lda     mc_cp_store_val
         sta     mc_cp_val_lo,x
@@ -150,7 +150,7 @@ mc_cp_note_store:
         rts
 cps_unknown:
         lda     mc_cp_flags,x
-        and     #$FD
+        and     #$BF
         sta     mc_cp_flags,x
         lda     #0
         sta     mc_cp_val_lo,x
@@ -271,9 +271,9 @@ mc_cp_eligible:
         bcs     cpe_no
         tax
         lda     mc_cp_flags,x
-        and     #$03
-        cmp     #$02
-        bne     cpe_no
+        asl                     ; C = bad, N = single constant store
+        bcs     cpe_no
+        bpl     cpe_no
         lda     mc_cp_stores,x
         cmp     #1
         bne     cpe_no
@@ -460,7 +460,7 @@ cp_rewrite_read:
         jmp     cp_rewrite_loop
 cp_rewrite_next:
         jsr     mc_walk_next
-        jmp     cp_rewrite_loop
+        bne     cp_rewrite_loop ; END falls through to cp_rewrite_done
 cp_rewrite_done:
         rts
 .export mc_const_prop

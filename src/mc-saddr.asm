@@ -78,7 +78,6 @@ mc_remove_saddr_saves:
         sta     mc_saddr_overflow
         sta     mc_saddr_live_state
         jsr     mc_walk_first
-        jmp     saddr_loop
 saddr_loop:
         beq     saddr_done
         bmi     saddr_clear
@@ -96,7 +95,7 @@ saddr_token:
         beq     saddr_push
         cmp     #TOK_POP_SADDR
         beq     saddr_pop
-        jmp     saddr_next
+        bne     saddr_next      ; always: the compare above did not match
 saddr_clear:
         lda     #0
         beq     saddr_store
@@ -118,7 +117,7 @@ saddr_push:
         bne     saddr_push_keep
         jsr     mc_saddr_add_del
 saddr_push_keep:
-        jmp     saddr_clear
+        bne     saddr_clear     ; always: Z is clear on both entry paths
 saddr_push_overflow:
         lda     #1
         sta     mc_saddr_overflow
@@ -136,7 +135,7 @@ saddr_pop:
         jsr     mc_saddr_add_del
 saddr_next:
         jsr     mc_walk_next
-        jmp     saddr_loop
+        bne     saddr_loop      ; END falls through to saddr_done
 saddr_done:
         lda     mc_saddr_overflow
         bne     saddr_return
@@ -148,16 +147,16 @@ saddr_del_loop:
         lda     mc_saddr_idx
         asl
         tay
+        sec
         lda     mc_saddr_del,y
         sta     mc_m_start
+        adc     #0
         sta     mc_m_end
         lda     mc_saddr_del+1,y
         sta     mc_m_start+1
+        adc     #0
         sta     mc_m_end+1
-        inc     mc_m_end
-        bne     :+
-        inc     mc_m_end+1
-:       lda     #0
+        lda     #0
         sta     mc_m_new_len
         jsr     mc_apply_rule
         lda     mc_saddr_idx
