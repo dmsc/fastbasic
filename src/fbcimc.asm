@@ -31,7 +31,7 @@
         .export         mc_ref_count, mc_ref_limit, mc_tables_end, mc_patch
         .export         mc_label_order_base, mc_label_order_count
 .ifdef FB_MC
-        .export         mc_num_reloc_labels, mc_reloc_label_lo, mc_reloc_label_hi
+        .export         mc_num_reloc_labels, mc_reloc_base
 .endif
         .import         parser_start, parser_alloc_init
         .import         putc, EXE_END
@@ -134,12 +134,25 @@ mc_buf = MC_SCRATCH_BASE + $200
 .assert mc_buf >= $480 + 80, lderror, "source buffer overlaps runtime stack"
 .assert mc_buf + 256 <= MC_SCRATCH_BASE + MC_SCRATCH_SIZE, lderror, "source buffer exceeds scratch"
 
+; After parsing, the low scratch area holds the E_LABEL relocation list
+; followed by the DATA address table.  While parsing, E_LABEL writes the list
+; at the top of memory so no fixed BSS is needed.
+mc_reloc_label_lo = MC_SCRATCH_BASE
+mc_reloc_label_hi = MC_SCRATCH_BASE + 256
+MC_DATA_TABLE     = MC_SCRATCH_BASE + 512
+mc_data_src_lo    = MC_DATA_TABLE
+mc_data_src_hi    = MC_DATA_TABLE + 64
+mc_data_final_lo  = MC_DATA_TABLE + 128
+mc_data_final_hi  = MC_DATA_TABLE + 192
+.assert MC_DATA_TABLE + 256 = MC_SCRATCH_BASE + MC_SCRATCH_SIZE, lderror, "DATA table scratch size mismatch"
+
         .segment "BSS"
 .ifdef FB_MC
-; Locations of DATA address words recorded by E_LABEL.
+; Number of DATA address words recorded by E_LABEL, the list base while
+; parsing, and the saved memory top.
 mc_num_reloc_labels: .res 1
-mc_reloc_label_lo: .res 256
-mc_reloc_label_hi: .res 256
+mc_reloc_base: .res 2
+mc_reloc_old_top: .res 2
 .endif
 mc_len:         .res    2
 mc_have_line:   .res    1
@@ -203,10 +216,6 @@ mc_data_buf:    .res    2048
 .assert mc_data_buf + 2048 <= __HEAP_RUN__, lderror, "DATA buffer overlaps IR heap"
 mc_data_len:    .res    2
 mc_data_map_count: .res 1
-mc_data_src_lo: .res    64
-mc_data_src_hi: .res    64
-mc_data_final_lo: .res  64
-mc_data_final_hi: .res  64
 mc_data_copy_len: .res  2
 mc_data_orig_len: .res  2
 mc_reloc_idx:   .res    1
@@ -222,6 +231,9 @@ mc_src_hi:      .res    1
         .segment "MCGEN"
 ; Entry point from the MC runtime startup.  The runtime has already opened
 ; IOCB #0 (it closes channels 7..1 only) and cleared the zero page state.
+mc_reloc_nomem:
+        jmp     mc_nomem
+
 mc_compiler_start:
         ; Keep the DOS return stack; parser_start overwrites saved_cpu_stack.
         lda     saved_cpu_stack
@@ -249,6 +261,28 @@ mc_compiler_start:
         jsr     EXE_PRINT_STR
 .endif
 
+        ; Reserve the top 512 bytes for the E_LABEL relocation list.  The
+        ; parser must not grow into it, so lower the memory top while parsing.
+        lda     MEMTOP
+        sta     mc_reloc_old_top
+        lda     MEMTOP+1
+        sta     mc_reloc_old_top+1
+        sec
+        lda     MEMTOP
+        sbc     #0
+        tax
+        lda     MEMTOP+1
+        sbc     #2
+        sta     mc_reloc_base+1
+        stx     mc_reloc_base
+        cmp     #>__HEAP_RUN__
+        bcc     mc_reloc_nomem
+        bne     :+
+        cpx     #<__HEAP_RUN__
+        bcc     mc_reloc_nomem
+:       stx     MEMTOP
+        sta     MEMTOP+1
+
         ; Parser memory starts at the page-aligned HEAP segment.
         lda     #<__HEAP_RUN__
         ldy     #>__HEAP_RUN__
@@ -269,6 +303,9 @@ mc_compiler_start:
         jmp     mc_io_error_msg
 .endif
 :
+
+        ; The relocation list no longer needs the top of memory.
+        jsr     mc_reloc_copy
 
         ; Convert the parser's absolute label-address list into compact
         ; relative target/reference tables.
@@ -407,6 +444,26 @@ mc_data_error:
         jsr     mc_write_xex
         jmp     mc_exit
 .endif
+
+; Copy the 512-byte parse-time relocation list to the low scratch area and
+; restore the memory top.
+mc_reloc_copy:
+        lda     #<MC_SCRATCH_BASE
+        sta     move_dest
+        lda     #>MC_SCRATCH_BASE
+        sta     move_dest+1
+        lda     mc_reloc_base
+        sta     move_source
+        lda     mc_reloc_base+1
+        sta     move_source+1
+        lda     #0
+        ldx     #2
+        jsr     move_dwn
+        lda     mc_reloc_old_top
+        sta     MEMTOP
+        lda     mc_reloc_old_top+1
+        sta     MEMTOP+1
+        rts
 
 mc_error:
         lda     #<err_line

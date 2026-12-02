@@ -54,7 +54,7 @@
 .ifdef FB_MC
         .importzp       TOK_DATA
         .export         mc_backpatch_data
-        .import         mc_num_reloc_labels, mc_reloc_label_lo, mc_reloc_label_hi
+        .import         mc_num_reloc_labels, mc_reloc_base
         .importzp       ERR_TOO_LONG
 .endif
 
@@ -615,15 +615,22 @@ do_create:
 
 .ifdef FB_MC
         ; Remember the IR location of this DATA address word.  X still holds
-        ; the label index, so preserve it across get_codep.
+        ; the label index, so preserve it across get_codep.  Low and high
+        ; arrays are one page apart at the list reserved at the top of memory.
         stx     tmp2
         ldy     mc_num_reloc_labels
         cpy     #255
         bcs     reloc_full
+        lda     mc_reloc_base
+        sta     tmp1
+        lda     mc_reloc_base+1
+        sta     tmp1+1
         jsr     get_codep
-        sta     mc_reloc_label_lo,y
+        sta     (tmp1),y
+        inc     tmp1+1
         txa
-        sta     mc_reloc_label_hi,y
+        sta     (tmp1),y
+        dec     tmp1+1
         inc     mc_num_reloc_labels
         ldx     tmp2
         jmp     start_searching
