@@ -373,15 +373,21 @@ MC_EXCLUDE_AS_SRC=\
     src/interp/shl8.asm\
     src/interp/ushl.asm\
     src/interp/varadd.asm\
-    src/interp/varstore.asm
+    src/interp/varstore.asm\
+    src/interp/for_exit.asm\
+    src/interp/jump.asm\
+    src/interp/saddr.asm\
+    src/interp/varaddr.asm
 
 MC_INT_AS_SRC=\
     src/standalone.asm\
-    $(filter-out $(MC_EXCLUDE_AS_SRC),$(A800_AS_SRC))
+    $(filter-out $(MC_EXCLUDE_AS_SRC),$(A800_AS_SRC))\
+    src/interp/mc_support.asm
 
 MC_FP_AS_SRC=\
     src/standalone.asm\
-    $(filter-out $(MC_EXCLUDE_AS_SRC),$(A800_FP_AS_SRC))
+    $(filter-out $(MC_EXCLUDE_AS_SRC),$(A800_FP_AS_SRC))\
+    src/interp/mc_support.asm
 
 # Folders with MC assembly sources
 MC_AS_FOLDERS=\

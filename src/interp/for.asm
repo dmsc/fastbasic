@@ -139,6 +139,7 @@ positive:
 .endproc
 
 
+.ifndef FB_MC
 .proc   EXE_NEQ  ; AX = AX != (SP+)
         cmp     stack_l, y
         bne     set1
@@ -167,6 +168,7 @@ positive:
         bne     set0
         beq     set1
 .endproc
+.endif
 
         .include "deftok.inc"
         deftoken "LT"

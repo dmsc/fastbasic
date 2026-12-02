@@ -37,6 +37,7 @@
 
         .segment        "RUNTIME"
 
+.ifndef FB_MC
 .proc   EXE_FLOAT
         jsr     push_fr0
 
@@ -54,6 +55,7 @@ ldloop: lda     (cptr), y
         inc     cptr+1
         bcs     xit
 .endproc
+.endif
 
 .proc   EXE_FP_ADD
         jsr     pop_fr1

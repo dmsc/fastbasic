@@ -50,6 +50,7 @@
         NEXT_LDY
 .endproc
 
+.ifndef FB_MC
 .proc   EXE_PUSH_1; push AX, load 1
         jsr     pushAX
 .endproc        ; Fall through
@@ -67,6 +68,7 @@
         bne     EXE_1
         NEXT_LDY
 .endproc
+.endif
 
         .include "deftok.inc"
         deftoken "COMP_0"
