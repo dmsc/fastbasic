@@ -86,7 +86,6 @@
         .importzp       label_count
         .importzp       tmp1, tmp2, tmp3, divmod_sign, move_source, move_dest
         .import         move_up, move_dwn, neg_AX
-        .import         __HEAP_RUN__
 
         .include        "atari.inc"
         .include        "mc-walker.inc"
@@ -140,7 +139,7 @@ mc_phase:       .res    1
 mc_phase_changed: .res  1
 mc_group_changed: .res  1
 
-        .code
+        .segment "MCGEN"
 ;----------------------------------------------------------------------
 ; Run the simple-rule subset to a fixed point.
 ;----------------------------------------------------------------------
@@ -519,10 +518,9 @@ action_append_span:
         cmp     #32
         bcs     action_span_fail
         lda     mc_m_span_start
-        adc     #<__HEAP_RUN__
         sta     move_source
         lda     mc_m_span_start+1
-        adc     #>__HEAP_RUN__
+        adc     mc_ir_page
         sta     move_source+1
         lda     #<mc_new_ir
         clc
@@ -797,10 +795,9 @@ action_keep:
         sta     mc_m_new_len
         clc
         lda     mc_m_start
-        adc     #<__HEAP_RUN__
         sta     tmp1
         lda     mc_m_start+1
-        adc     #>__HEAP_RUN__
+        adc     mc_ir_page
         sta     tmp1+1
         ldy     #0
 action_keep_loop:
@@ -887,10 +884,9 @@ action_print_color_num:
 action_num_poke_dedup:
         clc
         lda     mc_m_start
-        adc     #<__HEAP_RUN__
         sta     tmp1
         lda     mc_m_start+1
-        adc     #>__HEAP_RUN__
+        adc     mc_ir_page
         sta     tmp1+1
         ldy     #0
 :       cpy     #6
@@ -961,7 +957,7 @@ mc_label_target_ptr:
         adc     tmp1+1
         sta     tmp1+1
         rts
-        .code
+        .segment "MCGEN"
 
 ; Guard/action helper.  Uses label capture 0.  Returns carry set when the
 ; target falls through to RET or another JUMP with a different label.
@@ -985,7 +981,7 @@ mc_retarget_info:
         sta     tmp1
         lda     mc_ret_off+1
         clc
-        adc     #>__HEAP_RUN__
+        adc     mc_ir_page
         sta     tmp1+1
         lda     tmp1
         cmp     mc_ir_end
@@ -1090,10 +1086,9 @@ action_emit_jump:
 action_print_char_string:
         clc
         lda     mc_cap_lo
-        adc     #<__HEAP_RUN__
         sta     tmp1
         lda     mc_cap_hi
-        adc     #>__HEAP_RUN__
+        adc     mc_ir_page
         sta     tmp1+1
         lda     #0
         sta     mc_m_new_len
@@ -1482,10 +1477,9 @@ match_s:
         ; The preceding literal must have been TOK_CSTRING.
         clc
         lda     mc_m_last
-        adc     #<__HEAP_RUN__
         sta     tmp1
         lda     mc_m_last+1
-        adc     #>__HEAP_RUN__
+        adc     mc_ir_page
         sta     tmp1+1
         ldy     #0
         lda     (tmp1),y
@@ -1847,10 +1841,9 @@ apply_same_len:
         ; Reject an identical rewrite so the fixed-point loop terminates.
         clc
         lda     mc_m_start
-        adc     #<__HEAP_RUN__
         sta     tmp2
         lda     mc_m_start+1
-        adc     #>__HEAP_RUN__
+        adc     mc_ir_page
         sta     tmp2+1
         lda     #0
         sta     mc_m_tmp
@@ -1867,10 +1860,9 @@ apply_cmp_loop:
 apply_copy:
         clc
         lda     mc_m_start
-        adc     #<__HEAP_RUN__
         sta     move_dest
         lda     mc_m_start+1
-        adc     #>__HEAP_RUN__
+        adc     mc_ir_page
         sta     move_dest+1
         ldy     #0
 copy_new:
@@ -1916,13 +1908,12 @@ shift_state_loop:
 
 ; Move [old_end, tables_end) up by delta.
 mc_move_tail_up:
-        ; absolute source = __HEAP_RUN__ + old_end
+        ; absolute source = IR base + old_end
         clc
         lda     mc_m_old_end
-        adc     #<__HEAP_RUN__
         sta     move_source
         lda     mc_m_old_end+1
-        adc     #>__HEAP_RUN__
+        adc     mc_ir_page
         sta     move_source+1
         ; dest = source + delta
         clc
@@ -1945,13 +1936,12 @@ mc_move_tail_up:
 
 ; Move [old_end, tables_end) down by tmp3 bytes.
 mc_move_tail_down:
-        ; absolute source = __HEAP_RUN__ + old_end
+        ; absolute source = IR base + old_end
         clc
         lda     mc_m_old_end
-        adc     #<__HEAP_RUN__
         sta     move_source
         lda     mc_m_old_end+1
-        adc     #>__HEAP_RUN__
+        adc     mc_ir_page
         sta     move_source+1
         ; dest = source - shrinking amount
         sec

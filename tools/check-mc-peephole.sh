@@ -109,6 +109,7 @@ MEMORY {
 }
 SEGMENTS {
     CODE: load = MAIN, type = ro;
+    MCGEN: load = MAIN, type = ro;
     MCTOK: load = TOKENS, type = ro;
 }
 EOF

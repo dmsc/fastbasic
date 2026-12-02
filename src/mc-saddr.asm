@@ -47,7 +47,7 @@ mc_saddr_live_state: .res 1
 .assert mc_saddr_live_state + 1 = MC_SCRATCH_BASE + MC_SADDR_SIZE, lderror, "SADDR scratch size mismatch"
 .assert MC_SADDR_SIZE <= MC_SCRATCH_SIZE, lderror, "SADDR scratch exceeds overlay"
 
-        .segment        "CODE"
+        .segment        "MCGEN"
 ;----------------------------------------------------------------------
 ; Remove redundant PUSH_SADDR/POP_SADDR pairs.  Mirrors the host
 ; remove_saddr_saves() linear pass.  Up to 128 deletions; larger programs

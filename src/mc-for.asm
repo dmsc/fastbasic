@@ -30,7 +30,7 @@ mc_m_start = end_ptr
         .import         mc_ir_end
         .importzp       label_count
         .importzp       tmp1, tmp2, tmp3
-        .import         __HEAP_RUN__
+        .import         mc_ir_page
         .importzp       TOK_0, TOK_1, TOK_BYTE, TOK_NUM
         .importzp       TOK_PUSH, TOK_PUSH_0, TOK_PUSH_1, TOK_PUSH_BYTE
         .importzp       TOK_PUSH_NUM, TOK_PUSH_VAR_LOAD, TOK_VAR_LOAD
@@ -79,7 +79,7 @@ mc_for_exit_label: .res 1
 .assert mc_for_exit_label + 1 = MC_SCRATCH_BASE + MC_FOR_SIZE, lderror, "FOR scratch size mismatch"
 .assert MC_FOR_SIZE <= MC_SCRATCH_SIZE, lderror, "FOR scratch exceeds overlay"
 
-        .segment        "CODE"
+        .segment        "MCGEN"
 ;----------------------------------------------------------------------
 ; Restricted FOR rewrite: constant limit, step +/-1, no EXIT/RETURN and
 ; no nested FOR.  Other loops stay generic.  Mirrors the host init/test/
@@ -850,10 +850,10 @@ for_no_cleanup:
         beq     for_no_value
         lda     mc_for_marker
         clc
-        adc     #<__HEAP_RUN__+4
+        adc     #4
         sta     tmp1
         lda     mc_for_marker+1
-        adc     #>__HEAP_RUN__
+        adc     mc_ir_page
         sta     tmp1+1
         ldy     #0
         lda     mc_for_value_tok

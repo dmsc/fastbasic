@@ -35,7 +35,7 @@ mc_m_start = end_ptr
         .importzp       TOK_FOR_VAR, TOK_0, TOK_1, TOK_BYTE, TOK_NUM, TOK_PUSH_NUM
         .importzp       var_count
         .importzp       tmp1, tmp2, tmp3
-        .import         __HEAP_RUN__
+        .import         mc_ir_page
 
         .include        "mc-walker.inc"
         .include        "mc-scratch.inc"
@@ -61,7 +61,7 @@ mc_cp_prev_off: .res    2
 mc_cp_store_const: .res 1
 mc_cp_store_val: .res    2
 
-        .segment        "CODE"
+        .segment        "MCGEN"
 ;----------------------------------------------------------------------
 ; MC constant propagation, ported from mc_propagate_constants().
 ; Runs before peephole and grows reads of eligible variables into constants.
@@ -219,11 +219,12 @@ cpv_adjacent:
         lda     tmp2+1
         cmp     mc_w_off+1
         bne     cpv_no
-        ; The heap is page aligned, so only the high byte moves.
+        ; The IR is page aligned, so only the high byte moves.
         lda     mc_cp_prev_off
         sta     tmp1
+        clc
         lda     mc_cp_prev_off+1
-        adc     #(>__HEAP_RUN__ - 1)
+        adc     mc_ir_page
         sta     tmp1+1
         ldy     #1
         lda     (tmp1),y
@@ -312,10 +313,10 @@ mc_cp_skip:
 mc_cp_run:
         jsr     mc_cp_clear
         lda     mc_ir_end
-        sbc     #<__HEAP_RUN__
+        sbc     #0
         sta     mc_cp_prefix
         lda     mc_ir_end+1
-        sbc     #>__HEAP_RUN__
+        sbc     mc_ir_page
         sta     mc_cp_prefix+1
         lda     #$FF
         sta     mc_cp_prev_tok

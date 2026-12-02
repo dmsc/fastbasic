@@ -47,34 +47,37 @@
         .import         start, compiled_var_page, compiled_num_vars
         .import         compiled_code_lo, compiled_code_hi
         .import         compiled_entry_lo, compiled_entry_hi
-        .import         __RUNTIME_LOAD__, __RUNTIME_SIZE__
+        .import         __RUNTIME_LOAD__
+        .import         __DATA_RUN__, __DATA_SIZE__
         .import         __INTERP_RUN__, __INTERP_SIZE__
         .import         __CODE_RUN__, __CODE_SIZE__
-        .import         __MCTOK_RUN__
         .import         __MCTPL_RUN__, __MCTPL_SIZE__
         .import         __MCGEN_RUN__, __MCGEN_SIZE__
         .import         __BSS_RUN__, __BSS_SIZE__
 
-; Generated code uses the whole CODE segment up to its two fixed overlays.
-; The IR moves to the top of RAM, leaving the heap below it for varrefs.
-MC_CODESTATE = __MCTOK_RUN__ - 1280
-mc_label_code = MC_CODESTATE
-mc_fix_list = mc_label_code + 512
-MC_VARREFS = __HEAP_RUN__
-MC_CODE_MAX = MC_CODESTATE - bytecode_start
-mc_code_end = MC_CODESTATE
+; Generated DATA/CSTRING/code is staged at CODE, but loaded directly after the
+; runtime.  The difference between staging and final addresses is constant.
+; The generated program keeps the runtime's DATA segment (for example the
+; CHR$ buffer) before its own DATA/CSTRING/code block.
+MC_FINAL_DATA  = __DATA_RUN__ + __DATA_SIZE__
+MC_FINAL_DELTA = MC_FINAL_DATA - bytecode_start
+
+; Heap scratch below the moved IR: label table and fix list.
+MC_LABEL_SIZE  = 512
+MC_FIX_SIZE    = 768
+MC_SCRATCH_PAGES = 5
+
 MC_PMGBASE  = $A03D
 MC_PMGMODE  = MC_PMGBASE + 1
 
 .assert bytecode_start = __CODE_RUN__, lderror, "bytecode_start must start CODE"
-.assert mc_fix_list + 768 = __MCTOK_RUN__, lderror, "code overlays must end at MCTOK"
-.assert __CODE_RUN__ + __CODE_SIZE__ = __MCTOK_RUN__, lderror, "MCTOK must follow CODE"
-.assert __MCTPL_RUN__ + __MCTPL_SIZE__ = __MCGEN_RUN__, lderror, "MCGEN must follow MCTPL"
-.assert __MCGEN_RUN__ + __MCGEN_SIZE__ = __BSS_RUN__, lderror, "BSS must follow MCGEN"
+.assert __MCTPL_RUN__ + __MCTPL_SIZE__ <= __MCGEN_RUN__, lderror, "MCGEN must follow MCTPL"
+.assert __MCGEN_RUN__ + __MCGEN_SIZE__ <= __BSS_RUN__, lderror, "BSS must follow MCGEN"
+.assert __BSS_RUN__ + __BSS_SIZE__ <= __CODE_RUN__, lderror, "CODE must follow BSS"
+.assert __CODE_RUN__ + __CODE_SIZE__ <= __HEAP_RUN__, lderror, "HEAP must follow CODE"
 .assert __HEAP_RUN__ >= __BSS_RUN__ + __BSS_SIZE__, lderror, "HEAP overlaps BSS"
 .assert <__HEAP_RUN__ = 0, lderror, "IR heap must be page aligned"
-.assert __CODE_SIZE__ >= MC_CODE_MAX, lderror, "CODE staging area too small"
-.assert MC_CODE_MAX >= 10, lderror, "MC output space is smaller than the preamble"
+.assert MC_LABEL_SIZE + MC_FIX_SIZE = MC_SCRATCH_PAGES * 256, lderror, "heap scratch size mismatch"
         .import         EXE_PRINT_TAB, EXE_PRINT_RTAB
         .import         EXE_MUL, EXE_DIV, EXE_MOD
         .import         EXE_COPY_STR, EXE_CAT_STR, EXE_CHR, EXE_CMP_STR, EXE_STR_IDX
@@ -208,12 +211,15 @@ mc_xex_left = tmp1
 ; mc_code_ptr is the staging pointer; mc_code_base is the final load address.
 mc_code_ptr:    .res    2
 mc_code_base:   .res    2
-mc_var_ref_ptr: .res    2
+mc_code_end:    .res    2
+mc_out_max:     .res    2
+mc_label_code:  .res    2
+mc_fix_list:    .res    2
+mc_ir_delta_pages: .res 1
+mc_final_pass:  .res    1
+mc_cstr_start:  .res    2
 mc_heap_page:   .res    1
 mc_gen_err:     .res    1
-; String/DATA storage remains live through codegen.
-mc_data_buf:    .res    2048
-.assert mc_data_buf + 2048 <= __HEAP_RUN__, lderror, "DATA buffer overlaps IR heap"
 mc_data_len:    .res    2
 mc_data_map_count: .res 1
 mc_data_copy_len: .res  2
@@ -305,7 +311,9 @@ mc_compiler_start:
 :
 
         ; The relocation list no longer needs the top of memory.
+.ifdef MC_WRITE_XEX
         jsr     mc_reloc_copy
+.endif
 
         ; Convert the parser's absolute label-address list into compact
         ; relative target/reference tables.
@@ -317,10 +325,21 @@ mc_nomem_jmp:
         jmp     mc_nomem
 :       jsr     mc_sort_label_order
 .ifdef MC_WRITE_XEX
-        ; DATA extraction and address patching must run before the FOR pass:
-        ; NUM operands still hold absolute IR addresses and FOR can move DATA
-        ; blocks.  CSTRING data stays in the IR until after the peephole, then
-        ; is extracted before code generation.
+        ; Move the IR to the top first, then use the freed area below it as
+        ; one contiguous DATA/CSTRING/code buffer.  DATA extraction and
+        ; address patching must run before the FOR pass: NUM operands still
+        ; hold absolute IR addresses and FOR can move DATA blocks.
+        jsr     mc_move_ir_to_top
+        bcc     :+
+        lda     #1
+        sta     mc_gen_err
+        lda     #3
+        sta     mc_err_kind
+        jmp     mc_data_error
+:
+.ifdef MC_DEBUG_ZERO_CODE
+        jsr     mc_debug_zero_code
+.endif
         jsr     mc_extract_data
         lda     mc_gen_err
         bne     mc_data_error
@@ -344,27 +363,14 @@ mc_nomem_jmp:
         jsr     mc_extract_cstrings
         lda     mc_gen_err
         bne     mc_data_error
-        jsr     mc_move_ir_to_top
-        bcc     :+
-        lda     #1
-        sta     mc_gen_err
-        lda     #3
-        sta     mc_err_kind
-        jmp     mc_data_error
-:       clc
-        lda     #<bytecode_start
-        adc     mc_data_len
-        sta     mc_code_base
-        lda     #>bytecode_start
-        adc     mc_data_len+1
-        sta     mc_code_base+1
-.ifdef MC_DEBUG_ZERO_CODE
-        jsr     mc_debug_zero_code
-.endif
+        lda     #0
+        sta     mc_final_pass
         jsr     mc_gen_code
         lda     mc_gen_err
         bne     :+
         jsr     mc_finish_layout
+        inc     mc_final_pass
+        jsr     mc_gen_code
 :       jsr     mc_write_xex
         jmp     mc_exit
 .endif
@@ -447,6 +453,7 @@ mc_data_error:
 
 ; Copy the 512-byte parse-time relocation list to the low scratch area and
 ; restore the memory top.
+.ifdef MC_WRITE_XEX
 mc_reloc_copy:
         lda     #<MC_SCRATCH_BASE
         sta     move_dest
@@ -464,6 +471,7 @@ mc_reloc_copy:
         lda     mc_reloc_old_top+1
         sta     MEMTOP+1
         rts
+.endif
 
 mc_error:
         lda     #<err_line
@@ -1668,11 +1676,11 @@ mc_emit_code:
         bne     mc_emit_full_done
         ; Check mc_code_ptr >= mc_code_end before storing.
         lda     mc_code_ptr+1
-        cmp     #>mc_code_end
+        cmp     mc_code_end+1
         bcc     mc_emit_store
         bne     mc_emit_full
         lda     mc_code_ptr
-        cmp     #<mc_code_end
+        cmp     mc_code_end
         bcs     mc_emit_full
 mc_emit_store:
         lda     mc_code_ptr
@@ -1703,10 +1711,10 @@ mc_label_code_ptr:
         rol
         sta     tmp2
         clc
-        lda     #<mc_label_code
+        lda     mc_label_code
         adc     tmp1
         sta     tmp1
-        lda     #>mc_label_code
+        lda     mc_label_code+1
         adc     tmp2
         sta     tmp1+1
         rts
@@ -1875,33 +1883,15 @@ mc_var_addr_p1:
         inc     tmp1        ; the low byte is even, so it cannot wrap here
         rts
 
-; Emit the high byte of a variable address and record its patch offset.
-; The emitted byte is the page carry (0/1/2); finalization adds the heap page.
+; Emit the high byte of a variable address.  The first pass emits only the
+; page carry and is discarded; the final pass adds the heap page directly.
 mc_emit_var_hi:
         lda     tmp2
-        tax
-        lda     mc_var_ref_ptr+1
-        cmp     mc_ir_page
-        bcs     mc_var_ref_overflow
-        lda     mc_var_ref_ptr
-        sta     tmp1
-        lda     mc_var_ref_ptr+1
-        sta     tmp1+1
-        ldy     #0
-        lda     mc_code_ptr
-        sta     (tmp1),y
-        iny
-        lda     mc_code_ptr+1
-        sta     (tmp1),y
-        inc     mc_var_ref_ptr
-        bne     :+
-        inc     mc_var_ref_ptr+1
-:       inc     mc_var_ref_ptr
-        bne     :+
-        inc     mc_var_ref_ptr+1
-:       txa
-        jmp     mc_emit_code
-mc_var_ref_overflow:
+        ldx     mc_final_pass
+        beq     :+
+        clc
+        adc     mc_heap_page
+:       jmp     mc_emit_code
 mc_err_too_large:
         lda     #1
         sta     mc_gen_err
@@ -1941,18 +1931,24 @@ mc_data_scan_next_jmp:
         ; Valid DATA lengths are below 256 pages; $FFxx is the code marker.
         cmp     #$FF
         beq     mc_data_scan_next_jmp
-        ; Bounds: data buffer is 2048 bytes.
+        ; Bounds: all output must stay below the heap scratch tables.
         clc
         lda     mc_data_len
         adc     mc_data_copy_len
+        sta     tmp1
         lda     mc_data_len+1
         adc     mc_data_copy_len+1
-        cmp     #$08
+        sta     tmp1+1
+        lda     tmp1
+        cmp     mc_out_max
+        lda     tmp1+1
+        sbc     mc_out_max+1
         bcs     mc_data_overflow
         lda     mc_data_map_count
         cmp     #64
         bcs     mc_data_overflow
-        ; Record the source block start and its final output address.
+        ; Record the original source block start (relocation values use it)
+        ; and its final output address.
         clc
         lda     mc_w_ptr
         adc     #3
@@ -1963,22 +1959,24 @@ mc_data_scan_next_jmp:
         ldx     mc_data_map_count
         lda     tmp2
         sta     mc_data_src_lo,x
+        sec
         lda     tmp3
+        sbc     mc_ir_delta_pages
         sta     mc_data_src_hi,x
         clc
-        lda     #<bytecode_start
+        lda     #<MC_FINAL_DATA
         adc     mc_data_len
         sta     mc_data_final_lo,x
-        lda     #>bytecode_start
+        lda     #>MC_FINAL_DATA
         adc     mc_data_len+1
         sta     mc_data_final_hi,x
 
-        ; Working destination = mc_data_buf + mc_data_len.
+        ; Staging destination = CODE + mc_data_len.
         clc
-        lda     #<mc_data_buf
+        lda     #<bytecode_start
         adc     mc_data_len
         sta     move_dest
-        lda     #>mc_data_buf
+        lda     #>bytecode_start
         adc     mc_data_len+1
         sta     move_dest+1
 
@@ -2066,14 +2064,17 @@ mc_copy_data:
 ; the same order and advances mc_str_addr by one length byte plus characters.
 mc_extract_cstrings:
         lda     mc_data_len
+        sta     mc_cstr_start
         sta     mc_str_addr
         lda     mc_data_len+1
+        sta     mc_cstr_start+1
         sta     mc_str_addr+1
         jsr     mc_walk_first
 mc_cstr_scan:
         cmp     #IR_END
-        beq     mc_cstr_scan_done
-        cmp     #IR_TOKEN
+        bne     :+
+        jmp     mc_cstr_scan_done
+:       cmp     #IR_TOKEN
         bne     mc_cstr_scan_next
         lda     mc_w_tok
         cmp     #TOK_CSTRING
@@ -2088,15 +2089,21 @@ mc_cstr_scan:
         bne     :+
         inc     mc_data_orig_len+1
 :
-        ; Bounds: data buffer is 2048 bytes.
+        ; Bounds: all output must stay below the heap scratch tables.
         clc
         lda     mc_data_len
         adc     mc_data_orig_len
+        sta     tmp1
         lda     mc_data_len+1
         adc     mc_data_orig_len+1
-        cmp     #$08
+        sta     tmp1+1
+        lda     tmp1
+        cmp     mc_out_max
+        lda     tmp1+1
+        sbc     mc_out_max+1
         bcs     mc_cstr_overflow
 
+        clc
         lda     mc_w_ptr
         adc     #1
         sta     move_source
@@ -2104,10 +2111,10 @@ mc_cstr_scan:
         adc     #0
         sta     move_source+1
         clc
-        lda     #<mc_data_buf
+        lda     #<bytecode_start
         adc     mc_data_len
         sta     move_dest
-        lda     #>mc_data_buf
+        lda     #>bytecode_start
         adc     mc_data_len+1
         sta     move_dest+1
         lda     mc_data_orig_len
@@ -2189,19 +2196,29 @@ patch_done:
         rts
 
 mc_gen_code:
+        clc
         lda     #<bytecode_start
+        adc     mc_data_len
         sta     mc_code_ptr
         lda     #>bytecode_start
+        adc     mc_data_len+1
         sta     mc_code_ptr+1
+        clc
+        lda     #<MC_FINAL_DATA
+        adc     mc_data_len
+        sta     mc_code_base
+        lda     #>MC_FINAL_DATA
+        adc     mc_data_len+1
+        sta     mc_code_base+1
         lda     #0
         sta     mc_gen_err
         sta     mc_err_kind
         sta     mc_fix_count
         sta     mc_fix_count+1
-        lda     #<MC_VARREFS
-        sta     mc_var_ref_ptr
-        lda     #>MC_VARREFS
-        sta     mc_var_ref_ptr+1
+        lda     mc_cstr_start
+        sta     mc_str_addr
+        lda     mc_cstr_start+1
+        sta     mc_str_addr+1
         ; Preamble: JMP main, USR trampoline JMP (usr_ret), a 2-byte
         ; continuation cell at +6, and a 2-byte USR vector at +8.  Main
         ; code starts at +10.
@@ -2307,10 +2324,10 @@ mc_gen_usr_call:
         sta     mc_src_hi
         clc
         lda     mc_src_lo
-        adc     mc_data_len
+        adc     #<MC_FINAL_DELTA
         sta     mc_src_lo
         lda     mc_src_hi
-        adc     mc_data_len+1
+        adc     #>MC_FINAL_DELTA
         sta     mc_src_hi
         lda     #$A9
         jsr     mc_emit_code
@@ -2381,10 +2398,10 @@ mc_add_fix:
         adc     mc_fix_count+1
         sta     tmp1+1
         clc
-        lda     #<mc_fix_list
+        lda     mc_fix_list
         adc     tmp1
         sta     tmp1
-        lda     #>mc_fix_list
+        lda     mc_fix_list+1
         adc     tmp1+1
         sta     tmp1+1
         ; Store the absolute staging address to patch.
@@ -2413,22 +2430,23 @@ mc_fix_overflow:
 mc_gen_label:
         lda     mc_w_label
         jsr     mc_label_code_ptr
-        ; Store the final loaded address, including the DATA prefix.
+        ; Store the final loaded address.  Staging is at CODE; final DATA/code
+        ; starts after the runtime.
         clc
         lda     mc_code_ptr
-        adc     mc_data_len
+        adc     #<MC_FINAL_DELTA
         ldy     #0
         sta     (tmp1),y
         iny
         lda     mc_code_ptr+1
-        adc     mc_data_len+1
+        adc     #>MC_FINAL_DELTA
         sta     (tmp1),y
         jmp     mc_gen_next
 
 mc_gen_resolve:
-        lda     #<mc_fix_list
+        lda     mc_fix_list
         sta     move_source
-        lda     #>mc_fix_list
+        lda     mc_fix_list+1
         sta     move_source+1
 mc_gen_res_loop:
         lda     mc_fix_count
@@ -2484,12 +2502,12 @@ mc_gen_res_done:
         rts
 
 mc_gen_cstring:
-        ; Address of the pre-extracted string: bytecode_start + mc_str_addr.
+        ; Address of the pre-extracted string after the runtime.
         clc
-        lda     #<bytecode_start
+        lda     #<MC_FINAL_DATA
         adc     mc_str_addr
         sta     tmp1
-        lda     #>bytecode_start
+        lda     #>MC_FINAL_DATA
         adc     mc_str_addr+1
         sta     tmp2
 
@@ -2522,8 +2540,9 @@ mc_gen_done:
         jsr     mc_gen_resolve
 :       rts
 
-; Move the IR and retained tables to a page-aligned top of RAM.  Generated
-; code then expands from __HEAP_RUN__ up to the moved IR page.
+; Move the IR and retained tables to a page-aligned top of RAM.  The space
+; between CODE and the moved IR becomes the DATA/CSTRING/code output buffer.
+; The five pages below the IR hold the label table and fix list.
 mc_move_ir_to_top:
         lda     mc_tables_end
         sta     mc_data_copy_len
@@ -2537,9 +2556,37 @@ mc_move_ir_to_top:
         lda     MEMTOP+1
         sbc     mc_data_copy_len+1
         sta     mc_ir_page
-        bcc     mc_ir_no_room
+        bcc     mc_ir_fail
         cmp     #>(__HEAP_RUN__ + 1)
-        bcc     mc_ir_no_room
+        bcc     mc_ir_fail
+        jmp     mc_ir_checks
+mc_ir_fail:
+        jmp     mc_ir_no_room
+mc_ir_checks:
+        ; Reserve the heap scratch below the moved IR.
+        sec
+        sbc     #MC_SCRATCH_PAGES
+        cmp     #>bytecode_start
+        bcc     mc_ir_fail
+        beq     mc_ir_fail
+        sta     mc_label_code+1
+        clc
+        adc     #2
+        sta     mc_fix_list+1
+        lda     mc_label_code+1
+        sta     mc_code_end+1
+        lda     #0
+        sta     mc_label_code
+        sta     mc_fix_list
+        sta     mc_code_end
+        ; Maximum DATA/CString offset below the scratch.
+        sec
+        lda     #0
+        sbc     #<bytecode_start
+        sta     mc_out_max
+        lda     mc_label_code+1
+        sbc     #>bytecode_start
+        sta     mc_out_max+1
 
         lda     #<__HEAP_RUN__
         sta     move_source
@@ -2556,7 +2603,20 @@ mc_move_ir_to_top:
         lda     mc_ir_page
         sec
         sbc     #>__HEAP_RUN__
+        sta     mc_ir_delta_pages
         sta     tmp1
+        ; Relocation locations move with the IR; delta is page aligned.
+        ldy     #0
+adj_ir_reloc_loop:
+        cpy     mc_num_reloc_labels
+        beq     adj_ir_reloc_done
+        clc
+        lda     mc_reloc_label_hi,y
+        adc     tmp1
+        sta     mc_reloc_label_hi,y
+        iny
+        bne     adj_ir_reloc_loop
+adj_ir_reloc_done:
         clc
         lda     mc_ir_end+1
         adc     tmp1
@@ -2580,59 +2640,27 @@ mc_ir_no_room:
         sec
         rts
 
-; Compute the page-aligned heap after CODE and patch variable high bytes.
+; Compute the page-aligned variable heap after the generated code.
 mc_finish_layout:
-        ; code_end = mc_code_ptr + mc_data_len.
+        ; Final code end = staging pointer + staging/final delta.
         clc
         lda     mc_code_ptr
-        adc     mc_data_len
+        adc     #<MC_FINAL_DELTA
         sta     tmp1
         lda     mc_code_ptr+1
-        adc     mc_data_len+1
+        adc     #>MC_FINAL_DELTA
         sta     tmp2
         lda     tmp2
         sta     mc_heap_page
         lda     tmp1
         beq     :+
         inc     mc_heap_page
-:
-        lda     #<MC_VARREFS
-        sta     move_source
-        lda     #>MC_VARREFS
-        sta     move_source+1
-mc_patch_var_loop:
-        lda     move_source
-        cmp     mc_var_ref_ptr
-        bne     :+
-        lda     move_source+1
-        cmp     mc_var_ref_ptr+1
-        beq     mc_patch_var_done
-:
-        ldy     #0
-        lda     (move_source),y
-        sta     tmp1
-        iny
-        lda     (move_source),y
-        sta     tmp1+1
-        ldy     #0
-        lda     (tmp1),y
-        clc
-        adc     mc_heap_page
-        sta     (tmp1),y
-        inc     move_source
-        bne     :+
-        inc     move_source+1
-:       inc     move_source
-        bne     mc_patch_var_loop
-        inc     move_source+1
-        jmp     mc_patch_var_loop
-mc_patch_var_done:
-        rts
+:       rts
 
 ; Write the runtime chunk and the generated code chunk.
 mc_write_xex:
         .assert __RUNTIME_LOAD__ = $2000, error, "MC runtime must start at $2000"
-        .assert __RUNTIME_SIZE__ < bytecode_start - __RUNTIME_LOAD__, error, "MC runtime overlaps code"
+        .assert MC_FINAL_DATA <= bytecode_start, error, "MC runtime data overlaps code"
         lda     mc_gen_err
         beq     xex_write_start
         lda     mc_err_kind
@@ -2701,14 +2729,21 @@ xex_write_start:
         lda     #$FF
         jsr     putc
 
-        ; Main chunk: runtime, DATA at bytecode_start, CODE at mc_code_base.
-        ; The end is (mc_code_ptr + mc_data_len) - 1.
-        clc
+        ; Main chunk: runtime followed by the contiguous output buffer.  The
+        ; output buffer is staged at CODE but loads at MC_FINAL_DATA.
+        sec
         lda     mc_code_ptr
-        adc     mc_data_len
-        sta     xex_main_header+2
+        sbc     #<bytecode_start
+        sta     tmp2
         lda     mc_code_ptr+1
-        adc     mc_data_len+1
+        sbc     #>bytecode_start
+        sta     tmp3
+        clc
+        lda     #<MC_FINAL_DATA
+        adc     tmp2
+        sta     xex_main_header+2
+        lda     #>MC_FINAL_DATA
+        adc     tmp3
         sta     xex_main_header+3
         lda     xex_main_header+2
         bne     :+
@@ -2718,43 +2753,25 @@ xex_write_start:
         ldx     #>xex_main_header
         jsr     xex_write_header
 
-        ; Runtime image up to the staging base.
+        ; Runtime image, including its DATA segment.
         lda     #<__RUNTIME_LOAD__
         sta     move_source
         lda     #>__RUNTIME_LOAD__
         sta     move_source+1
-        lda     #<(bytecode_start - __RUNTIME_LOAD__)
+        lda     #<(MC_FINAL_DATA - __RUNTIME_LOAD__)
         sta     mc_xex_left
-        lda     #>(bytecode_start - __RUNTIME_LOAD__)
+        lda     #>(MC_FINAL_DATA - __RUNTIME_LOAD__)
         sta     mc_xex_left+1
         jsr     xex_write_bytes
 
-        ; DATA bytes, if any.
-        lda     mc_data_len
-        ora     mc_data_len+1
-        beq     xex_code_chunk
-        lda     #<mc_data_buf
-        sta     move_source
-        lda     #>mc_data_buf
-        sta     move_source+1
-        lda     mc_data_len
-        sta     mc_xex_left
-        lda     mc_data_len+1
-        sta     mc_xex_left+1
-        jsr     xex_write_bytes
-
-        ; Staged generated code.
-xex_code_chunk:
+        ; DATA, CSTRINGs and generated code in one block.
         lda     #<bytecode_start
         sta     move_source
         lda     #>bytecode_start
         sta     move_source+1
-        sec
-        lda     mc_code_ptr
-        sbc     #<bytecode_start
+        lda     tmp2
         sta     mc_xex_left
-        lda     mc_code_ptr+1
-        sbc     #>bytecode_start
+        lda     tmp3
         sta     mc_xex_left+1
         jsr     xex_write_bytes
 
@@ -2800,9 +2817,9 @@ xex_bytes_loop:
 ; only: any call into a CODE routine during generation stops at a zero opcode.
 ; mc_gen_code reinitializes the label and fix overlays after this returns.
 mc_debug_zero_code:
-        lda     #<bytecode_start
+        lda     #<__CODE_RUN__
         sta     tmp1
-        lda     #>bytecode_start
+        lda     #>__CODE_RUN__
         sta     tmp1+1
         ldy     #0
 zero_code_loop:
@@ -2812,11 +2829,11 @@ zero_code_loop:
         bne     :+
         inc     tmp1+1
 :       lda     tmp1+1
-        cmp     #>__MCTOK_RUN__
+        cmp     #>(__CODE_RUN__ + __CODE_SIZE__)
         bcc     zero_code_loop
         bne     zero_code_done
         lda     tmp1
-        cmp     #<__MCTOK_RUN__
+        cmp     #<(__CODE_RUN__ + __CODE_SIZE__)
         bcc     zero_code_loop
 zero_code_done:
         rts

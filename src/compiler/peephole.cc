@@ -1447,7 +1447,7 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
     }
     out << "; MC peephole rule tables for the Atari compiler\n"
         << "; generated from the host rules; do not edit\n"
-        << ".segment \"CODE\"\n";
+        << ".segment \"MCGEN\"\n";
     {
         std::vector<const char *> imported;
         auto add_imports = [&](const char *const *labels, size_t count) {
