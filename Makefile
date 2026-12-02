@@ -216,10 +216,14 @@ CMD_AS_SRC=$(COMPILER_AS_SRC)\
 # Base ASM files
 # NOTE: clearmem should be above other files because it defines
 #       TOK_END that should be the first token.
+# Keep the MC multiply routine near the start of the runtime: generated
+# programs load the runtime at $2000, and the hot multiply loop must stay in
+# the first page without an explicit .align.
 BASE_AS_SRC=\
     src/alloc.asm\
     src/interpreter.asm\
     src/runtime.asm\
+    src/interp/mul.asm\
     src/interp/clearmem.asm\
     src/interp/absneg.asm\
     src/interp/addsub.asm\
@@ -245,7 +249,6 @@ BASE_AS_SRC=\
     src/interp/lor.asm\
     src/interp/move.asm\
     src/interp/mset.asm\
-    src/interp/mul.asm\
     src/interp/negax.asm\
     src/interp/nmove.asm\
     src/interp/peek.asm\
