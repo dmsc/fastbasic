@@ -443,7 +443,9 @@ MC_COMP_AS_SRC=\
     src/mc-peep.asm\
     src/mc-const.asm\
     src/mc-saddr.asm\
-    src/mc-for.asm
+    src/mc-for.asm\
+    src/mc-state.asm\
+    src/mc-memory.asm
 MC_COMP_OBJS=$(MC_COMP_AS_SRC:src/%.asm=build/obj/mc-comp/%.o)
 MC_COMP_FP_OBJS=$(MC_COMP_AS_SRC:src/%.asm=build/obj/mc-comp-fp/%.o)
 MC_COMP_DUMP_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-dump.o)

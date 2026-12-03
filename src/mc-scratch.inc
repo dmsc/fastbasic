@@ -1,3 +1,6 @@
+.ifndef MC_SCRATCH_INC
+MC_SCRATCH_INC = 1
+
 ; MC pass-private low-memory scratch
 ; ----------------------------------
 ;
@@ -21,3 +24,5 @@ MC_SADDR_SIZE = MC_SADDR_LIVE_SIZE + MC_SADDR_DEL_SIZE + 5
 
 MC_FOR_CLEANUP_SIZE = 64
 MC_FOR_SIZE = 91
+
+.endif
