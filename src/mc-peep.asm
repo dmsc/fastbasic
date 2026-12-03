@@ -116,7 +116,6 @@ mc_m_span_pending: .res 1
 mc_m_old_end:   .res    2
 mc_m_delta:     .res    1
 mc_m_new_len:   .res    1
-mc_m_old_len:   .res    1
 mc_m_rep_left:  .res    1
 mc_m_tmp:       .res    1
 mc_ref_patch:   .res    2
@@ -1776,86 +1775,50 @@ mc_apply_rule:
         sec
         lda     mc_m_end
         sbc     mc_m_start
-        sta     mc_m_old_len
+        tax
         lda     mc_m_end+1
         sbc     mc_m_start+1
         bne     apply_noop
-        lda     mc_m_old_len
-        cmp     #32
+        cpx     #32
         bcs     apply_noop
         lda     mc_m_new_len
         cmp     #32
         bcs     apply_noop
 
-        ; Carry is clear after the new-length check above.
-        lda     mc_m_start
-        adc     mc_m_old_len
+        lda     mc_m_end
         sta     mc_m_old_end
-        lda     mc_m_start+1
-        adc     #0
+        lda     mc_m_end+1
         sta     mc_m_old_end+1
 
+        ; Carry is clear after the new-length check above.
+        txa
+        eor     #$FF
         sec
-        lda     mc_m_new_len
-        sbc     mc_m_old_len
+        adc     mc_m_new_len
         sta     mc_m_delta
-        beq     apply_same_len
+
         bcs     apply_grow
 
-        ; Adjust target offsets; the reference table is rebuilt after the
-        ; peephole pass from the label numbers in the IR.
-        jsr     mc_adjust_targets
         ; Shrink: move the tail down by the magnitude of delta.
-        lda     mc_m_delta
-        eor     #$FF
-        clc
-        adc     #1
-        sta     tmp3
-        jsr     mc_move_tail_down
+        ; Move [old_end, tables_end) down by -mc_m_delta bytes.
+        jsr     mc_get_move_ptr
+        jsr     move_up
+
         jmp     apply_copy
 
 apply_grow:
         ; Reject growth that would reach or exceed the parser's memory top.
-        clc
         lda     mc_tables_end
-        adc     mc_m_delta
-        sta     tmp1
-        lda     mc_tables_end+1
-        adc     #0
-        sta     tmp1+1
-        bcc     grow_check_top
-clc_rts_3:
-        clc
-        rts
-grow_check_top:
-        lda     tmp1
+        ldx     mc_tables_end+1
+        jsr     mc_add_delta
         cmp     MEMTOP
-        lda     tmp1+1
+        txa
         sbc     MEMTOP+1
         bcs     apply_noop
-        jsr     mc_adjust_targets
-        jsr     mc_move_tail_up
-        jmp     apply_copy
 
-apply_same_len:
-        ; Reject an identical rewrite so the fixed-point loop terminates.
-        clc
-        lda     mc_m_start
-        sta     tmp2
-        lda     mc_m_start+1
-        adc     mc_ir_page
-        sta     tmp2+1
-        lda     #0
-        sta     mc_m_tmp
-apply_cmp_loop:
-        ldy     mc_m_tmp
-        cpy     mc_m_new_len
-        beq     clc_rts_3
-        lda     (tmp2),y
-        cmp     mc_new_ir,y
-        bne     apply_copy
-        inc     mc_m_tmp
-        jmp     apply_cmp_loop
+        ; Move [old_end, tables_end) up by delta.
+        jsr     mc_get_move_ptr
+        jsr     move_dwn
 
 apply_copy:
         clc
@@ -1876,6 +1839,10 @@ copy_new:
         bne     copy_new
 
 apply_offsets:
+        ; Reject an identical rewrite so the fixed-point loop terminates.
+        lda     mc_m_delta
+        beq     apply_noop
+
 ; Shift all heap-table boundaries and the cached IR length by signed delta.
 ;
 ; The four absolute heap boundaries are contiguous words:
@@ -1906,8 +1873,11 @@ shift_state_loop:
         sec
         rts
 
-; Move [old_end, tables_end) up by delta.
-mc_move_tail_up:
+mc_get_move_ptr:
+        ; Adjust target offsets; the reference table is rebuilt after the
+        ; peephole pass from the label numbers in the IR.
+        jsr     mc_adjust_targets
+
         ; absolute source = IR base + old_end
         clc
         lda     mc_m_old_end
@@ -1916,13 +1886,11 @@ mc_move_tail_up:
         adc     mc_ir_page
         sta     move_source+1
         ; dest = source + delta
-        clc
         lda     move_source
-        adc     mc_m_delta
+        ldx     move_source+1
+        jsr     mc_add_delta
         sta     move_dest
-        lda     move_source+1
-        adc     #0
-        sta     move_dest+1
+        stx     move_dest+1
         ; length = tables_end - source, returned directly in AX.
         sec
         lda     mc_tables_end
@@ -1932,35 +1900,7 @@ mc_move_tail_up:
         sbc     move_source+1
         tax
         tya
-        jmp     move_dwn
-
-; Move [old_end, tables_end) down by tmp3 bytes.
-mc_move_tail_down:
-        ; absolute source = IR base + old_end
-        clc
-        lda     mc_m_old_end
-        sta     move_source
-        lda     mc_m_old_end+1
-        adc     mc_ir_page
-        sta     move_source+1
-        ; dest = source - shrinking amount
-        sec
-        lda     move_source
-        sbc     tmp3
-        sta     move_dest
-        lda     move_source+1
-        sbc     #0
-        sta     move_dest+1
-        ; length = tables_end - source, returned directly in AX.
-        sec
-        lda     mc_tables_end
-        sbc     move_source
-        tay
-        lda     mc_tables_end+1
-        sbc     move_source+1
-        tax
-        tya
-        jmp     move_up
+        rts
 
 ; Add signed delta in mc_m_delta to AX and return the result in AX.
 ; BIT preserves the low-byte ADC carry and loads the delta sign into N.
