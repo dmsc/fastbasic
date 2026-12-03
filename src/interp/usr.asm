@@ -30,15 +30,26 @@
         .importzp       next_instruction
 
 .ifdef FB_MC
-        .exportzp       usr_vec
-
-        .zeropage
-usr_vec: .res   2
-usr_addr = usr_vec
+        .export         usr_vec, usr_ret
+        .export         mc_usr_trampoline, mc_usr_call
 .endif
 
         .segment        "RUNTIME"
 
+.ifdef FB_MC
+; Shared USR return trampoline.  USR(addr) pushes this address; the called
+; routine's RTS enters here, and this jumps to the generated continuation.
+; usr_ret aliases the jump operand, so USR_CALL patches the target in place.
+mc_usr_trampoline:
+        jmp     $FFFF
+::usr_ret = * - 2
+
+mc_usr_call:
+        jmp     $FFFF
+::usr_vec = * - 2
+.endif
+
+.ifndef FB_MC
 .proc   EXE_USR_PARAM   ; Stores AX as an usr parameter
         pha
         txa
@@ -60,9 +71,6 @@ usr_addr = usr_vec
 
 .proc   EXE_USR_CALL
         ; Calls the routine
-.ifdef FB_MC
-        jmp     (usr_vec)
-.else
 .ifdef NO_SMCODE
         jmp     (usr_addr)
 ::usr_addr = $100       ; Use bottom of stack to store USR call address
@@ -70,8 +78,8 @@ usr_addr = usr_vec
         jmp     $FF00
 ::usr_addr = * - 2
 .endif
-.endif
 .endproc
+.endif
 
 
         .include "deftok.inc"

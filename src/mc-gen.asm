@@ -12,6 +12,9 @@
         .import         mc_tok_tab_l, mc_tok_tab_h
         .import         bytecode_start
         .importzp       TOK_USR_ADDR, TOK_USR_CALL
+        .importzp       sptr
+        .import         usr_vec, usr_ret, mc_usr_call
+        .import         mc_usr_trampoline
 .ifdef FASTBASIC_FP
         .importzp       TOK_FLOAT
         .import         mc_fp_const
@@ -57,22 +60,6 @@ mc_gen_code:
         sta     mc_str_addr
         lda     mc_cstr_start+1
         sta     mc_str_addr+1
-        ; Preamble: JMP main, USR trampoline JMP (usr_ret), a 2-byte
-        ; continuation cell at +6, and a 2-byte USR vector at +8.  Main
-        ; code starts at +10.
-        lda     #$4C
-        jsr     mc_emit_code
-        lda     #10
-        jsr     mc_emit_code_addr
-        lda     #$6C
-        jsr     mc_emit_code
-        lda     #6
-        jsr     mc_emit_code_addr
-        lda     #0
-        jsr     mc_emit_code
-        jsr     mc_emit_code
-        jsr     mc_emit_code
-        jsr     mc_emit_code
         ; Pass 1 starts from unknown labels and records their offsets.  Pass 2
         ; reuses those offsets so forward references can be emitted directly.
         ; Both passes emit the same number of bytes for every item; only
@@ -133,35 +120,38 @@ mc_gen_bad_token:
         sta     mc_gen_err
         rts
 mc_gen_usr_addr:
-        lda     #$8D
+        ; Store the routine address in the runtime's usr_vec, then push the
+        ; shared runtime trampoline address (minus one for RTS).
+        lda     #$8D            ; STA abs
         jsr     mc_emit_code
-        lda     #8
-        jsr     mc_emit_code_addr
-        lda     #$8E
+        lda     #<usr_vec
         jsr     mc_emit_code
-        lda     #9
-        jsr     mc_emit_code_addr
+        lda     #>usr_vec
+        jsr     mc_emit_code
+        lda     #$8E            ; STX abs
+        jsr     mc_emit_code
+        lda     #<(usr_vec+1)
+        jsr     mc_emit_code
+        lda     #>(usr_vec+1)
+        jsr     mc_emit_code
+        lda     #$A9            ; LDA #imm
+        jsr     mc_emit_code
+        lda     #>(mc_usr_trampoline-1)
+        jsr     mc_emit_code
+        lda     #$48            ; PHA
+        jsr     mc_emit_code
         lda     #$A9
         jsr     mc_emit_code
-        lda     #2
-        jsr     mc_code_addr
-        txa
-        jsr     mc_emit_code
-        lda     #$48
-        jsr     mc_emit_code
-        lda     #$A9
-        jsr     mc_emit_code
-        lda     #2
-        jsr     mc_code_addr
+        lda     #<(mc_usr_trampoline-1)
         jsr     mc_emit_code
         lda     #$48
         jsr     mc_emit_code
         jmp     mc_gen_next
 mc_gen_usr_call:
-        ; Continuation is 13 bytes after the staging end, loaded at code_base.
+        ; Continuation follows the 15-byte call sequence, loaded at code_base.
         clc
         lda     mc_code_ptr
-        adc     #13
+        adc     #15
         sta     mc_src_lo
         lda     mc_code_ptr+1
         adc     #0
@@ -173,26 +163,39 @@ mc_gen_usr_call:
         lda     mc_src_hi
         adc     #>MC_FINAL_DELTA
         sta     mc_src_hi
+
+        ; LDA #lo; STA usr_ret; LDA #hi; STA usr_ret+1; JMP mc_usr_call;
+        ; LDY sptr.
         lda     #$A9
         jsr     mc_emit_code
         lda     mc_src_lo
         jsr     mc_emit_code
         lda     #$8D
         jsr     mc_emit_code
-        lda     #6
-        jsr     mc_emit_code_addr
+        lda     #<usr_ret
+        jsr     mc_emit_code
+        lda     #>usr_ret
+        jsr     mc_emit_code
         lda     #$A9
         jsr     mc_emit_code
         lda     mc_src_hi
         jsr     mc_emit_code
         lda     #$8D
         jsr     mc_emit_code
-        lda     #7
-        jsr     mc_emit_code_addr
-        lda     #$6C
+        lda     #<(usr_ret+1)
         jsr     mc_emit_code
-        lda     #8
-        jsr     mc_emit_code_addr
+        lda     #>(usr_ret+1)
+        jsr     mc_emit_code
+        lda     #$4C
+        jsr     mc_emit_code
+        lda     #<mc_usr_call
+        jsr     mc_emit_code
+        lda     #>mc_usr_call
+        jsr     mc_emit_code
+        lda     #$A4
+        jsr     mc_emit_code
+        lda     #<sptr
+        jsr     mc_emit_code
         jmp     mc_gen_next
 .ifdef FASTBASIC_FP
 mc_gen_float:
