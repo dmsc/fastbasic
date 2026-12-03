@@ -2399,9 +2399,9 @@ mc_var_addr:
         sta     tmp2
         rts
 
-; Emit a 2-byte label address.  Input: A = label number.  Pass 1 only
-; measures the code; pass 2 uses the offsets collected by pass 1, so no fixup
-; list is needed.
+; Emit a 2-byte label address.  Input: A = label number.  Pass 1 writes
+; placeholders; pass 2 uses the offsets collected by pass 1, so no fixup list
+; is needed.
 mc_add_fix:
         tax
         lda     mc_final_pass
@@ -2484,7 +2484,7 @@ mc_gen_done:
 
 ; Move the IR and retained tables to a page-aligned top of RAM.  The space
 ; between CODE and the moved IR becomes the DATA/CSTRING/code output buffer.
-; The five pages below the IR hold the label table and fix list.
+; The two pages below the IR hold the label code-offset table.
 mc_move_ir_to_top:
         lda     mc_tables_end
         sta     mc_data_copy_len
@@ -2559,8 +2559,8 @@ adj_ir_reloc_done:
 
 ; Configure the label scratch below the current IR page and the maximum
 ; DATA/CSTRING offset.  The code buffer ends where the label table starts.
-; The fix list is no longer used: pass 1 only measures code and pass 2 resolves
-; labels directly from the offsets collected by pass 1.
+; The fix list is no longer used: pass 1 emits placeholder operands and pass 2
+; resolves labels directly from the offsets collected by pass 1.
 ; Returns carry set when the scratch overlaps CODE.
 mc_setup_scratch:
         lda     mc_ir_page
