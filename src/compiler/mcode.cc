@@ -449,7 +449,8 @@ void emit_mc(parse &s, std::ostream &ofile, const compiler &comp)
 
     ofile << "\n"
              "; Exported symbols\n"
-             "\t.export bytecode_start\n"
+             "\t.export bytecode_start, mc_compiler_start\n"
+             "mc_compiler_start = bytecode_start\n"
              "\n\t.include \"target.inc\"\n\n";
 
     ofile << "; MC runtime symbols\n";

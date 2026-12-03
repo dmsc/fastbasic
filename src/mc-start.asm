@@ -16,13 +16,13 @@
 ; with this program.  If not, see <http://www.gnu.org/licenses/>.
 ;
 
-; Pin the generated program's code address to the start of CODE and trampoline
-; to the surviving MC compiler driver.  Code generation overwrites this stub.
+; Pin the generated program's code address to the start of CODE.  The runtime
+; startup jumps directly to mc_compiler_start; code generation overwrites CODE.
 
-        .import         mc_compiler_start
         .segment        "CODE"
         .export         bytecode_start
+
+        ; This symbol only defines the start of the compiled code
 bytecode_start:
-        jmp     mc_compiler_start
 
 ; vi:syntax=asm_ca65

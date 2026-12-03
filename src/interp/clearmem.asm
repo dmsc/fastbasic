@@ -138,6 +138,7 @@ nxt:    bne     loop
 
 ; Normal length-prefixed string for the MC memory error path.  The bytecode
 ; build uses a TOK_* snippet and interpreter_jump_ax instead.
+; We can do this because EXE_PRINT_STR and EXE_END do not need the stack pointer.
 memory_error_code:
         .byte   14, $9b, "Memory Error", $9b
 

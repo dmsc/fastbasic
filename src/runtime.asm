@@ -28,11 +28,9 @@
 ; initialization used by both the bytecode interpreter and the MC compiler.
 ; The bytecode dispatcher itself remains in interpreter.asm.
 
-        .export         start, interpreter_run, pushAX
-        .export         compiled_code_lo, compiled_code_hi
+        .export         start, pushAX
         .export         stack_l, stack_h, stack_end
 
-        .exportzp       interpreter_cptr
         .exportzp       IOCHN, IOERROR, tmp1, tmp2, tmp3, divmod_sign
         .exportzp       PRINT_COLOR
         .exportzp       move_source, move_dest, move_ins, move_loop
@@ -124,6 +122,12 @@ move_ins        =       move_loop::ins
 
         ; Main start for a compiled program, runs the bytecode/MC code.
 start:
+
+        ; Bytecode Compiled program initialization
+.ifndef FB_MC
+        .export         interpreter_run
+        .exportzp       interpreter_cptr
+        .export         compiled_code_lo, compiled_code_hi
         lda     #<bytecode_start
 ::compiled_code_lo = * - 1
         ldx     #>bytecode_start
@@ -131,17 +135,11 @@ start:
 
         ; Main interpreter call
         ;  AX : address of code start
-.proc   interpreter_run
+interpreter_run:
 
         ; Init code pointer
         sta     cptr
         stx     cptr+1
-
-.ifdef FB_MC
-        ; Initialize the integer stack pointer before clear_data so that
-        ; the memory-error path can use the normal print-string routine.
-        lda     #STACK_SIZE
-        sta     sptr
 .endif
 
         ; Get memory for all variables and clear the values
@@ -183,10 +181,9 @@ start:
         stx     saved_cpu_stack
 
         ; Init stack-pointer
-.ifndef FB_MC
-        lda     #STACK_SIZE
-        sta     sptr
-.endif
+        ldy     #STACK_SIZE
+        sty     sptr
+
 .ifdef FASTBASIC_FP
         .importzp       fptr, FPSTK_SIZE
         lda     #FPSTK_SIZE
@@ -196,15 +193,14 @@ start:
 .ifdef FB_MC
         ; Run the machine-code program with the register contract already
         ; established (Y = sptr).
-        ldy     sptr
-        jmp     bytecode_start
+        .import mc_compiler_start
+        jmp     mc_compiler_start
 ::compiled_entry_lo = * - 2
 ::compiled_entry_hi = * - 1
 .else
         ; Interpret opcodes
         jmp     next_instruction
 .endif
-.endproc
 
         ; Stores AX into stack, at return Y is the stack pointer.
 .proc   pushAX
