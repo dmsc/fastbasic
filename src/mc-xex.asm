@@ -13,7 +13,6 @@
         .importzp       var_count
         .importzp       move_source
         .import         compiled_var_page, compiled_num_vars
-        .import         compiled_code_lo, compiled_code_hi
         .import         compiled_entry_lo, compiled_entry_hi
         .import         __RUNTIME_LOAD__, __INTERP_RUN__, __INTERP_SIZE__
         .import         __CODE_RUN__, __CODE_SIZE__
@@ -70,10 +69,8 @@ xex_patch_runtime:
         lda     var_count
         sta     compiled_num_vars
         lda     mc_code_base
-        sta     compiled_code_lo
         sta     compiled_entry_lo
         lda     mc_code_base+1
-        sta     compiled_code_hi
         sta     compiled_entry_hi
         rts
 

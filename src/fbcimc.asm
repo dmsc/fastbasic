@@ -194,7 +194,13 @@ mc_compiler_start:
 
         jsr     parser_start
 .ifdef MC_FILE_IO
-        jsr     mc_close_input
+        ; Close IOCB #1 without changing the parser result in carry.
+        php
+        lda     #1
+        jsr     EXE_CLOSE
+        lda     #0
+        sta     mc_input_iocb
+        plp
 .endif
         bcc     :+
         jmp     mc_error
@@ -230,13 +236,7 @@ mc_nomem_jmp:
         ; address patching must run before the FOR pass: NUM operands still
         ; hold absolute IR addresses and FOR can move DATA blocks.
         jsr     mc_move_ir_to_top
-        bcc     :+
-        lda     #1
-        sta     mc_gen_err
-        lda     #3
-        sta     mc_err_kind
-        jmp     mc_data_error
-:
+        bcs     move_ir_error
 .ifdef MC_DEBUG_ZERO_CODE
         jsr     mc_debug_zero_code
 .endif
@@ -248,11 +248,12 @@ mc_nomem_jmp:
         ; available for peephole growth.
         jsr     mc_move_ir_to_data_end
         bcc     :+
+move_ir_error:
         lda     #1
         sta     mc_gen_err
         lda     #3
         sta     mc_err_kind
-        jmp     mc_data_error
+        bne     mc_data_error
 :
 .endif
 .ifdef MC_RUN_PASSES
@@ -271,13 +272,7 @@ mc_nomem_jmp:
         ; The passes are done; move the IR/tables to the top so CSTRINGs and
         ; generated code can use all space above the extracted DATA.
         jsr     mc_move_ir_to_top_final
-        bcc     :+
-        lda     #1
-        sta     mc_gen_err
-        lda     #3
-        sta     mc_err_kind
-        jmp     mc_data_error
-:
+        bcs     move_ir_error
         ; CSTRINGs are dead to the peephole now.  Extract them before codegen
         ; so mc_data_len is final when code generation starts.
         jsr     mc_extract_cstrings
@@ -308,7 +303,6 @@ debug_after_passes:
         ldx     #>ok_msg
         jsr     EXE_PRINT_STR
         lda     opos
-        ldx     #0
         jsr     mc_print_dec8
         lda     #<ok_ir
         ldx     #>ok_ir
@@ -326,19 +320,16 @@ debug_after_passes:
         ldx     #>ok_vars
         jsr     EXE_PRINT_STR
         lda     var_count
-        ldx     #0
         jsr     mc_print_dec8
         lda     #<ok_labels
         ldx     #>ok_labels
         jsr     EXE_PRINT_STR
         lda     label_count
-        ldx     #0
         jsr     mc_print_dec8
         lda     #<ok_glabels
         ldx     #>ok_glabels
         jsr     EXE_PRINT_STR
         lda     mc_global_labels
-        ldx     #0
         jsr     mc_print_dec8
         lda     #<ok_refs
         ldx     #>ok_refs
@@ -346,9 +337,7 @@ debug_after_passes:
         lda     mc_ref_count
         ldx     mc_ref_count+1
         jsr     mc_print_dec16
-        lda     #$9B
-        jsr     putc
-        jmp     mc_exit
+        jmp     mc_eol_exit
 .endif
 
 .ifndef MC_FILE_IO
@@ -368,7 +357,7 @@ mc_nomem:
 .ifdef MC_WRITE_XEX
 mc_data_error:
         jsr     mc_write_xex
-        jmp     mc_exit
+        jmp     (DOSVEC)
 .endif
 
 mc_error:
@@ -382,22 +371,20 @@ mc_error:
         ldx     #>err_pos
         jsr     EXE_PRINT_STR
         lda     bmax
-        ldx     #0
         jsr     mc_print_dec8
+mc_eol_exit:
         lda     #$9B
         jsr     putc
 mc_exit:
-        lda     mc_return_stack
-        sta     saved_cpu_stack
-        jmp     EXE_END
+        jmp     (DOSVEC)
 
+; AX -> decimal string -> console, using the runtime's existing formatter.
+mc_print_dec8:
+        ldx     #0
 ; AX -> decimal string -> console, using the runtime's existing formatter.
 mc_print_dec16:
         jsr     EXE_INT_STR
         jmp     EXE_PRINT_STR
-mc_print_dec8:
-        ldx     #0
-        jmp     mc_print_dec16
 
 .ifndef MC_WRITE_XEX
 ok_msg:    .byte 8, "OK opos="
@@ -432,23 +419,6 @@ output_prompt: .byte 18, "Output  File Name "
 file_error_msg:.byte 11, "FILE ERROR", $9B
 press_msg:     .byte 23, "Press any key to exit.", $9B
 
-mc_open_input:
-        lda     #<basic_prompt
-        ldx     #>basic_prompt
-        jsr     mc_get_filename
-        ldy     #OPNIN
-        jmp     mc_open_iocb
-
-; Close IOCB #1 without changing the parser result in carry.
-mc_close_input:
-        php
-        lda     #1
-        jsr     EXE_CLOSE
-        lda     #0
-        sta     mc_input_iocb
-        plp
-        rts
-
 mc_open_output:
         lda     #<output_prompt
         ldx     #>output_prompt
@@ -460,6 +430,13 @@ mc_open_output:
         lda     #0
         sta     IOERROR
         rts
+
+mc_open_input:
+        lda     #<basic_prompt
+        ldx     #>basic_prompt
+        jsr     mc_get_filename
+        ldy     #OPNIN
+        ; Fall through
 
 ; Open the filename in mc_file_name with access mode in Y.
 mc_open_iocb:
@@ -486,14 +463,13 @@ mc_close_output:
         sta     mc_io_error
         lda     #1
         jsr     EXE_CLOSE
-        lda     IOERROR
-        cmp     #1
-        beq     :+
-        sta     mc_io_error
-:       lda     #0
+        lda     #0
         sta     IOCHN
-        lda     mc_io_error
-        cmp     #1
+        ldx     mc_io_error
+        dex
+        bne     mf_io_error_jmp
+        ldx     IOERROR
+        dex
         beq     :+
 mf_io_error_jmp:
         jmp     mc_file_error
@@ -544,24 +520,21 @@ mf_cmd_done:
         ldx     mc_file_str
         jmp     mf_prefix
 
+; CRNAME tail call; tmp1 holds its address.
+mf_crname:
+        jmp     (tmp1)
+
 mf_console:
         lda     #'?'
         jsr     putc
         lda     #' '
         jsr     putc
         jsr     EXE_INPUT_STR
-        lda     IOERROR
-        cmp     #1
+        ldy     IOERROR
+        dey
         bne     mc_file_error
         ldx     mc_file_str
-        cpx     #128
-        bcc     mf_prefix
-        lda     #TRNRCD
-        jmp     mc_file_error
-
-; CRNAME tail call; tmp1 holds its address.
-mf_crname:
-        jmp     (tmp1)
+        bmi     mc_file_error
 
 ; Add D: unless the name already has a device colon in position 2 or 3.
 ; X is the counted-string length; finish with the EOL required by CIO OPEN.
