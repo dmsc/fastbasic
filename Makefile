@@ -447,6 +447,8 @@ MC_COMP_CORE_AS_SRC=\
     src/mc-state.asm\
     src/mc-memory.asm
 MC_COMP_XEX_AS_SRC=\
+    src/mc-data.asm\
+    src/mc-layout.asm\
     src/mc-xex.asm
 MC_COMP_CORE_OBJS=$(MC_COMP_CORE_AS_SRC:src/%.asm=build/obj/mc-comp/%.o)
 MC_COMP_XEX_OBJS=$(MC_COMP_XEX_AS_SRC:src/%.asm=build/obj/mc-comp/%.o)
