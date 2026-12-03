@@ -30,10 +30,16 @@ set -eu
 TMP=${TMPDIR:-/tmp}/fastbasic-mc-tokens.$$
 trap 'rm -f "$TMP".*' EXIT HUP INT TERM
 
-# Template table from mcode.cc plus the special emitter cases.
+# Template table from mcode.cc plus the special emitter cases.  The generated
+# codegen header knows the exact kind of every MC token, including templates
+# that do not appear in mcode.cc.
 {
     sed -n 's/^ *{"\([A-Z0-9_]*\)".*/\1/p' src/compiler/mcode.cc
     printf '%s\n' CSTRING USR_ADDR USR_CALL FLOAT EQ_BYTE
+    if [ -f build/gen/atari-int/mc-codegen.h ]; then
+        sed -n 's/.*"\([A-Z0-9_]*\)", MC_CG_\(TEMPLATE\|ACTION\|EMPTY\),.*/\1/p' \
+            build/gen/atari-int/mc-codegen.h
+    fi
 } | sort -u > "$TMP.templated"
 
 fail=0
