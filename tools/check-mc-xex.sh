@@ -384,7 +384,7 @@ run_case highlabels70 "$highlabel_src" "$highlabel_expect"
 
 code_overflow_src=
 i=0
-while [ "$i" -lt 700 ]; do
+while [ "$i" -lt 2000 ]; do
     code_overflow_src="${code_overflow_src}? 1
 "
     i=$((i + 1))
