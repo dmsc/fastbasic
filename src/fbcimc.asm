@@ -65,9 +65,6 @@ MC_FINAL_DELTA = MC_FINAL_DATA - bytecode_start
 ; Heap scratch below the moved IR: one code-offset word per label.
 MC_LABEL_SIZE  = 512
 
-MC_PMGBASE  = $A03D
-MC_PMGMODE  = MC_PMGBASE + 1
-
 .assert bytecode_start = __CODE_RUN__, lderror, "bytecode_start must start CODE"
 .assert __MCTPL_RUN__ + __MCTPL_SIZE__ <= __MCGEN_RUN__, lderror, "MCGEN must follow MCTPL"
 .assert __MCGEN_RUN__ + __MCGEN_SIZE__ <= __BSS_RUN__, lderror, "BSS must follow MCGEN"
@@ -86,8 +83,6 @@ MC_PMGMODE  = MC_PMGBASE + 1
         .import         EXE_GRAPHICS, EXE_GET, EXE_BGET, EXE_BPUT, EXE_POSITION
         .import         EXE_DRAWTO
         .import         alloc_array
-        .import         pmgbase_addr_lo, pmgbase_addr_hi
-        .import         pmgmode_addr_lo, pmgmode_addr_hi
         .import         stack_l, stack_h
         .import         mc_tok_tab_l, mc_tok_tab_h
         .importzp       TOK_USR_ADDR, TOK_USR_CALL
@@ -2789,18 +2784,10 @@ xex_write_header:
 ; Apply the output-only runtime values once, before the main chunk is copied.
 ; The patched routines are not used again by the compiler after codegen.
 xex_patch_runtime:
-        .assert (>MC_PMGBASE) = (>MC_PMGMODE), error, "P/M page differs"
         lda     mc_heap_page
         sta     compiled_var_page
         lda     var_count
         sta     compiled_num_vars
-        lda     #<MC_PMGBASE
-        sta     pmgbase_addr_lo
-        lda     #<MC_PMGMODE
-        sta     pmgmode_addr_lo
-        lda     #>MC_PMGBASE
-        sta     pmgbase_addr_hi
-        sta     pmgmode_addr_hi
         lda     mc_code_base
         sta     compiled_code_lo
         sta     compiled_entry_lo

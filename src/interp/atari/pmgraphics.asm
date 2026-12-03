@@ -29,8 +29,6 @@
 
 .include "mc.inc"
         .export         PMGBASE, PMGMODE
-        .export         pmgbase_addr_lo, pmgbase_addr_hi
-        .export         pmgmode_addr_lo, pmgmode_addr_hi
         .import         err_nomem
         .importzp       array_ptr, next_instruction
 
@@ -88,11 +86,6 @@ pmgmode_store:
         NEXT_LDY
 .endproc
 
-pmgbase_addr_lo = EXE_PMGRAPHICS::mem_ok + 1
-pmgbase_addr_hi = EXE_PMGRAPHICS::mem_ok + 2
-pmgmode_addr_lo = EXE_PMGRAPHICS::pmgmode_store + 1
-pmgmode_addr_hi = EXE_PMGRAPHICS::pmgmode_store + 2
-
 mask_tab:
         .byte       $f8,$fc     ; next is 0 from table bellow
 pmg_dmactl_tab:
@@ -100,7 +93,11 @@ pmg_dmactl_tab:
 pmgmode_tab:
         .byte       $80,$40
 
+; In MC builds this must live in RUNTIME; the generated code cannot use the
+; compiler's BSS.
+.ifndef FB_MC
         .bss
+.endif
 pmgbase:
         .byte 0
 pmgmode:
