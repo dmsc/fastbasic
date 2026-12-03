@@ -431,7 +431,7 @@ MC_INT_OBJS=$(MC_INT_AS_SRC:src/%.asm=build/obj/mc-int/%.o)
 MC_FP_OBJS=$(MC_FP_AS_SRC:src/%.asm=build/obj/mc-fp/%.o)
 
 # Atari-hosted MC compiler front end objects
-MC_COMP_AS_SRC=\
+MC_COMP_CORE_AS_SRC=\
     src/mc-start.asm\
     src/fbcimc.asm\
     src/parse.asm\
@@ -446,14 +446,20 @@ MC_COMP_AS_SRC=\
     src/mc-for.asm\
     src/mc-state.asm\
     src/mc-memory.asm
-MC_COMP_OBJS=$(MC_COMP_AS_SRC:src/%.asm=build/obj/mc-comp/%.o)
-MC_COMP_FP_OBJS=$(MC_COMP_AS_SRC:src/%.asm=build/obj/mc-comp-fp/%.o)
-MC_COMP_DUMP_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-dump.o)
-MC_COMP_DUMPFULL_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-dumpfull.o)
-MC_COMP_XEXTEST_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-xextest.o)
-MC_COMP_PARSE_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-parse.o)
-MC_COMP_ZEROCODE_OBJS=$(MC_COMP_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-zerocode.o)
-MC_COMP_FP_ZEROCODE_OBJS=$(MC_COMP_FP_OBJS:build/obj/mc-comp-fp/fbcimc.o=build/obj/mc-comp-fp/fbcimc-zerocode.o)
+MC_COMP_XEX_AS_SRC=\
+    src/mc-xex.asm
+MC_COMP_CORE_OBJS=$(MC_COMP_CORE_AS_SRC:src/%.asm=build/obj/mc-comp/%.o)
+MC_COMP_XEX_OBJS=$(MC_COMP_XEX_AS_SRC:src/%.asm=build/obj/mc-comp/%.o)
+MC_COMP_OBJS=$(MC_COMP_CORE_OBJS) $(MC_COMP_XEX_OBJS)
+MC_COMP_FP_CORE_OBJS=$(MC_COMP_CORE_AS_SRC:src/%.asm=build/obj/mc-comp-fp/%.o)
+MC_COMP_FP_XEX_OBJS=$(MC_COMP_XEX_AS_SRC:src/%.asm=build/obj/mc-comp-fp/%.o)
+MC_COMP_FP_OBJS=$(MC_COMP_FP_CORE_OBJS) $(MC_COMP_FP_XEX_OBJS)
+MC_COMP_DUMP_OBJS=$(MC_COMP_CORE_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-dump.o)
+MC_COMP_DUMPFULL_OBJS=$(MC_COMP_CORE_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-dumpfull.o)
+MC_COMP_XEXTEST_OBJS=$(MC_COMP_CORE_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-xextest.o) $(MC_COMP_XEX_OBJS)
+MC_COMP_PARSE_OBJS=$(MC_COMP_CORE_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-parse.o)
+MC_COMP_ZEROCODE_OBJS=$(MC_COMP_CORE_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-zerocode.o) $(MC_COMP_XEX_OBJS)
+MC_COMP_FP_ZEROCODE_OBJS=$(MC_COMP_FP_CORE_OBJS:build/obj/mc-comp-fp/fbcimc.o=build/obj/mc-comp-fp/fbcimc-zerocode.o) $(MC_COMP_FP_XEX_OBJS)
 MC_DEBUG_AS_SRC=\
     src/mc-debug.asm\
     src/mc-dumpir.asm\

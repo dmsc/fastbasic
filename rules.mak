@@ -466,6 +466,15 @@ build/obj/mc-comp-fp/%.o: src/%.asm | build/obj/mc-comp-fp $(CA65_HOST)
 	$(ECHO) "Assembly FP MC compiler $<"
 	$(Q)$(CA65_HOST) $(CA65_MC_FP_FLAGS) -l $(@:.o=.lst) -o $@ $<
 
+# XEX-only compiler modules need the output-file interface.
+$(MC_COMP_XEX_OBJS): build/obj/mc-comp/%.o: src/%.asm | build/obj/mc-comp $(CA65_HOST)
+	$(ECHO) "Assembly MC compiler (XEX) $<"
+	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_WRITE_XEX -D MC_FILE_IO -D MC_RUN_PASSES=1 -l $(@:.o=.lst) -o $@ $<
+
+$(MC_COMP_FP_XEX_OBJS): build/obj/mc-comp-fp/%.o: src/%.asm | build/obj/mc-comp-fp $(CA65_HOST)
+	$(ECHO) "Assembly FP MC compiler (XEX) $<"
+	$(Q)$(CA65_HOST) $(CA65_MC_FP_FLAGS) -D MC_WRITE_XEX -D MC_FILE_IO -D MC_RUN_PASSES=1 -l $(@:.o=.lst) -o $@ $<
+
 build/obj/mc-debug-dump/%.o: src/%.asm | build/obj/mc-debug-dump $(CA65_HOST)
 	$(ECHO) "Assembly MC compact debug $<"
 	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_DEBUG -D MC_DUMP_IR -l $(@:.o=.lst) -o $@ $<
