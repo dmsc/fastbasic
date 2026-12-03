@@ -444,6 +444,7 @@ MC_COMP_CORE_AS_SRC=\
     src/mc-const.asm\
     src/mc-saddr.asm\
     src/mc-for.asm\
+    src/mc-labels.asm\
     src/mc-state.asm\
     src/mc-memory.asm
 MC_COMP_XEX_AS_SRC=\
