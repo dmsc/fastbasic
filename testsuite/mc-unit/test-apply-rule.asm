@@ -10,6 +10,7 @@ mc_m_start = end_ptr
         .importzp       TOK_NUM, TOK_0, TOK_1, TOK_END
         .importzp       tmp1
         .import         __HEAP_RUN__
+        .import         mc_ir_page
         .include        "mc-unit.inc"
 
         .segment "RUNTIME"
@@ -29,6 +30,8 @@ mc_test_start:
 ; Initial layout:
 ; IR 0..7, targets 8..16, refs 17..22, order 23..25, end 26.
 setup_state:
+        lda     #>__HEAP_RUN__
+        sta     mc_ir_page
         lda     #TOK_NUM
         sta     __HEAP_RUN__
         lda     #$11
