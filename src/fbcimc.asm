@@ -62,10 +62,8 @@
 MC_FINAL_DATA  = __DATA_RUN__ + __DATA_SIZE__
 MC_FINAL_DELTA = MC_FINAL_DATA - bytecode_start
 
-; Heap scratch below the moved IR: label table and fix list.
+; Heap scratch below the moved IR: one code-offset word per label.
 MC_LABEL_SIZE  = 512
-MC_FIX_SIZE    = 768
-MC_SCRATCH_PAGES = 5
 
 MC_PMGBASE  = $A03D
 MC_PMGMODE  = MC_PMGBASE + 1
@@ -77,7 +75,7 @@ MC_PMGMODE  = MC_PMGBASE + 1
 .assert __CODE_RUN__ + __CODE_SIZE__ <= __HEAP_RUN__, lderror, "HEAP must follow CODE"
 .assert __HEAP_RUN__ >= __BSS_RUN__ + __BSS_SIZE__, lderror, "HEAP overlaps BSS"
 .assert <__HEAP_RUN__ = 0, lderror, "IR heap must be page aligned"
-.assert MC_LABEL_SIZE + MC_FIX_SIZE = MC_SCRATCH_PAGES * 256, lderror, "heap scratch size mismatch"
+.assert <MC_LABEL_SIZE = 0, lderror, "label scratch must be page aligned"
         .import         EXE_PRINT_TAB, EXE_PRINT_RTAB
         .import         EXE_MUL, EXE_DIV, EXE_MOD
         .import         EXE_COPY_STR, EXE_CAT_STR, EXE_CHR, EXE_CMP_STR, EXE_STR_IDX
@@ -214,7 +212,7 @@ mc_code_base:   .res    2
 mc_code_end:    .res    2
 mc_out_max:     .res    2
 mc_label_code:  .res    2
-mc_fix_list:    .res    2
+
 mc_ir_delta_pages: .res 1
 mc_final_pass:  .res    1
 mc_cstr_start:  .res    2
@@ -227,7 +225,6 @@ mc_data_orig_len: .res  2
 mc_reloc_idx:   .res    1
 ; Current CSTRING offset in the extracted data area; advanced in IR order.
 mc_str_addr:    .res    2
-mc_fix_count:   .res    2
 mc_repl_arg:    .res    1
 mc_err_kind:    .res    1
 mc_src_lo:      .res    1
@@ -344,6 +341,16 @@ mc_nomem_jmp:
         lda     mc_gen_err
         bne     mc_data_error
         jsr     mc_patch_data
+        ; Put the IR just after the extracted DATA; the space above it is
+        ; available for peephole growth.
+        jsr     mc_move_ir_to_data_end
+        bcc     :+
+        lda     #1
+        sta     mc_gen_err
+        lda     #3
+        sta     mc_err_kind
+        jmp     mc_data_error
+:
 .endif
 .ifdef MC_RUN_PASSES
         jsr     mc_const_prop
@@ -358,6 +365,16 @@ mc_nomem_jmp:
         jsr     mc_remove_unused_labels
 
 .ifdef MC_WRITE_XEX
+        ; The passes are done; move the IR/tables to the top so CSTRINGs and
+        ; generated code can use all space above the extracted DATA.
+        jsr     mc_move_ir_to_top_final
+        bcc     :+
+        lda     #1
+        sta     mc_gen_err
+        lda     #3
+        sta     mc_err_kind
+        jmp     mc_data_error
+:
         ; CSTRINGs are dead to the peephole now.  Extract them before codegen
         ; so mc_data_len is final when code generation starts.
         jsr     mc_extract_cstrings
@@ -2213,8 +2230,6 @@ mc_gen_code:
         lda     #0
         sta     mc_gen_err
         sta     mc_err_kind
-        sta     mc_fix_count
-        sta     mc_fix_count+1
         lda     mc_cstr_start
         sta     mc_str_addr
         lda     mc_cstr_start+1
@@ -2235,6 +2250,12 @@ mc_gen_code:
         jsr     mc_emit_code
         jsr     mc_emit_code
         jsr     mc_emit_code
+        ; Pass 1 starts from unknown labels and records their offsets.  Pass 2
+        ; reuses those offsets so forward references can be emitted directly.
+        ; Both passes emit the same number of bytes for every item; only
+        ; operand values differ.
+        lda     mc_final_pass
+        bne     mc_gen_init_done
         ldx     #0
 mc_gen_init_loop:
         cpx     label_count
@@ -2378,54 +2399,36 @@ mc_var_addr:
         sta     tmp2
         rts
 
-; Emit an absolute opcode at tmp1/tmp2 + offset A.
+; Emit a 2-byte label address.  Input: A = label number.  Pass 1 only
+; measures the code; pass 2 uses the offsets collected by pass 1, so no fixup
+; list is needed.
 mc_add_fix:
         tax
-        lda     mc_fix_count+1
-        bne     mc_fix_overflow
-        ; tmp1 = mc_fix_list + count * 3
-        lda     mc_fix_count
-        sta     tmp1
-        lda     mc_fix_count+1
-        sta     tmp1+1
-        asl     tmp1
-        rol     tmp1+1
-        clc
-        lda     tmp1
-        adc     mc_fix_count
-        sta     tmp1
-        lda     tmp1+1
-        adc     mc_fix_count+1
-        sta     tmp1+1
-        clc
-        lda     mc_fix_list
-        adc     tmp1
-        sta     tmp1
-        lda     mc_fix_list+1
-        adc     tmp1+1
-        sta     tmp1+1
-        ; Store the absolute staging address to patch.
-        ldy     #0
-        lda     mc_code_ptr
-        sta     (tmp1),y
-        iny
-        lda     mc_code_ptr+1
-        sta     (tmp1),y
-        iny
-        txa
-        sta     (tmp1),y
-        inc     mc_fix_count
-        bne     :+
-        inc     mc_fix_count+1
-:       lda     #0
+        lda     mc_final_pass
+        bne     add_fix_final
+        lda     #0
         jsr     mc_emit_code
         jmp     mc_emit_code
-mc_fix_overflow:
+add_fix_final:
+        txa
+        jsr     mc_label_code_ptr
+        ldy     #0
+        lda     (tmp1),y
+        sta     tmp2
+        iny
+        lda     (tmp1),y
+        sta     tmp3
+        and     tmp2
+        cmp     #$FF
+        bne     :+
         lda     #1
         sta     mc_gen_err
-        lda     #5
         sta     mc_err_kind
         rts
+:       lda     tmp2
+        jsr     mc_emit_code
+        lda     tmp3
+        jmp     mc_emit_code
 
 mc_gen_label:
         lda     mc_w_label
@@ -2442,64 +2445,6 @@ mc_gen_label:
         adc     #>MC_FINAL_DELTA
         sta     (tmp1),y
         jmp     mc_gen_next
-
-mc_gen_resolve:
-        lda     mc_fix_list
-        sta     move_source
-        lda     mc_fix_list+1
-        sta     move_source+1
-mc_gen_res_loop:
-        lda     mc_fix_count
-        ora     mc_fix_count+1
-        beq     mc_gen_res_done
-        ldy     #0
-        lda     (move_source),y
-        sta     move_dest
-        iny
-        lda     (move_source),y
-        sta     move_dest+1
-        iny
-        lda     (move_source),y
-        jsr     mc_label_code_ptr
-        ldy     #1
-        lda     (tmp1),y
-        cmp     #$FF
-        bne     :+
-        dey
-        lda     (tmp1),y
-        cmp     #$FF
-        beq     mc_gen_res_bad
-        iny
-:       ldy     #0
-        lda     (tmp1),y
-        sta     tmp2
-        iny
-        lda     (tmp1),y
-        sta     tmp3
-        ldy     #0
-        lda     tmp2
-        sta     (move_dest),y
-        iny
-        lda     tmp3
-        sta     (move_dest),y
-        ; Advance the fix-list pointer by one three-byte entry.
-        lda     move_source
-        adc     #3
-        sta     move_source
-        lda     move_source+1
-        adc     #0
-        sta     move_source+1
-        lda     mc_fix_count
-        bne     :+
-        dec     mc_fix_count+1
-:       dec     mc_fix_count
-        jmp     mc_gen_res_loop
-mc_gen_res_bad:
-        lda     #1
-        sta     mc_gen_err
-        sta     mc_err_kind
-mc_gen_res_done:
-        rts
 
 mc_gen_cstring:
         ; Address of the pre-extracted string after the runtime.
@@ -2535,10 +2480,7 @@ mc_gen_next:
         jsr     mc_walk_next
         jmp     mc_gen_loop
 mc_gen_done:
-        lda     mc_gen_err
-        bne     :+
-        jsr     mc_gen_resolve
-:       rts
+        rts
 
 ; Move the IR and retained tables to a page-aligned top of RAM.  The space
 ; between CODE and the moved IR becomes the DATA/CSTRING/code output buffer.
@@ -2559,34 +2501,12 @@ mc_move_ir_to_top:
         bcc     mc_ir_fail
         cmp     #>(__HEAP_RUN__ + 1)
         bcc     mc_ir_fail
-        jmp     mc_ir_checks
+        jsr     mc_setup_scratch
+        bcs     mc_ir_fail
+        jmp     mc_ir_ready
 mc_ir_fail:
         jmp     mc_ir_no_room
-mc_ir_checks:
-        ; Reserve the heap scratch below the moved IR.
-        sec
-        sbc     #MC_SCRATCH_PAGES
-        cmp     #>bytecode_start
-        bcc     mc_ir_fail
-        beq     mc_ir_fail
-        sta     mc_label_code+1
-        clc
-        adc     #2
-        sta     mc_fix_list+1
-        lda     mc_label_code+1
-        sta     mc_code_end+1
-        lda     #0
-        sta     mc_label_code
-        sta     mc_fix_list
-        sta     mc_code_end
-        ; Maximum DATA/CString offset below the scratch.
-        sec
-        lda     #0
-        sbc     #<bytecode_start
-        sta     mc_out_max
-        lda     mc_label_code+1
-        sbc     #>bytecode_start
-        sta     mc_out_max+1
+mc_ir_ready:
 
         lda     #<__HEAP_RUN__
         sta     move_source
@@ -2636,6 +2556,179 @@ adj_ir_reloc_done:
         sta     mc_tables_end+1
         clc
         rts
+
+; Configure the label scratch below the current IR page and the maximum
+; DATA/CSTRING offset.  The code buffer ends where the label table starts.
+; The fix list is no longer used: pass 1 only measures code and pass 2 resolves
+; labels directly from the offsets collected by pass 1.
+; Returns carry set when the scratch overlaps CODE.
+mc_setup_scratch:
+        lda     mc_ir_page
+        sec
+        sbc     #>MC_LABEL_SIZE
+        cmp     #>bytecode_start
+        bcc     mc_setup_fail
+        beq     mc_setup_fail
+        sta     mc_label_code+1
+        sta     mc_code_end+1
+        lda     #0
+        sta     mc_label_code
+        sta     mc_code_end
+        sec
+        lda     #0
+        sbc     #<bytecode_start
+        sta     mc_out_max
+        lda     mc_label_code+1
+        sbc     #>bytecode_start
+        sta     mc_out_max+1
+        clc
+        rts
+mc_setup_fail:
+        sec
+        rts
+
+; Move the IR and tables to page A.  Only page-aligned high bytes change.
+; The relocation list is already consumed by P2, so it is not adjusted.
+mc_move_ir_to_page:
+        sta     mc_ir_delta_pages
+        cmp     mc_ir_page
+        beq     move_page_done
+        bcc     move_page_down
+
+        lda     mc_tables_end
+        sta     mc_data_copy_len
+        sec
+        lda     mc_tables_end+1
+        sbc     mc_ir_page
+        sta     mc_data_copy_len+1
+        lda     #0
+        sta     move_source
+        lda     mc_ir_page
+        sta     move_source+1
+        lda     #0
+        sta     move_dest
+        lda     mc_ir_delta_pages
+        sta     move_dest+1
+        lda     mc_data_copy_len
+        ldx     mc_data_copy_len+1
+        jsr     move_up
+        lda     mc_ir_delta_pages
+        sec
+        sbc     mc_ir_page
+        sta     tmp1
+        ldy     #6
+move_page_up_loop:
+        lda     mc_ir_end+1,y
+        clc
+        adc     tmp1
+        sta     mc_ir_end+1,y
+        dey
+        dey
+        bpl     move_page_up_loop
+        lda     mc_ir_delta_pages
+        sta     mc_ir_page
+move_page_done:
+        clc
+        rts
+
+move_page_down:
+        lda     mc_tables_end
+        sta     mc_data_copy_len
+        sec
+        lda     mc_tables_end+1
+        sbc     mc_ir_page
+        sta     mc_data_copy_len+1
+        lda     #0
+        sta     move_source
+        lda     mc_ir_page
+        sta     move_source+1
+        lda     #0
+        sta     move_dest
+        lda     mc_ir_delta_pages
+        sta     move_dest+1
+        lda     mc_data_copy_len
+        ldx     mc_data_copy_len+1
+        jsr     move_dwn
+        lda     mc_ir_page
+        sec
+        sbc     mc_ir_delta_pages
+        sta     tmp1
+        ldy     #6
+move_page_down_loop:
+        lda     mc_ir_end+1,y
+        sec
+        sbc     tmp1
+        sta     mc_ir_end+1,y
+        dey
+        dey
+        bpl     move_page_down_loop
+        lda     mc_ir_delta_pages
+        sta     mc_ir_page
+        clc
+        rts
+
+; Move the IR to the first page after the already extracted DATA.  This keeps
+; the IR above the DATA even for large blocks and leaves all remaining memory
+; above it free for peephole growth.  The compiler's CODE segment below is
+; dead by now, so the IR can use that space.
+mc_move_ir_to_data_end:
+        clc
+        lda     #<bytecode_start
+        adc     mc_data_len
+        sta     tmp1
+        lda     #>bytecode_start
+        adc     mc_data_len+1
+        sta     tmp2
+        lda     tmp1
+        beq     :+
+        inc     tmp2
+:
+        ; Reject a block that would reach or exceed MEMTOP.
+        lda     mc_tables_end
+        sta     mc_data_copy_len
+        sec
+        lda     mc_tables_end+1
+        sbc     mc_ir_page
+        sta     mc_data_copy_len+1
+        lda     tmp2
+        clc
+        adc     mc_data_copy_len+1
+        bcs     mc_data_end_fail
+        cmp     MEMTOP+1
+        bcs     mc_data_end_fail
+        lda     tmp2
+        jsr     mc_move_ir_to_page
+        clc
+        rts
+mc_data_end_fail:
+        sec
+        rts
+
+; Move the IR and tables to the real top of RAM and re-create the scratch
+; layout used by CSTRING extraction and code generation.
+mc_move_ir_to_top_final:
+        lda     mc_tables_end
+        sta     mc_data_copy_len
+        sec
+        lda     mc_tables_end+1
+        sbc     mc_ir_page
+        sta     mc_data_copy_len+1
+        sec
+        lda     MEMTOP
+        sbc     mc_data_copy_len
+        lda     MEMTOP+1
+        sbc     mc_data_copy_len+1
+        bcc     mc_top_final_fail
+        jsr     mc_move_ir_to_page
+        jsr     mc_setup_scratch
+        bcc     mc_top_final_ok
+mc_top_final_fail:
+        sec
+        rts
+mc_top_final_ok:
+        clc
+        rts
+
 mc_ir_no_room:
         sec
         rts
