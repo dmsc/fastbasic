@@ -1,0 +1,6 @@
+Name: MC FOR loop uses specialized code
+Test: run-cross int mc
+Max-Cycles: 100000000
+Max-Cycles-MC: 1500000
+Output:
+20001

@@ -1058,6 +1058,8 @@ int fbtest(const char *fname)
      *   ERROR: The expected error from compiler (optional)
      *   MAX-CYCLES: The maximum number of cycles to wait for program termination.
      *               (if not given, use 20_000_000.
+     *   MAX-CYCLES-MC: The maximum number of cycles for the native MC run.
+     *                  (if not given, use MAX-CYCLES.)
      *   INPUT:
      *   Optional input, up to a line with only a '.'.
      *   OUTPUT:
@@ -1088,6 +1090,7 @@ int fbtest(const char *fname)
     int error_pos_line = 0, error_pos_column = 0;
     int test = 0, n = 0, line = 0;
     uint64_t max_cycles = 20000000;
+    uint64_t max_cycles_mc = 0;
     char lbuf[256];
     while ( 0 != fgets(lbuf, sizeof(lbuf)-1, f) )
     {
@@ -1159,6 +1162,18 @@ int fbtest(const char *fname)
             if( errno == ERANGE || (*ep != 0 && *ep != ' ' && *ep != '\t') )
             {
                 fprintf(stderr, "%s:%d: error, invalid value for max-cycles '%s'\n",
+                        fname, line, buf);
+                return -1;
+            }
+        }
+        else if (!strcasecmp(key, "max-cycles-mc"))
+        {
+            char *ep = 0;
+            errno = 0;
+            max_cycles_mc = strtoul(buf, &ep, 0);
+            if( errno == ERANGE || (*ep != 0 && *ep != ' ' && *ep != '\t') )
+            {
+                fprintf(stderr, "%s:%d: error, invalid value for max-cycles-mc '%s'\n",
                         fname, line, buf);
                 return -1;
             }
@@ -1404,6 +1419,8 @@ int fbtest(const char *fname)
 
     if (mc_mode)
         max_cycles *= mc_cycles_factor;
+    if (!max_cycles_mc)
+        max_cycles_mc = max_cycles;
 
     // Check test specs
     if (!test)
@@ -1789,7 +1806,7 @@ int fbtest(const char *fname)
             {
                 if (verbose)
                     fprintf(stderr, "%s: run int MC native\n", fname);
-                if (run_test_xex(mcname, input_buf, expected_out, max_cycles, 0) ||
+                if (run_test_xex(mcname, input_buf, expected_out, max_cycles_mc, 0) ||
                     check_test_files(fname, output_dir, checks, nchecks, exists, nexists))
                 {
                     atari_mc = saved_atari_mc;
@@ -1814,7 +1831,7 @@ int fbtest(const char *fname)
             {
                 if (verbose)
                     fprintf(stderr, "%s: run fp MC native\n", fname);
-                if (run_test_xex(mcname, input_buf, expected_out, max_cycles, 0) ||
+                if (run_test_xex(mcname, input_buf, expected_out, max_cycles_mc, 0) ||
                     check_test_files(fname, output_dir, checks, nchecks, exists, nexists))
                 {
                     atari_mc = saved_atari_mc;
