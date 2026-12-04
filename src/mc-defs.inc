@@ -15,9 +15,6 @@ MC_FINAL_DELTA = MC_FINAL_DATA - bytecode_start
 ; Heap scratch below the moved IR: one code-offset word per label.
 MC_LABEL_SIZE  = 512
 
-; XEX writer chunk counter.
-mc_xex_left = tmp1
-
         .include        "mc-scratch.inc"
 
 ; After parsing, the low scratch area holds the E_LABEL relocation list

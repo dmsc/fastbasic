@@ -24,8 +24,8 @@
         .importzp       mc_w_label
         .importzp       tmp1, tmp2, tmp3, move_source, move_dest
 
-        .export         mc_emit_code, mc_emit_code_addr, mc_emit_template
-        .export         mc_label_code_ptr, mc_code_operand, mc_code_addr
+        .export         mc_emit_code, mc_emit_code_2, mc_emit_template
+        .export         mc_label_code_ptr, mc_code_operand
         .export         mc_repl_byte, mc_repl_lo, mc_repl_hi, mc_repl_word
         .export         mc_repl_lo_reloc, mc_repl_hi_reloc, mc_repl_word_reloc
         .export         mc_repl_label
@@ -37,13 +37,9 @@
 
         .segment "MCGEN"
 
-; Temporary Phase 5 bring-up: compile the small supported token subset into a
-; runnable XEX.  The runtime image is copied from the compiler at the same
-; output addresses; the program code is expanded in the IR heap and loaded at
-; mc_code_base.
-;
-; Supported IR: END, NUM, BYTE, 0, 1, INT_STR, PRINT_STR, BYTE_PUT.
-; Other tokens are reported as unsupported.
+mc_emit_code_2:
+        jsr     mc_emit_code
+        txa
 
 mc_emit_code:
         pha
@@ -85,7 +81,7 @@ mc_label_code_ptr:
         lda     #0
         rol
         sta     tmp2
-        clc
+        ;clc    C=0 from above
         lda     mc_label_code
         adc     tmp1
         sta     tmp1
@@ -98,24 +94,6 @@ mc_code_operand:
         tay
         lda     (mc_w_ptr),y
         rts
-
-; A = offset after mc_code_base.  Returns low in A and high in X.
-mc_code_addr:
-        clc
-        adc     mc_code_base
-        pha
-        lda     mc_code_base+1
-        adc     #0
-        tax
-        pla
-        rts
-
-; Emit both bytes of a relocated code address.
-mc_emit_code_addr:
-        jsr     mc_code_addr
-        jsr     mc_emit_code
-        txa
-        jmp     mc_emit_code
 
 ; Emit a template.  A/X = address; the first byte is the data length and the
 ; following bytes are emitted in order.
@@ -168,23 +146,17 @@ mc_tpl_next_byte:
 mc_repl_byte:
 mc_repl_lo:
         lda     mc_repl_arg
-        jsr     mc_code_operand
-        jmp     mc_emit_code
-
-mc_repl_hi:
-        lda     mc_repl_arg
-        clc
-        adc     #1
-        jsr     mc_code_operand
-        jmp     mc_emit_code
+        jmp     mc_emit_code_operand
 
 mc_repl_word:
+        lda     mc_repl_arg
+        jsr     mc_emit_code_operand
+
+mc_repl_hi:
         ldx     mc_repl_arg
-        txa
-        jsr     mc_code_operand
-        jsr     mc_emit_code
         inx
         txa
+mc_emit_code_operand:
         jsr     mc_code_operand
         jmp     mc_emit_code
 
@@ -211,9 +183,8 @@ mc_repl_hi_reloc:
 mc_repl_word_reloc:
         jsr     mc_repl_read_word
         lda     tmp2
-        jsr     mc_emit_code
-        lda     tmp3
-        jmp     mc_emit_code
+        ldx     tmp3
+        jmp     mc_emit_code_2
 
 mc_repl_label:
         ; Label operands are stored as a number with an explicitly zero high

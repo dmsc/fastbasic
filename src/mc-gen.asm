@@ -22,8 +22,8 @@
         .importzp       mc_w_tok, mc_w_ptr
         .importzp       mc_w_label
         .importzp       tmp1, tmp2, tmp3, move_source, move_dest
-        .import         mc_emit_code, mc_emit_code_addr, mc_emit_template
-        .import         mc_label_code_ptr, mc_code_operand, mc_code_addr
+        .import         mc_emit_code, mc_emit_code_2, mc_emit_template
+        .import         mc_label_code_ptr, mc_code_operand
         .import         mc_err_too_large
 
         .export         mc_gen_code, mc_finish_layout, mc_gen_cstring
@@ -123,13 +123,11 @@ mc_gen_usr_addr:
         ; after the routine pops its arguments, RTS returns here and jumps to
         ; the continuation.
         lda     #$85            ; STA zp
-        jsr     mc_emit_code
-        lda     #<usr_vec
-        jsr     mc_emit_code
+        ldx     #<usr_vec
+        jsr     mc_emit_code_2
         lda     #$86            ; STX zp
-        jsr     mc_emit_code
-        lda     #<(usr_vec+1)
-        jsr     mc_emit_code
+        ldx     #<(usr_vec+1)
+        jsr     mc_emit_code_2
         ; JSR target = this instruction + 6 (the JSR and the JMP below).
         clc
         lda     mc_code_ptr
@@ -139,21 +137,18 @@ mc_gen_usr_addr:
         adc     #>(MC_FINAL_DELTA + 6)
         sta     tmp2
         lda     #$20            ; JSR abs
-        jsr     mc_emit_code
-        lda     tmp1
-        jsr     mc_emit_code
+        ldx     tmp1
+        jsr     mc_emit_code_2
         lda     tmp2
-        jsr     mc_emit_code
-        lda     #$4C            ; JMP abs, patched at USR_CALL
-        jsr     mc_emit_code
+        ldx     #$4C            ; JMP abs, patched at USR_CALL
+        jsr     mc_emit_code_2
         lda     mc_code_ptr
         sta     mc_usr_fix_lo
         lda     mc_code_ptr+1
         sta     mc_usr_fix_hi
         lda     #0
-        jsr     mc_emit_code
-        lda     #0
-        jsr     mc_emit_code
+        tax
+        jsr     mc_emit_code_2
         jmp     mc_gen_next
 mc_gen_usr_call:
         ; Call the routine through usr_vec.  The continuation starts right
@@ -161,9 +156,8 @@ mc_gen_usr_call:
         lda     #$6C            ; JMP (abs)
         jsr     mc_emit_code
         lda     #<usr_vec
-        jsr     mc_emit_code
-        lda     #>usr_vec
-        jsr     mc_emit_code
+        ldx     #>usr_vec
+        jsr     mc_emit_code_2
         lda     mc_gen_err
         bne     mc_gen_usr_call_done
         ; Patch the JMP emitted by USR_ADDR.  The continuation is the next
@@ -187,9 +181,8 @@ mc_gen_usr_call:
         sta     (move_dest),y
 mc_gen_usr_call_done:
         lda     #$A4            ; LDY zp
-        jsr     mc_emit_code
-        lda     #<sptr
-        jsr     mc_emit_code
+        ldx     #<sptr
+        jsr     mc_emit_code_2
         jmp     mc_gen_next
 .ifdef FASTBASIC_FP
 mc_gen_float:
@@ -197,9 +190,8 @@ mc_gen_float:
         lda     #$20
         jsr     mc_emit_code
         lda     #<mc_fp_const
-        jsr     mc_emit_code
-        lda     #>mc_fp_const
-        jsr     mc_emit_code
+        ldx     #>mc_fp_const
+        jsr     mc_emit_code_2
         ldx     #1
 mc_gen_float_loop:
         txa
@@ -227,8 +219,8 @@ mc_add_fix:
         lda     mc_final_pass
         bne     add_fix_final
         lda     #0
-        jsr     mc_emit_code
-        jmp     mc_emit_code
+        tax
+        jmp     mc_emit_code_2
 add_fix_final:
         txa
         jsr     mc_label_code_ptr
@@ -246,9 +238,8 @@ add_fix_final:
         sta     mc_err_kind
         rts
 :       lda     tmp2
-        jsr     mc_emit_code
-        lda     tmp3
-        jmp     mc_emit_code
+        ldx     tmp3
+        jmp     mc_emit_code_2
 
 mc_gen_label:
         lda     mc_w_label
@@ -267,29 +258,29 @@ mc_gen_label:
         jmp     mc_gen_next
 
 mc_gen_cstring:
+
         ; Address of the pre-extracted string after the runtime.
         clc
         lda     #<MC_FINAL_DATA
         adc     mc_str_addr
-        sta     tmp1
-        lda     #>MC_FINAL_DATA
-        adc     mc_str_addr+1
-        sta     tmp2
+        tax
+        php
 
         lda     #$A9
-        jsr     mc_emit_code
-        lda     tmp1
-        jsr     mc_emit_code
+        jsr     mc_emit_code_2
+
+        plp
+        lda     #>MC_FINAL_DATA
+        adc     mc_str_addr+1
+        tax
         lda     #$A2
-        jsr     mc_emit_code
-        lda     tmp2
-        jsr     mc_emit_code
+
+        jsr     mc_emit_code_2
 
         ; Advance by one length byte plus the characters.
         ldy     #1
         lda     (mc_w_ptr),y
-        clc
-        adc     #1
+        sec
         adc     mc_str_addr
         sta     mc_str_addr
         bcc     mc_gen_next
@@ -313,7 +304,6 @@ mc_finish_layout:
         lda     mc_code_ptr+1
         adc     #>MC_FINAL_DELTA
         sta     tmp2
-        lda     tmp2
         sta     mc_heap_page
         lda     tmp1
         beq     :+

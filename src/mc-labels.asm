@@ -84,11 +84,11 @@ mc_convert_labels:
         sta     tmp1
         lda     mem_end+1
         sbc     mc_laddr_start+1
+        lsr
+        ror     tmp1
+        lsr
+        ror     tmp1
         sta     tmp1+1
-        lsr     tmp1+1
-        ror     tmp1
-        lsr     tmp1+1
-        ror     tmp1
 
         ; Reserve capacity for local labels created from the parser's
         ; absolute FOR/IF jump targets.  Label numbers are bytes, so use all
@@ -104,13 +104,11 @@ mc_convert_labels:
         ; target_bytes = label_limit * 3.  Failed syntax rules can leave
         ; extra label names behind, so slots without a target are kept but
         ; marked undefined.
-        lda     mc_label_limit
-        sta     tmp2
         lda     #0
         sta     tmp2+1
-        asl     tmp2
+        lda     mc_label_limit
+        asl
         rol     tmp2+1
-        lda     tmp2
         clc
         adc     mc_label_limit
         sta     mc_target_bytes
@@ -165,13 +163,11 @@ conv_counted:
         adc     #0
         sta     mc_ref_limit+1
         ; total = target_bytes + ref_limit * 3 + label_limit
-        lda     mc_ref_limit
-        sta     tmp2
         lda     mc_ref_limit+1
         sta     tmp2+1
-        asl     tmp2
+        lda     mc_ref_limit
+        asl
         rol     tmp2+1
-        lda     tmp2
         clc
         adc     mc_ref_limit
         sta     tmp2
@@ -263,7 +259,7 @@ conv_scan:
         ldy     #0
         lda     (move_source),y
         sta     tmp3            ; label number
-        ldy     #1
+        iny
         lda     (move_source),y
         cmp     #128
         beq     conv_target
@@ -289,11 +285,12 @@ conv_scan:
         ldy     #0
         lda     tmp3
         sta     (tmp2),y
+
+        tya
         iny
-        lda     #0
         sta     (tmp2),y
 
-        ldy     #0
+        dey
         lda     mc_patch
         sta     (move_dest),y
         iny
@@ -323,25 +320,25 @@ conv_target:
         sta     mc_patch+1
 
         ; target_ptr = target_base + label * 3
-        lda     tmp3
-        sta     tmp2
         lda     #0
         sta     tmp2+1
-        asl     tmp2
+        lda     tmp3
+
+        asl
         rol     tmp2+1
-        lda     tmp2
         clc
         adc     tmp3
-        sta     tmp2
+        tax
+
         lda     tmp2+1
         adc     #0
         sta     tmp2+1
-        clc
-        lda     mc_scan_target
-        adc     tmp2
+        ;clc
+        txa
+        adc     mc_scan_target
         sta     tmp2
-        lda     mc_scan_target+1
-        adc     tmp2+1
+        lda     tmp2+1
+        adc     mc_scan_target+1
         sta     tmp2+1
 
         ldy     #0
@@ -400,31 +397,27 @@ conv_kind_type:
         ; target kind address = target_base + label * 3 + 2
         stx     tmp3
         lda     #0
-        sta     tmp3+1
+
         asl     tmp3
-        rol     tmp3+1
+        rol
+        sta     tmp3+1
+
+        ;clc
         txa
-        clc
         adc     tmp3
         sta     tmp3
         lda     tmp3+1
         adc     #0
         sta     tmp3+1
-        clc
+
+        ;clc
         lda     tmp3
-        adc     #2
-        sta     tmp3
-        lda     tmp3+1
-        adc     #0
-        sta     tmp3+1
-        clc
-        lda     mc_scan_target
-        adc     tmp3
+        adc     mc_scan_target
         sta     tmp3
         lda     mc_scan_target+1
         adc     tmp3+1
         sta     tmp3+1
-        ldy     #0
+        ldy     #2
         lda     (tmp3),y
         cmp     #$FE
         beq     :+
@@ -559,7 +552,7 @@ mc_next_item:
         sta     tmp2+1
         jmp     next_item_add
 next_item_data:
-        ldy     #1
+        iny
         lda     (tmp3),y
         sta     tmp2
         iny
@@ -570,24 +563,22 @@ next_item_data:
         lda     #3
         sta     tmp2
         lda     #0
-        sta     tmp2+1
-        jmp     next_item_add
+        beq     next_item_add
 next_item_data_add:
         lda     tmp2
         adc     #3
         sta     tmp2
         lda     tmp2+1
         adc     #0
-        sta     tmp2+1
-        jmp     next_item_add
+        bcc     next_item_add
 next_item_string:
-        ldy     #1
+        iny
         lda     (tmp3),y
         adc     #1
         sta     tmp2
         lda     #0
-        sta     tmp2+1
 next_item_add:
+        sta     tmp2+1
         clc
         lda     tmp1
         adc     tmp2

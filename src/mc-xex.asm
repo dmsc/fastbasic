@@ -23,6 +23,9 @@
 
         .export         mc_write_xex
 
+; XEX writer chunk counter.
+mc_xex_end = tmp1
+
         .segment "MCGEN"
 
 ; Write the runtime chunk and the generated code chunk.
@@ -51,19 +54,22 @@ xex_error_msg:
 
 ; AX -> four-byte start/end address pair.
 xex_write_header:
+        ldy     #3
         sta     tmp1
         stx     tmp1+1
-        ldy     #0
 :       lda     (tmp1),y
         jsr     putc
-        iny
-        cpy     #4
-        bne     :-
+        dey
+        bpl     :-
         rts
+
+xex_write_start:
+.ifdef MC_FILE_IO
+        jsr     mc_open_output
+.endif
 
 ; Apply the output-only runtime values once, before the main chunk is copied.
 ; The patched routines are not used again by the compiler after codegen.
-xex_patch_runtime:
         lda     mc_heap_page
         sta     compiled_var_page
         lda     var_count
@@ -72,65 +78,37 @@ xex_patch_runtime:
         sta     compiled_entry_lo
         lda     mc_code_base+1
         sta     compiled_entry_hi
-        rts
-
-xex_write_start:
-.ifdef MC_FILE_IO
-        jsr     mc_open_output
-.endif
-        jsr     xex_patch_runtime
-
-        ; Only the first chunk needs the $FFFF separator.  The main chunk is
-        ; first because the loader uses the first load address as run address.
-        lda     #$FF
-        jsr     putc
-        lda     #$FF
-        jsr     putc
 
         ; Main chunk: runtime followed by the contiguous output buffer.  The
         ; output buffer is staged at CODE but loads at MC_FINAL_DATA.
-        sec
-        lda     mc_code_ptr
-        sbc     #<bytecode_start
-        sta     tmp2
-        lda     mc_code_ptr+1
-        sbc     #>bytecode_start
-        sta     tmp3
-        clc
-        lda     #<MC_FINAL_DATA
-        adc     tmp2
-        sta     xex_main_header+2
-        lda     #>MC_FINAL_DATA
-        adc     tmp3
-        sta     xex_main_header+3
-        lda     xex_main_header+2
-        bne     :+
-        dec     xex_main_header+3
-:       dec     xex_main_header+2
         lda     #<xex_main_header
         ldx     #>xex_main_header
         jsr     xex_write_header
 
+        clc
+        lda     mc_code_ptr
+        adc     #<(MC_FINAL_DATA-bytecode_start-1)
+        php
+        jsr     putc
+        plp
+        lda     mc_code_ptr+1
+        adc     #>(MC_FINAL_DATA-bytecode_start-1)
+        jsr     putc
+
         ; Runtime image, including its DATA segment.
-        lda     #<__RUNTIME_LOAD__
-        sta     move_source
         lda     #>__RUNTIME_LOAD__
         sta     move_source+1
-        lda     #<(MC_FINAL_DATA - __RUNTIME_LOAD__)
-        sta     mc_xex_left
-        lda     #>(MC_FINAL_DATA - __RUNTIME_LOAD__)
-        sta     mc_xex_left+1
+        ldy     #<__RUNTIME_LOAD__
+        ldx     #<MC_FINAL_DATA
+        lda     #>MC_FINAL_DATA
         jsr     xex_write_bytes
 
         ; DATA, CSTRINGs and generated code in one block.
-        lda     #<bytecode_start
-        sta     move_source
         lda     #>bytecode_start
         sta     move_source+1
-        lda     tmp2
-        sta     mc_xex_left
-        lda     tmp3
-        sta     mc_xex_left+1
+        ldy     #<bytecode_start
+        ldx     mc_code_ptr
+        lda     mc_code_ptr+1
         jsr     xex_write_bytes
 
         ; Interpreter chunk at $0080.
@@ -152,21 +130,22 @@ xex_done:
         rts
 .endif
 
-; Copy mc_xex_left bytes from move_source.  Y stays zero; putc preserves Y.
+; Copy from move_source to mc_xex_end.  Y stays zero; putc preserves Y.
 xex_write_bytes:
-        ldy     #0
+        stx     mc_xex_end
+        sta     mc_xex_end+1
+        lda     #0
+        sta     move_source
 xex_bytes_loop:
         lda     (move_source),y
         jsr     putc
-        inc     move_source
+        iny
         bne     :+
         inc     move_source+1
-:       lda     mc_xex_left
-        bne     :+
-        dec     mc_xex_left+1
-:       dec     mc_xex_left
-        lda     mc_xex_left
-        ora     mc_xex_left+1
+:       cpy     mc_xex_end
+        bne     xex_bytes_loop
+        lda     move_source+1
+        cmp     mc_xex_end+1
         bne     xex_bytes_loop
         rts
 
@@ -176,7 +155,8 @@ xex_too_large: .byte 18, "program too large", $9B
 xex_fix_full:  .byte 23, "too many branch fixups", $9B
 
 ; Main and interpreter chunk headers.  DATA is part of the main chunk.
-xex_main_header:   .word __RUNTIME_LOAD__, 0
-xex_interp_header: .word __INTERP_RUN__, __INTERP_RUN__ + __INTERP_SIZE__ - 1
+; This bytes are reversed to simplify writing
+xex_main_header:   .dbyt __RUNTIME_LOAD__, $FFFF
+xex_interp_header: .dbyt __INTERP_RUN__ + __INTERP_SIZE__ - 1, __INTERP_RUN__
 
 .endif
