@@ -19,62 +19,38 @@ addresses and layouts differ.
 
 ## Run one merged corpus profile
 
-Run this from the repository root.  It writes only below a fresh temporary
-directory and prints the selected output path.
+A reusable script is provided:
 
 ```sh
-set -eu
-ROOT=$PWD
-OUT=${OUT:-$(mktemp -d "${TMPDIR:-/tmp}/fb-mc-profile.XXXXXX")}
-SIM=$ROOT/testsuite/mini65/build/atarisim
-mkdir -p "$OUT"
-echo "profile output: $OUT"
-
-run_variant()
-{
-    variant=$1
-    compiler=$2
-    labels=$3
-    dir=$OUT/$variant
-    mkdir -p "$dir/src" "$dir/log"
-    find samples testsuite/tests -type f -name '*.bas' |
-        LC_ALL=C sort > "$dir/sources.txt"
-    : > "$dir/status.tsv"
-
-    n=0
-    while IFS= read -r src; do
-        n=$((n + 1))
-        base=$(printf 'p%04d' "$n")
-        LC_ALL=C tr '\n' '\233' < "$ROOT/$src" > "$dir/src/$base.atb"
-        rm -f "$dir/src/$base.xex"
-
-        rc=0
-        timeout 90s "$SIM" -d -b -o noeditor -R "$dir/src" \
-            -P "$dir/profile.bin" "$ROOT/$compiler" \
-            "$base.atb" "$base.xex" < /dev/null \
-            > "$dir/log/$base.out" 2> "$dir/log/$base.err" || rc=$?
-        made=no
-        if [ -f "$dir/src/$base.xex" ]; then
-            made=yes
-        fi
-        cycles=$(sed -n 's/^Total cycles: //p' "$dir/log/$base.err" | tail -1)
-        printf '%s\t%s\t%s\t%s\t%s\n' \
-            "$n" "$src" "$rc" "$made" "${cycles:-0}" >> "$dir/status.tsv"
-    done < "$dir/sources.txt"
-
-    : > "$dir/src/empty.atb"
-    "$SIM" -b -o noeditor -R "$dir/src" -P "$dir/profile.bin" \
-        -p "$dir/merged.txt" -l "$ROOT/$labels" \
-        "$ROOT/$compiler" empty.atb empty.xex < /dev/null \
-        > "$dir/log/empty.out" 2> "$dir/log/empty.err" || true
-    printf '%s sources=%s\n' "$variant" "$n" > "$dir/summary.txt"
-}
-
-run_variant fp build/bin/fbc.xex build/bin/fbc.lbl
-run_variant int build/bin/fbci.xex build/bin/fbci.lbl
+tools/profile-mc.sh              # profile both FP and INT
+tools/profile-mc.sh fp           # profile only FP
+OUT=/path/to/output tools/profile-mc.sh int
 ```
 
-`timeout` is GNU coreutils; omit it or use `gtimeout` on systems without it.
+It writes, per variant, `merged.txt`, `profile.bin`, `status.tsv`,
+`summary.txt`, and per-source logs under `$OUT/<variant>/`.  `OUT` defaults to
+a fresh temporary directory and is printed when the run starts.
+
+Useful environment variables:
+
+- `OUT` - output directory.
+- `ATARISIM` - emulator path.
+- `COMPILER_FP`, `COMPILER_INT` - compiler executables.
+- `LABELS_FP`, `LABELS_INT` - label files for the merged report.
+- `TIMEOUT` - per-compile timeout in seconds (default 90; `0` disables).
+- `SOURCE_LIST` - file with one source path per line, relative to the repo root
+  or absolute; useful for a quick partial profile.
+
+Important details:
+
+- `tr` converts host LF to Atari EOL (`$9B`) before the compiler reads a file.
+- The emulated DOS filesystem truncates long names, so the loop uses short
+  `p0001.atb`/`p0001.xex` names and keeps the real source path in `status.tsv`.
+- `-P profile.bin` merges execution counts across all compiler runs.
+- `-p merged.txt -l labels` emits the symbolic instruction report.
+- Compile-error and target-specific sources are intentional.  A nonzero status
+  or missing XEX is recorded, not treated as a profiling failure.  Compare
+  `status.tsv` between revisions to detect changed compile behavior.
 
 ## Debug: catch code generation calling into CODE
 
@@ -93,17 +69,6 @@ Run one exactly like the normal compiler. If code generation still calls a
 $...`; resolve the address with the generated `.lbl` file. The poison also
 clears the label/fix overlays, which `mc_gen_code` reinitializes. These are
 diagnostic builds only and are not part of the default target.
-
-Important details:
-
-- `tr` converts host LF to Atari EOL (`$9B`) before the compiler reads a file.
-- The emulated DOS filesystem truncates long names, so the loop uses short
-  `p0001.atb`/`p0001.xex` names and keeps the real source path in `status.tsv`.
-- `-P profile.bin` merges execution counts across all compiler runs.
-- `-p merged.txt -l labels` emits the symbolic instruction report.
-- Compile-error and target-specific sources are intentional.  A nonzero status
-  or missing XEX is recorded, not treated as a profiling failure.  Compare
-  `status.tsv` between revisions to detect changed compile behavior.
 
 ## Worked example: DATA backpatch
 
