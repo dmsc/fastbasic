@@ -266,9 +266,10 @@ void mc_gen_usr_addr(mc_action_context &a)
     int n = a.usr_num++;
     a.usr_stack.push_back(n);
     a.body << "\tsta\tusr_vec\n\tstx\tusr_vec+1\n"
-           << "\tlda\t#>(@mc_usr_" << n << "-1)\n\tpha\n"
-           << "\tlda\t#<(@mc_usr_" << n << "-1)\n\tpha\n";
-    a.imports.insert("usr_vec");
+           << "\tjsr\t@mc_usr_params_" << n << "\n"
+           << "\tjmp\t@mc_usr_" << n << "\n"
+           << "@mc_usr_params_" << n << ":\n";
+    a.imports_zp.insert("usr_vec");
 }
 
 void mc_gen_usr_call(mc_action_context &a)
@@ -278,8 +279,8 @@ void mc_gen_usr_call(mc_action_context &a)
                                  ": USR_CALL without USR_ADDR");
     int n = a.usr_stack.back();
     a.usr_stack.pop_back();
-    a.body << "\tjmp\tmc_usr_call\n@mc_usr_" << n << ":\n\tldy\tsptr\n";
-    a.imports.insert("mc_usr_call");
+    a.body << "\tjmp\t(usr_vec)\n@mc_usr_" << n << ":\n\tldy\tsptr\n";
+    a.imports_zp.insert("usr_vec");
     a.imports_zp.insert("sptr");
 }
 

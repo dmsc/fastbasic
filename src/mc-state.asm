@@ -46,8 +46,8 @@
         .export         mc_str_addr
         .export         mc_repl_arg
         .export         mc_err_kind
-        .export         mc_src_lo
-        .export         mc_src_hi
+        .export         mc_usr_fix_lo
+        .export         mc_usr_fix_hi
 
         .segment "BSS"
 .ifdef FB_MC
@@ -114,6 +114,6 @@ mc_reloc_idx:   .res    1
 mc_str_addr:    .res    2
 mc_repl_arg:    .res    1
 mc_err_kind:    .res    1
-mc_src_lo:      .res    1
-mc_src_hi:      .res    1
+mc_usr_fix_lo:  .res    1
+mc_usr_fix_hi:  .res    1
 

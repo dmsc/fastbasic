@@ -12,9 +12,7 @@
         .import         mc_tok_tab_l, mc_tok_tab_h
         .import         bytecode_start
         .importzp       TOK_USR_ADDR, TOK_USR_CALL
-        .importzp       sptr
-        .import         usr_vec, usr_ret, mc_usr_call
-        .import         mc_usr_trampoline
+        .importzp       sptr, usr_vec
 .ifdef FASTBASIC_FP
         .importzp       TOK_FLOAT
         .import         mc_fp_const
@@ -120,79 +118,75 @@ mc_gen_bad_token:
         sta     mc_gen_err
         rts
 mc_gen_usr_addr:
-        ; Store the routine address in the runtime's usr_vec, then push the
-        ; shared runtime trampoline address (minus one for RTS).
-        lda     #$8D            ; STA abs
+        ; Store the routine address, then JSR to the argument code following
+        ; the JMP below.  The JSR return address is the JMP instruction, so
+        ; after the routine pops its arguments, RTS returns here and jumps to
+        ; the continuation.
+        lda     #$85            ; STA zp
+        jsr     mc_emit_code
+        lda     #<usr_vec
+        jsr     mc_emit_code
+        lda     #$86            ; STX zp
+        jsr     mc_emit_code
+        lda     #<(usr_vec+1)
+        jsr     mc_emit_code
+        ; JSR target = this instruction + 6 (the JSR and the JMP below).
+        clc
+        lda     mc_code_ptr
+        adc     #<(MC_FINAL_DELTA + 6)
+        sta     tmp1
+        lda     mc_code_ptr+1
+        adc     #>(MC_FINAL_DELTA + 6)
+        sta     tmp2
+        lda     #$20            ; JSR abs
+        jsr     mc_emit_code
+        lda     tmp1
+        jsr     mc_emit_code
+        lda     tmp2
+        jsr     mc_emit_code
+        lda     #$4C            ; JMP abs, patched at USR_CALL
+        jsr     mc_emit_code
+        lda     mc_code_ptr
+        sta     mc_usr_fix_lo
+        lda     mc_code_ptr+1
+        sta     mc_usr_fix_hi
+        lda     #0
+        jsr     mc_emit_code
+        lda     #0
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_usr_call:
+        ; Call the routine through usr_vec.  The continuation starts right
+        ; after this JMP.
+        lda     #$6C            ; JMP (abs)
         jsr     mc_emit_code
         lda     #<usr_vec
         jsr     mc_emit_code
         lda     #>usr_vec
         jsr     mc_emit_code
-        lda     #$8E            ; STX abs
-        jsr     mc_emit_code
-        lda     #<(usr_vec+1)
-        jsr     mc_emit_code
-        lda     #>(usr_vec+1)
-        jsr     mc_emit_code
-        lda     #$A9            ; LDA #imm
-        jsr     mc_emit_code
-        lda     #>(mc_usr_trampoline-1)
-        jsr     mc_emit_code
-        lda     #$48            ; PHA
-        jsr     mc_emit_code
-        lda     #$A9
-        jsr     mc_emit_code
-        lda     #<(mc_usr_trampoline-1)
-        jsr     mc_emit_code
-        lda     #$48
-        jsr     mc_emit_code
-        jmp     mc_gen_next
-mc_gen_usr_call:
-        ; Continuation follows the 15-byte call sequence, loaded at code_base.
+        lda     mc_gen_err
+        bne     mc_gen_usr_call_done
+        ; Patch the JMP emitted by USR_ADDR.  The continuation is the next
+        ; instruction, which is loaded at mc_code_ptr + MC_FINAL_DELTA.
         clc
         lda     mc_code_ptr
-        adc     #15
-        sta     mc_src_lo
-        lda     mc_code_ptr+1
-        adc     #0
-        sta     mc_src_hi
-        clc
-        lda     mc_src_lo
         adc     #<MC_FINAL_DELTA
-        sta     mc_src_lo
-        lda     mc_src_hi
+        sta     tmp1
+        lda     mc_code_ptr+1
         adc     #>MC_FINAL_DELTA
-        sta     mc_src_hi
-
-        ; LDA #lo; STA usr_ret; LDA #hi; STA usr_ret+1; JMP mc_usr_call;
-        ; LDY sptr.
-        lda     #$A9
-        jsr     mc_emit_code
-        lda     mc_src_lo
-        jsr     mc_emit_code
-        lda     #$8D
-        jsr     mc_emit_code
-        lda     #<usr_ret
-        jsr     mc_emit_code
-        lda     #>usr_ret
-        jsr     mc_emit_code
-        lda     #$A9
-        jsr     mc_emit_code
-        lda     mc_src_hi
-        jsr     mc_emit_code
-        lda     #$8D
-        jsr     mc_emit_code
-        lda     #<(usr_ret+1)
-        jsr     mc_emit_code
-        lda     #>(usr_ret+1)
-        jsr     mc_emit_code
-        lda     #$4C
-        jsr     mc_emit_code
-        lda     #<mc_usr_call
-        jsr     mc_emit_code
-        lda     #>mc_usr_call
-        jsr     mc_emit_code
-        lda     #$A4
+        sta     tmp2
+        lda     mc_usr_fix_lo
+        sta     move_dest
+        lda     mc_usr_fix_hi
+        sta     move_dest+1
+        ldy     #0
+        lda     tmp1
+        sta     (move_dest),y
+        iny
+        lda     tmp2
+        sta     (move_dest),y
+mc_gen_usr_call_done:
+        lda     #$A4            ; LDY zp
         jsr     mc_emit_code
         lda     #<sptr
         jsr     mc_emit_code

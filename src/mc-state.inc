@@ -40,8 +40,8 @@
         .import         mc_str_addr
         .import         mc_repl_arg
         .import         mc_err_kind
-        .import         mc_src_lo
-        .import         mc_src_hi
+        .import         mc_usr_fix_lo
+        .import         mc_usr_fix_hi
 
 ; Conversion-only target size; mc_scan_end is not live until add_local_labels.
 mc_target_bytes = mc_scan_end
