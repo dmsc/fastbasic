@@ -18,7 +18,7 @@
 
 ; MC constant propagation and helpers.
 
-        .export         mc_const_prop, mc_cp_get_varn, mc_cp_flags, mc_cp_is_barrier
+        .export         mc_const_prop, mc_cp_is_barrier
         .import         mc_walk_first, mc_walk_next, mc_walk_seek
         .importzp       mc_w_off, mc_w_ptr, mc_w_tok
         .import         mc_ir_end
@@ -41,8 +41,10 @@ mc_m_start = end_ptr
         .include        "mc-scratch.inc"
 
         .segment        "MCSCRATCH_CP"
+        ; bit 7: variable is not constant
+        ; bit 6: last store value is constant
+        ; bits 0-2: store count, saturated at 4
 mc_cp_flags:    .res    MC_CP_MAX_VARS
-mc_cp_stores:   .res    MC_CP_MAX_VARS
 mc_cp_store_lo: .res    MC_CP_MAX_VARS
 mc_cp_store_hi: .res    MC_CP_MAX_VARS
 mc_cp_val_lo:   .res    MC_CP_MAX_VARS
@@ -69,11 +71,10 @@ mc_cp_store_val: .res    2
 mc_cp_clear:
         ldx     var_count
         beq     cp_clear_done
-        lda     #0
         dex                     ; var_count <= MC_CP_MAX_VARS, so N stays clear
 cp_clear_loop:
+        lda     #0
         sta     mc_cp_flags,x
-        sta     mc_cp_stores,x
         sta     mc_cp_store_lo,x
         sta     mc_cp_store_hi,x
         sta     mc_cp_val_lo,x
@@ -81,7 +82,6 @@ cp_clear_loop:
         lda     #$FF
         sta     mc_cp_read_lo,x
         sta     mc_cp_read_hi,x
-        lda     #0
         dex
         bpl     cp_clear_loop
 cp_clear_done:
@@ -89,9 +89,8 @@ cp_clear_done:
 
 ; A = varn; mark bad.
 mc_cp_note_bad:
-        cmp     var_count
+        jsr     mc_cp_get_varn
         bcs     :+
-        tax
         lda     mc_cp_flags,x
         ora     #$80             ; bit 7: variable is not constant
         sta     mc_cp_flags,x
@@ -99,9 +98,8 @@ mc_cp_note_bad:
 
 ; A = varn; note a plain read at the current item.
 mc_cp_note_read:
-        cmp     var_count
+        jsr     mc_cp_get_varn
         bcs     cpr_done
-        tax
         lda     mc_w_off
         cmp     mc_cp_prefix
         lda     mc_w_off+1
@@ -128,12 +126,12 @@ cpr_done:
 
 ; A = varn; store mc_cp_store_const/value at the current item.
 mc_cp_note_store:
-        cmp     var_count
+        jsr     mc_cp_get_varn
         bcs     cps_done
-        tax
-        inc     mc_cp_stores,x
+        lda     mc_cp_flags,x
+        and     #$4             ; count is saturated at 4
         bne     :+
-        dec     mc_cp_stores,x
+        inc     mc_cp_flags,x
 :       lda     mc_w_off
         sta     mc_cp_store_lo,x
         lda     mc_w_off+1
@@ -163,6 +161,8 @@ mc_cp_get_varn:
         tay
         iny
         lda     (mc_w_ptr),y
+        tax
+        cpx     var_count
         rts
 
 ; Determine whether the current VAR_STORE has a constant value.
@@ -268,15 +268,14 @@ cpb_label:
 
 ; A = varn; carry set when the variable can be replaced by its constant.
 mc_cp_eligible:
-        cmp     var_count
+        jsr     mc_cp_get_varn
         bcs     cpe_no
-        tax
         lda     mc_cp_flags,x
         asl                     ; C = bad, N = single constant store
         bcs     cpe_no
         bpl     cpe_no
-        lda     mc_cp_stores,x
-        cmp     #1
+        and     #$1F
+        cmp     #2              ; ASL shifted the count; one store is 2
         bne     cpe_no
         lda     mc_cp_store_lo,x
         cmp     mc_cp_prefix
@@ -360,33 +359,28 @@ cp_scan_token:
         beq     cp_scan_advance
         ; Anything else with varn operands marks them bad.
         lda     mc_lay_varn0,y
-        jsr     mc_cp_get_varn
         jsr     mc_cp_note_bad
         ldx     mc_w_tok
         ldy     mc_tok_class,x
         lda     mc_lay_varn1,y
         cmp     #$FF
         beq     cp_scan_advance
-        jsr     mc_cp_get_varn
         jsr     mc_cp_note_bad
         ldx     mc_w_tok
         ldy     mc_tok_class,x
         lda     mc_lay_varn2,y
         cmp     #$FF
         beq     cp_scan_advance
-        jsr     mc_cp_get_varn
         jsr     mc_cp_note_bad
         jmp     cp_scan_advance
 cp_scan_read:
         lda     mc_lay_varn0,y
-        jsr     mc_cp_get_varn
         jsr     mc_cp_note_read
         jmp     cp_scan_advance
 cp_scan_store:
         jsr     mc_cp_store_value
         ldy     mc_tok_class,x
         lda     mc_lay_varn0,y
-        jsr     mc_cp_get_varn
         jsr     mc_cp_note_store
 cp_scan_advance:
         ; shift previous-token tracking
@@ -424,7 +418,6 @@ cp_rewrite_read:
         tax
         ldy     mc_tok_class,x
         lda     mc_lay_varn0,y
-        jsr     mc_cp_get_varn
         jsr     mc_cp_eligible
         bcc     cp_rewrite_next
         lda     mc_w_tok

@@ -20,7 +20,7 @@
 
         .export         mc_for_rewrite, mc_for_is_store0, mc_check_tok
         .exportzp       for_saddr_set_tab_off, for_saddr_clear_tab_off
-        .import         mc_apply_rule, mc_label_target_ptr, mc_cp_get_varn
+        .import         mc_apply_rule, mc_label_target_ptr
         .import         mc_m_end, mc_m_new_len, mc_new_ir
         .importzp       end_ptr
 mc_m_start = end_ptr

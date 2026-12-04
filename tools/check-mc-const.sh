@@ -17,7 +17,7 @@
 # with this program.  If not, see <http://www.gnu.org/licenses/>.
 #
 
-# Compare native and host constant propagation at the 96-slot boundary.
+# Compare native and host constant propagation at the 104-slot boundary.
 
 set -eu
 
@@ -68,7 +68,7 @@ check_vars()
         fail=1
     fi
 
-    if [ "$count" -le 96 ]; then
+    if [ "$count" -le 104 ]; then
         if ! grep -q 'T08 T52' "$tmp/$name.host"; then
             echo "check-mc-const: $name: CP did not fold V0" >&2
             fail=1
@@ -79,8 +79,8 @@ check_vars()
     fi
 }
 
-check_vars cp96 96
-check_vars cp97 97
+check_vars cp104 104
+check_vars cp105 105
 check_vars cp200 200
 
 if [ "$fail" -ne 0 ]; then
