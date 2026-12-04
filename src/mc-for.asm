@@ -598,6 +598,8 @@ for_lim_done:
         jsr     mc_walk_next
         bmi     for_not_token_late
         lda     mc_w_tok
+        cmp     #TOK_PUSH
+        beq     for_step_expanded
         cmp     #TOK_PUSH_1
         beq     for_step_p1
         cmp     #TOK_PUSH_BYTE
@@ -605,6 +607,20 @@ for_lim_done:
         cmp     #TOK_PUSH_NUM
         beq     for_step_num
         cmp     #TOK_PUSH_VAR_LOAD
+        beq     for_step_var
+        jmp     for_next
+for_step_expanded:
+        jsr     mc_walk_next
+        beq     for_not_token_late
+        bmi     for_not_token_late
+        lda     mc_w_tok
+        cmp     #TOK_1
+        beq     for_step_p1
+        cmp     #TOK_BYTE
+        beq     for_step_byte
+        cmp     #TOK_NUM
+        beq     for_step_num
+        cmp     #TOK_VAR_LOAD
         beq     for_step_var
         jmp     for_next
 for_step_var:

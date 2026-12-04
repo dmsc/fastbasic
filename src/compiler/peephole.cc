@@ -595,8 +595,14 @@ static std::vector<peep_rule> make_fold_push_rules(bool mc)
 {
     // Bytecode saves a token by folding PUSH+op into one token.  MC expands
     // the operation anyway, so the combined tokens only cost template space.
+    // Keep the byte-constant comparison fusions: they replace a push/compare
+    // sequence with the smaller EQ_BYTE template.
     if(mc)
-        return {};
+        return {
+            {"TOK_PUSH TOK_BYTE %b:x TOK_EQ", "TOK_EQ_BYTE $x"},
+            {"TOK_PUSH TOK_BYTE %b:x TOK_NEQ TOK_CRET",
+                           "TOK_EQ_BYTE $x TOK_CNRET"},
+        };
     return {
         {"TOK_PUSH TOK_BYTE", "TOK_PUSH_BYTE"},
         {"TOK_PUSH TOK_NUM", "TOK_PUSH_NUM"},

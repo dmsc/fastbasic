@@ -179,6 +179,43 @@ bool step_value(const ir_editor &ed, size_t for_idx, int &step, int &step_var,
         start = i - 1;
         return true;
     }
+    // MC keeps the expanded PUSH + value form instead of a fused token.
+    if(i && ed.is_token(i - 1, TokenId::TokPush))
+    {
+        if(ed.is_token(i, TokenId::Tok0))
+        {
+            step = 0;
+            start = i - 1;
+            return true;
+        }
+        if(ed.is_token(i, TokenId::Tok1))
+        {
+            step = 1;
+            start = i - 1;
+            return true;
+        }
+    }
+    if(i > 1 && ed.is_token(i - 2, TokenId::TokPush))
+    {
+        if(ed.is_byte(i) && ed.is_token(i - 1, TokenId::TokByte))
+        {
+            step = ed.get_val(i);
+            start = i - 2;
+            return true;
+        }
+        if(ed.is_word(i) && ed.is_token(i - 1, TokenId::TokNum))
+        {
+            step = (int16_t)ed.get_val(i);
+            start = i - 2;
+            return true;
+        }
+        if(ed.is_varn(i) && ed.is_token(i - 1, TokenId::TokVarLoad))
+        {
+            step_var = ed.get_varn(i);
+            start = i - 2;
+            return true;
+        }
+    }
     return false;
 }
 
@@ -569,7 +606,8 @@ for_analysis analyze_for_loops(ir_editor &ed)
                        limit_value(ed, step_start, l.limit, l.limit_var);
                 if(l.ok && l.step_var >= 0)
                 {
-                    l.step_idx = step_start + 1;
+                    l.step_idx = step_start +
+                                 (ed.is_token(step_start, TokenId::TokPush) ? 2 : 1);
                     if(l.step_var == l.var)
                         l.ok = false;
                 }
