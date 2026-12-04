@@ -2,7 +2,7 @@
 // Keep in sync with the action/guard handler labels in mc-peep.asm.
 #pragma once
 
-static const int mc_host_rule_count = 157;
+static const int mc_host_rule_count = 150;
 
 static const int mc_host_action_id[mc_host_rule_count] = {
     -1, -1, -1, -1, -1, -1, -1, -1, 35, 36, 37, 25, 26, 27, 11, 12,
@@ -14,7 +14,7 @@ static const int mc_host_action_id[mc_host_rule_count] = {
     -1, -1, 20, 34, 21, -1, -1, -1, -1, -1, -1, -1, -1, 10, -1, -1,
     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
     -1, -1, -1, -1, -1, -1, 40, -1, -1, -1, -1, -1, -1, -1, 6, 30,
-    31, 41, -1, -1, 4, -1, -1, -1, -1, -1, -1, -1, -1,
+    31, 41, -1, -1, 4, -1,
 };
 
 static const int mc_host_guard_id[mc_host_rule_count] = {
@@ -27,7 +27,7 @@ static const int mc_host_guard_id[mc_host_rule_count] = {
     -1, -1, -1, 15, -1, 17, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
     -1, -1, -1, -1, -1, -1, -1, 10, 10, -1, -1, -1, -1, -1, -1, -1,
     -1, -1, -1, -1, -1, 17, 18, -1, -1, -1, -1, -1, -1, -1, 11, 12,
-    13, 19, 6, 5, 10, -1, -1, -1, -1, -1, -1, -1, -1,
+    13, 19, 6, 5, 10, -1,
 };
 
 static const char *const mc_action_labels[] = {

@@ -35,55 +35,13 @@ template PUSH
     STY.Z   lb:sptr
 end
 
-template PUSH_NUM
-    DEY
-    STA.AY  lw:stack_l
-    TXA
-    STA.AY  lw:stack_h
-    STY.Z   lb:sptr
-    LDA.I   op1:lo_reloc
-    LDX.I   op1:hi_reloc
-end
-
-template PUSH_BYTE
-    DEY
-    STA.AY  lw:stack_l
-    TXA
-    STA.AY  lw:stack_h
-    STY.Z   lb:sptr
-    LDA.I   op1:byte
-    LDX.I   $00
-end
-
-template PUSH_0
-    DEY
-    STA.AY  lw:stack_l
-    TXA
-    STA.AY  lw:stack_h
-    STY.Z   lb:sptr
-    LDA.I   $00
-    TAX
-end
-
-template PUSH_1
-    DEY
-    STA.AY  lw:stack_l
-    TXA
-    STA.AY  lw:stack_h
-    STY.Z   lb:sptr
-    LDA.I   $01
-    LDX.I   $00
-end
-
-template PUSH_VAR_LOAD
-    DEY
-    STA.AY  lw:stack_l
-    TXA
-    STA.AY  lw:stack_h
-    STY.Z   lb:sptr
-    LDA.A   var1:addr
-    LDX.A   var1:addr_p1
-end
+# MC expands these to PUSH plus the value operation instead of using a fused
+# template.  Keep the tokens defined so a stray one fails code generation.
+unused PUSH_NUM
+unused PUSH_BYTE
+unused PUSH_0
+unused PUSH_1
+unused PUSH_VAR_LOAD
 
 template POP
     LDA.AY  lw:stack_l

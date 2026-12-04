@@ -35,8 +35,13 @@
 #include <string>
 #include <vector>
 
-static std::vector<peep_rule> make_common_peephole_rules()
+static std::vector<peep_rule> make_common_peephole_rules(bool mc)
 {
+    auto cmp_repl = [mc](const char *op) {
+        return std::string("TOK_BYTE_PEEK $b ") +
+               (mc ? "TOK_PUSH TOK_VAR_LOAD" : "TOK_PUSH_VAR_LOAD") +
+               " $x " + op;
+    };
     return {
         {"TOK_NUM %w:x TOK_NEG",
             [](const peep_match &m, peep_builder &b) {
@@ -307,15 +312,16 @@ static std::vector<peep_rule> make_common_peephole_rules()
         {"TOK_VAR_LOAD %v:x TOK_PUSH TOK_NUM %w:n TOK_ADD_VAR %v:y TOK_USHL TOK_ADD",
             "TOK_NUM $n TOK_ADD_VAR $y TOK_USHL TOK_ADD_VAR $x"},
         // Compare a variable with a constant byte read, reversing the
-        // comparison so that PUSH+VAR_LOAD folds into PUSH_VAR_LOAD.
+        // comparison.  Bytecode fuses the push into PUSH_VAR_LOAD; MC keeps
+        // the expanded PUSH+VAR_LOAD because it has no fused template.
         {"TOK_VAR_LOAD %v:x TOK_PUSH TOK_BYTE_PEEK %B:b TOK_LT",
-            "TOK_BYTE_PEEK $b TOK_PUSH_VAR_LOAD $x TOK_GT"},
+            cmp_repl("TOK_GT")},
         {"TOK_VAR_LOAD %v:x TOK_PUSH TOK_BYTE_PEEK %B:b TOK_GT",
-            "TOK_BYTE_PEEK $b TOK_PUSH_VAR_LOAD $x TOK_LT"},
+            cmp_repl("TOK_LT")},
         {"TOK_VAR_LOAD %v:x TOK_PUSH TOK_BYTE_PEEK %B:b TOK_EQ",
-            "TOK_BYTE_PEEK $b TOK_PUSH_VAR_LOAD $x TOK_EQ"},
+            cmp_repl("TOK_EQ")},
         {"TOK_VAR_LOAD %v:x TOK_PUSH TOK_BYTE_PEEK %B:b TOK_NEQ",
-            "TOK_BYTE_PEEK $b TOK_PUSH_VAR_LOAD $x TOK_NEQ"},
+            cmp_repl("TOK_NEQ")},
         // VAR = VAR +/- 1 through the address/DPOKE sequence.
         {"TOK_VAR_ADDR %v:x TOK_SADDR TOK_VAR_LOAD %v:y TOK_PUSH TOK_NUM %w:one "
          "TOK_ADD TOK_DPOKE",
@@ -534,7 +540,7 @@ static std::vector<peep_rule> make_mc_pre_rules(bool mc)
 
 static std::vector<peep_rule> make_peephole_rules(bool mc)
 {
-    auto rules = make_common_peephole_rules();
+    auto rules = make_common_peephole_rules(mc);
     if(mc)
     {
         auto mc_rules = make_mc_peephole_rules();
@@ -585,8 +591,12 @@ static std::vector<peep_rule> make_expand_push_rules()
     };
 }
 
-static std::vector<peep_rule> make_fold_push_rules()
+static std::vector<peep_rule> make_fold_push_rules(bool mc)
 {
+    // Bytecode saves a token by folding PUSH+op into one token.  MC expands
+    // the operation anyway, so the combined tokens only cost template space.
+    if(mc)
+        return {};
     return {
         {"TOK_PUSH TOK_BYTE", "TOK_PUSH_BYTE"},
         {"TOK_PUSH TOK_NUM", "TOK_PUSH_NUM"},
@@ -878,7 +888,7 @@ class peephole
           expand_push_rules("expand-push", make_expand_push_rules()),
           expand_rules("expand-number", make_expand_number_rules()),
           shorten_rules("shorten-number", make_shorten_number_rules(mc)),
-          fold_push_rules("fold-push", make_fold_push_rules()),
+          fold_push_rules("fold-push", make_fold_push_rules(mc)),
           fold_saddr_rules("fold-saddr", make_fold_saddr_rules()),
           label_target_rules("label-target", make_label_target_rules()),
           print_char_rules("print-char", make_print_char_rules()),
@@ -1206,7 +1216,7 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
     phases.emplace_back("main", make_peephole_rules(true));
     phases.emplace_back("print-char", make_print_char_rules());
     phases.emplace_back("shorten-number", make_shorten_number_rules(true));
-    phases.emplace_back("fold-push", make_fold_push_rules());
+    phases.emplace_back("fold-push", make_fold_push_rules(true));
     phases.emplace_back("fold-saddr", make_fold_saddr_rules());
 
     struct asm_rule
@@ -1567,7 +1577,7 @@ int dump_mc_peephole(const std::string &outfile, const syntax::sm_list &sl)
     phases.emplace_back("main", make_peephole_rules(true));
     phases.emplace_back("print-char", make_print_char_rules());
     phases.emplace_back("shorten-number", make_shorten_number_rules(true));
-    phases.emplace_back("fold-push", make_fold_push_rules());
+    phases.emplace_back("fold-push", make_fold_push_rules(true));
     phases.emplace_back("fold-saddr", make_fold_saddr_rules());
 
     std::sort(token_table.begin(), token_table.end(),
