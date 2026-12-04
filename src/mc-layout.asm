@@ -12,7 +12,7 @@
         .import         __HEAP_RUN__
         .include        "atari.inc"
         .import         move_up, move_dwn
-        .importzp       tmp1, tmp2, tmp3, move_source, move_dest
+        .importzp       tmp1, tmp2, move_source, move_dest
 
         .export         mc_move_ir_to_top, mc_move_ir_to_data_end
         .export         mc_move_ir_to_top_final
@@ -61,36 +61,30 @@ mc_ir_ready:
         sec
         sbc     #>__HEAP_RUN__
         sta     mc_ir_delta_pages
-        sta     tmp1
+        tax
         ; Relocation locations move with the IR; delta is page aligned.
         ldy     #0
 adj_ir_reloc_loop:
         cpy     mc_num_reloc_labels
         beq     adj_ir_reloc_done
         clc
-        lda     mc_reloc_label_hi,y
-        adc     tmp1
+        txa
+        adc     mc_reloc_label_hi,y
         sta     mc_reloc_label_hi,y
         iny
         bne     adj_ir_reloc_loop
 adj_ir_reloc_done:
+        ; Adjust:
+        ; mc_ir_end, mc_ref_base, mc_label_order_base, mc_tables_end
+        ldy     #6
+:
         clc
-        lda     mc_ir_end+1
-        adc     tmp1
-        sta     mc_ir_end+1
-        ; mc_target_base aliases mc_ir_end, so it is adjusted above.
-        clc
-        lda     mc_ref_base+1
-        adc     tmp1
-        sta     mc_ref_base+1
-        clc
-        lda     mc_label_order_base+1
-        adc     tmp1
-        sta     mc_label_order_base+1
-        clc
-        lda     mc_tables_end+1
-        adc     tmp1
-        sta     mc_tables_end+1
+        txa
+        adc     mc_ir_end+1,y
+        sta     mc_ir_end+1,y
+        dey
+        dey
+        bpl     :-
         clc
         rts
 
@@ -128,9 +122,6 @@ mc_setup_fail:
 ; The relocation list is already consumed by P2, so it is not adjusted.
 mc_move_ir_to_page:
         sta     mc_ir_delta_pages
-        cmp     mc_ir_page
-        beq     move_page_done
-        bcc     move_page_down
 
         lda     mc_tables_end
         sta     mc_data_copy_len
@@ -138,26 +129,40 @@ mc_move_ir_to_page:
         lda     mc_tables_end+1
         sbc     mc_ir_page
         sta     mc_data_copy_len+1
+
         lda     #0
         sta     move_source
+        sta     move_dest
+
         lda     mc_ir_page
         sta     move_source+1
-        lda     #0
-        sta     move_dest
+
         lda     mc_ir_delta_pages
         sta     move_dest+1
+
         lda     mc_data_copy_len
         ldx     mc_data_copy_len+1
+
+        ldy     mc_ir_delta_pages
+        cpy     mc_ir_page
+        bcc     move_page_down
+
         jsr     move_up
+        jmp     move_page_cont
+
+move_page_down:
+        jsr     move_dwn
+
+move_page_cont:
         lda     mc_ir_delta_pages
         sec
         sbc     mc_ir_page
-        sta     tmp1
+        tax
         ldy     #6
 move_page_up_loop:
-        lda     mc_ir_end+1,y
         clc
-        adc     tmp1
+        txa
+        adc     mc_ir_end+1,y
         sta     mc_ir_end+1,y
         dey
         dey
@@ -168,41 +173,6 @@ move_page_done:
         clc
         rts
 
-move_page_down:
-        lda     mc_tables_end
-        sta     mc_data_copy_len
-        sec
-        lda     mc_tables_end+1
-        sbc     mc_ir_page
-        sta     mc_data_copy_len+1
-        lda     #0
-        sta     move_source
-        lda     mc_ir_page
-        sta     move_source+1
-        lda     #0
-        sta     move_dest
-        lda     mc_ir_delta_pages
-        sta     move_dest+1
-        lda     mc_data_copy_len
-        ldx     mc_data_copy_len+1
-        jsr     move_dwn
-        lda     mc_ir_page
-        sec
-        sbc     mc_ir_delta_pages
-        sta     tmp1
-        ldy     #6
-move_page_down_loop:
-        lda     mc_ir_end+1,y
-        sec
-        sbc     tmp1
-        sta     mc_ir_end+1,y
-        dey
-        dey
-        bpl     move_page_down_loop
-        lda     mc_ir_delta_pages
-        sta     mc_ir_page
-        clc
-        rts
 
 ; Move the IR to the first page after the already extracted DATA.  This keeps
 ; the IR above the DATA even for large blocks and leaves all remaining memory

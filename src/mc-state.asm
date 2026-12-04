@@ -28,7 +28,7 @@
         .export         mc_patch
         .export         mc_label_order_count
         .export         mc_global_labels
-        .export         mc_code_ptr
+        .exportzp       mc_code_ptr
         .export         mc_code_base
         .export         mc_code_end
         .export         mc_out_max
@@ -93,8 +93,6 @@ mc_global_labels: .res 1
 .endif
 ; XEX generation state.  Kept unconditionally here; parse/dump builds simply
 ; do not use it.
-; mc_code_ptr is the staging pointer; mc_code_base is the final load address.
-mc_code_ptr:    .res    2
 mc_code_base:   .res    2
 mc_code_end:    .res    2
 mc_out_max:     .res    2
@@ -116,4 +114,8 @@ mc_repl_arg:    .res    1
 mc_err_kind:    .res    1
 mc_usr_fix_lo:  .res    1
 mc_usr_fix_hi:  .res    1
+
+; mc_code_ptr is the staging pointer; mc_code_base is the final load address.
+        .importzp       saddr
+mc_code_ptr = saddr
 

@@ -21,13 +21,12 @@
         .import         mc_walk_first, mc_walk_next
         .importzp       mc_w_tok, mc_w_ptr
         .importzp       mc_w_label
-        .importzp       tmp1, tmp2, tmp3, move_source, move_dest
+        .importzp       tmp1, tmp2, move_source, move_dest
         .import         mc_emit_code, mc_emit_code_2, mc_emit_template
-        .import         mc_label_code_ptr, mc_code_operand
+        .import         mc_label_code_ptr
         .import         mc_err_too_large
 
         .export         mc_gen_code, mc_finish_layout, mc_gen_cstring
-        .export         mc_var_addr
 .ifdef FASTBASIC_FP
         .export         mc_gen_float
 .endif
@@ -90,13 +89,11 @@ mc_gen_loop:
 :
 mc_gen_token:
         ldx     mc_w_tok
-        lda     mc_tok_tab_l,x
-        sta     tmp1
         lda     mc_tok_tab_h,x
         sta     tmp1+1
-        lda     tmp1
-        ora     tmp1+1
-        beq     mc_gen_bad_token
+        beq     mc_gen_bad_token        ; High byte == 0: bad token
+        lda     mc_tok_tab_l,x
+        sta     tmp1
         cpx     #TOK_CSTRING
         beq     mc_gen_action
         cpx     #TOK_USR_ADDR
@@ -108,7 +105,6 @@ mc_gen_token:
         beq     mc_gen_action
 .endif
         ; Template: A/X = table entry.
-        lda     tmp1
         ldx     tmp1+1
         jsr     mc_emit_template
         jmp     mc_gen_next
@@ -137,14 +133,13 @@ mc_gen_usr_addr:
         clc
         lda     mc_code_ptr
         adc     #<(MC_FINAL_DELTA + 6)
-        sta     tmp1
+        tax
         lda     mc_code_ptr+1
         adc     #>(MC_FINAL_DELTA + 6)
-        sta     tmp2
+        pha
         lda     #$20            ; JSR abs
-        ldx     tmp1
         jsr     mc_emit_code_2
-        lda     tmp2
+        pla
         ldx     #$4C            ; JMP abs, patched at USR_CALL
         jsr     mc_emit_code_2
         lda     mc_code_ptr
@@ -174,22 +169,18 @@ mc_gen_usr_call:
         bne     mc_gen_usr_call_done
         ; Patch the JMP emitted by USR_ADDR.  The continuation is the next
         ; instruction, which is loaded at mc_code_ptr + MC_FINAL_DELTA.
-        clc
-        lda     mc_code_ptr
-        adc     #<MC_FINAL_DELTA
-        sta     tmp1
-        lda     mc_code_ptr+1
-        adc     #>MC_FINAL_DELTA
-        sta     tmp2
         lda     mc_usr_fix_lo
         sta     move_dest
         lda     mc_usr_fix_hi
         sta     move_dest+1
         ldy     #0
-        lda     tmp1
+        clc
+        lda     mc_code_ptr
+        adc     #<MC_FINAL_DELTA
         sta     (move_dest),y
         iny
-        lda     tmp2
+        lda     mc_code_ptr+1
+        adc     #>MC_FINAL_DELTA
         sta     (move_dest),y
 mc_gen_usr_call_done:
         lda     #$A4            ; LDY zp
@@ -208,20 +199,14 @@ mc_gen_float:
 mc_gen_float_loop:
         txa
         tay
-        jsr     mc_code_operand
+        lda     (mc_w_ptr),y
+
         jsr     mc_emit_code
         inx
         cpx     #7
         bne     mc_gen_float_loop
         jmp     mc_gen_next
 .endif
-mc_var_addr:
-        asl
-        sta     tmp1
-        lda     #0
-        rol     a
-        sta     tmp2
-        rts
 
 ; Emit a 2-byte label address.  Input: A = label number.  Pass 1 writes
 ; placeholders; pass 2 uses the offsets collected by pass 1, so no fixup list
@@ -241,7 +226,7 @@ add_fix_final:
         sta     tmp2
         iny
         lda     (tmp1),y
-        sta     tmp3
+        tax
         and     tmp2
         cmp     #$FF
         bne     :+
@@ -250,7 +235,6 @@ add_fix_final:
         sta     mc_err_kind
         rts
 :       lda     tmp2
-        ldx     tmp3
         jmp     mc_emit_code_2
 
 mc_gen_label:
@@ -312,12 +296,11 @@ mc_finish_layout:
         clc
         lda     mc_code_ptr
         adc     #<MC_FINAL_DELTA
-        sta     tmp1
+        php
         lda     mc_code_ptr+1
         adc     #>MC_FINAL_DELTA
-        sta     tmp2
         sta     mc_heap_page
-        lda     tmp1
+        plp
         beq     :+
         inc     mc_heap_page
 :       rts

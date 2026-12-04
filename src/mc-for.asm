@@ -29,7 +29,7 @@ mc_m_start = end_ptr
         .import         mc_sort_label_order
         .import         mc_ir_end
         .importzp       label_count
-        .importzp       tmp1, tmp2, tmp3
+        .importzp       tmp1
         .import         mc_ir_page
         .importzp       TOK_0, TOK_1, TOK_BYTE, TOK_NUM
         .importzp       TOK_PUSH, TOK_PUSH_0, TOK_PUSH_1, TOK_PUSH_BYTE
@@ -138,37 +138,31 @@ mfcs_yes:
         rts
 mfcs_varn0:
         jsr     mc_for_varn0
-        sta     tmp3
-        lda     mc_for_limit_is_var
+        ldx     mc_for_limit_is_var
         beq     mfcs_step
-        lda     tmp3
         cmp     mc_for_limit_var
         beq     mfcs_yes
 mfcs_step:
-        lda     mc_for_step_is_var
+        ldx     mc_for_step_is_var
         beq     mfcs_no
-        lda     tmp3
         cmp     mc_for_step_var
         beq     mfcs_yes
         bne     mfcs_no        ; always: the compare above did not match
 mfcs_varn1:
         jsr     mc_for_varn1
-        sta     tmp3
-        lda     mc_for_limit_is_var
+        ldx     mc_for_limit_is_var
         beq     mfcs_step
-        lda     tmp3
         cmp     mc_for_limit_var
         beq     mfcs_yes
         bne     mfcs_step      ; always: the compare above did not match
 
-; Read operand-0 word into tmp2/tmp3.
+; Read operand-0 word into XA.
 mc_for_word0:
         ldy     #1
         lda     (mc_w_ptr),y
-        sta     tmp2
+        tax
         iny
         lda     (mc_w_ptr),y
-        sta     tmp3
         rts
 
 ; A = label; carry set and mc_for_body_off = target offset.
@@ -399,12 +393,10 @@ for_next:
 for_skip_nested:
         lda     mc_for_marker
         adc     #1
-        sta     tmp1
-        lda     mc_for_marker+1
-        adc     #0
-        tax
-        lda     tmp1
-        jsr     mc_walk_seek
+        ldx     mc_for_marker+1
+        bcc     :+
+        inx
+:       jsr     mc_walk_seek
         jmp     for_loop
 
 for_candidate:
@@ -577,9 +569,7 @@ for_lim_byte:
         beq     for_lim_done
 for_lim_word:
         jsr     mc_for_word0
-        lda     tmp2
-        sta     mc_for_limit
-        lda     tmp3
+        stx     mc_for_limit
         sta     mc_for_limit+1
         jmp     for_lim_done
 for_lim_var:
@@ -649,12 +639,12 @@ for_not_token_late:
         jmp     for_next
 for_step_num:
         jsr     mc_for_word0
-        lda     tmp2
-        ora     tmp3
+        cpx     #0
+        bne     for_step_store
+        cmp     #0
         beq     for_step_done
-        lda     tmp2
-        sta     mc_for_step_val
-        lda     tmp3
+for_step_store:
+        stx     mc_for_step_val
         sta     mc_for_step_val+1
 for_step_done:
         ; FOR
@@ -672,9 +662,8 @@ for_step_done:
         cmp     #TOK_CNJUMP
         bne     for_not_token_late
         jsr     mc_for_word0
-        lda     tmp2
-        sta     mc_for_exit_label
-        lda     tmp3
+        stx     mc_for_exit_label
+        cmp     #0
         bne     for_not_token_late
         ; Find the matching FOR_NEXT.  Nested loops are handled inside-out:
         ; skip this outer candidate and let a later pass rewrite the inner
@@ -719,9 +708,8 @@ for_have_next:
         cmp     #TOK_CJUMP
         bne     for_next_2
         jsr     mc_for_word0
-        lda     tmp2
-        sta     mc_for_body_label
-        lda     tmp3
+        stx     mc_for_body_label
+        cmp     #0
         bne     for_next_2
         ; skip optional labels to the FOR_EXIT
 for_skip_exit_labels:
@@ -766,13 +754,12 @@ for_next_2:
         sec
         lda     mc_for_test_off
         sbc     mc_for_init_end
-        sta     tmp2
+        beq     for_next_2
+        tax
         lda     mc_for_test_off+1
         sbc     mc_for_init_end+1
         bne     for_next_2
-        lda     tmp2
-        beq     for_next_2
-        cmp     #32
+        cpx     #32
         bcs     for_next_2
 
         ; --- rewrites ---
@@ -865,13 +852,12 @@ for_no_cleanup:
         lda     mc_for_value_tok
         beq     for_no_value
         lda     mc_for_marker
-        clc
-        adc     #4
         sta     tmp1
         lda     mc_for_marker+1
+        clc
         adc     mc_ir_page
         sta     tmp1+1
-        ldy     #0
+        ldy     #4
         lda     mc_for_value_tok
         sta     (tmp1),y
 for_no_value:

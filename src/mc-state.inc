@@ -22,7 +22,7 @@
         .import         mc_patch
         .import         mc_label_order_count
         .import         mc_global_labels
-        .import         mc_code_ptr
+        .importzp       mc_code_ptr
         .import         mc_code_base
         .import         mc_code_end
         .import         mc_out_max
