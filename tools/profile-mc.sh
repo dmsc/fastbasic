@@ -22,7 +22,8 @@
 # Usage: tools/profile-mc.sh [fp|int ...]
 #
 # Profiles both variants by default.  The merged report is written to
-# $OUT/<variant>/merged.txt.  Every source is compiled with atarisim's
+# $OUT/<variant>/merged.txt and annotated into merged-gaps.txt (small gaps)
+# and merged-all-gaps.txt.  Every source is compiled with atarisim's
 # -P option so execution counts are merged across the whole corpus.
 
 set -eu
@@ -38,6 +39,9 @@ LABELS_FP=${LABELS_FP:-build/bin/fbc.lbl}
 LABELS_INT=${LABELS_INT:-build/bin/fbci.lbl}
 TIMEOUT=${TIMEOUT:-90}
 SOURCE_LIST=${SOURCE_LIST:-}
+PYTHON=${PYTHON:-python3}
+ANNOTATE=${ANNOTATE:-1}
+GAP_MAX=${GAP_MAX:-0x1000}
 
 if [ $# -gt 0 ]; then
     VARIANTS=$*
@@ -68,6 +72,10 @@ if [ ! -x "$SIM" ]; then
 fi
 if [ -n "$SOURCE_LIST" ] && [ ! -f "$SOURCE_LIST" ]; then
     echo "profile-mc: source list '$SOURCE_LIST' not found" >&2
+    exit 1
+fi
+if [ "$ANNOTATE" != 0 ] && ! command -v "$PYTHON" >/dev/null 2>&1; then
+    echo "profile-mc: '$PYTHON' not found (needed for annotated reports)" >&2
     exit 1
 fi
 
@@ -156,6 +164,13 @@ run_variant()
         -p "$dir/merged.txt" -l "$labels" \
         "$compiler" empty.atb empty.xex < /dev/null \
         > "$dir/log/empty.out" 2> "$dir/log/empty.err" || true
+
+    if [ "$ANNOTATE" != 0 ]; then
+        "$PYTHON" "$ROOT/tools/mc-profile-annotate.py" \
+            --max-gap "$GAP_MAX" "$dir/merged.txt" "$dir/merged-gaps.txt"
+        "$PYTHON" "$ROOT/tools/mc-profile-annotate.py" \
+            --max-gap 0 "$dir/merged.txt" "$dir/merged-all-gaps.txt"
+    fi
 
     printf '%s sources=%s total_cycles=%s\n' \
         "$variant" "$n" "$total_cycles" > "$dir/summary.txt"

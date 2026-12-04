@@ -27,9 +27,13 @@ tools/profile-mc.sh fp           # profile only FP
 OUT=/path/to/output tools/profile-mc.sh int
 ```
 
-It writes, per variant, `merged.txt`, `profile.bin`, `status.tsv`,
-`summary.txt`, and per-source logs under `$OUT/<variant>/`.  `OUT` defaults to
-a fresh temporary directory and is printed when the run starts.
+It writes, per variant, `merged.txt`, `merged-gaps.txt`,
+`merged-all-gaps.txt`, `profile.bin`, `status.tsv`, `summary.txt`, and
+per-source logs under `$OUT/<variant>/`.  The annotated files insert gap
+markers between executed instructions; `merged-gaps.txt` limits the marked
+gaps to `GAP_MAX` bytes, while `merged-all-gaps.txt` marks every gap
+including segment boundaries.  `OUT` defaults to a fresh temporary directory
+and is printed when the run starts.
 
 Useful environment variables:
 
@@ -40,6 +44,9 @@ Useful environment variables:
 - `TIMEOUT` - per-compile timeout in seconds (default 90; `0` disables).
 - `SOURCE_LIST` - file with one source path per line, relative to the repo root
   or absolute; useful for a quick partial profile.
+- `PYTHON` - Python interpreter for the gap annotator (default `python3`).
+- `ANNOTATE` - set to `0` to skip the annotated reports.
+- `GAP_MAX` - maximum gap size marked in `merged-gaps.txt` (default `0x1000`).
 
 Important details:
 
