@@ -991,6 +991,15 @@ with the hardware. Use with care!
         ? i, USR(ADR(ml),i)
       NEXT i
 
+  A `USR` call cannot appear inside the
+  arguments of another `USR` call.
+  For example, `USR(addr1, USR(addr2, 3))`
+  is not supported.  Compute the inner
+  result into a variable first:
+
+      x = USR(addr2, 3)
+      ? USR(addr1, x)
+
 - $(_addr_) :
   Returns the string at memory address
   _addr_.

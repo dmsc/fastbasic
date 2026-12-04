@@ -33,8 +33,9 @@
 .endif
         .export         mc_gen_usr_addr, mc_gen_usr_call, mc_add_fix
 
+        .segment "BSS"
+mc_usr_depth:   .res    1
         .segment "MCGEN"
-
 
 mc_gen_code:
         clc
@@ -54,6 +55,7 @@ mc_gen_code:
         lda     #0
         sta     mc_gen_err
         sta     mc_err_kind
+        sta     mc_usr_depth
         lda     mc_cstr_start
         sta     mc_str_addr
         lda     mc_cstr_start+1
@@ -118,6 +120,9 @@ mc_gen_bad_token:
         sta     mc_gen_err
         rts
 mc_gen_usr_addr:
+        lda     mc_usr_depth
+        bne     mc_gen_usr_nested
+        inc     mc_usr_depth
         ; Store the routine address, then JSR to the argument code following
         ; the JMP below.  The JSR return address is the JMP instruction, so
         ; after the routine pops its arguments, RTS returns here and jumps to
@@ -150,7 +155,14 @@ mc_gen_usr_addr:
         tax
         jsr     mc_emit_code_2
         jmp     mc_gen_next
+mc_gen_usr_nested:
+        lda     #1
+        sta     mc_gen_err
+        lda     #6
+        sta     mc_err_kind
+        jmp     mc_gen_next
 mc_gen_usr_call:
+        dec     mc_usr_depth
         ; Call the routine through usr_vec.  The continuation starts right
         ; after this JMP.
         lda     #$6C            ; JMP (abs)

@@ -39,6 +39,8 @@ mc_write_xex:
         beq     xex_error_internal
         cmp     #5
         beq     xex_error_fixfull
+        cmp     #6
+        beq     xex_error_nested_usr
         lda     #<xex_too_large
         ldx     #>xex_too_large
         jmp     xex_error_msg
@@ -49,6 +51,10 @@ xex_error_internal:
 xex_error_fixfull:
         lda     #<xex_fix_full
         ldx     #>xex_fix_full
+        jmp     xex_error_msg
+xex_error_nested_usr:
+        lda     #<xex_nested_usr
+        ldx     #>xex_nested_usr
 xex_error_msg:
         jmp     EXE_PRINT_STR
 
@@ -153,6 +159,7 @@ xex_bytes_loop:
 xex_internal:  .byte 15, "internal error", $9B
 xex_too_large: .byte 18, "program too large", $9B
 xex_fix_full:  .byte 23, "too many branch fixups", $9B
+xex_nested_usr: .byte 24, "nested USR not supported", $9B
 
 ; Main and interpreter chunk headers.  DATA is part of the main chunk.
 ; This bytes are reversed to simplify writing
