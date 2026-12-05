@@ -112,7 +112,7 @@ check-mc-unit: $(MC_UNIT_XEX) testsuite/mini65/build/atarisim
 
 build/obj/mc-unit/%.o: testsuite/mc-unit/%.asm testsuite/mc-unit/mc-unit.inc | build/obj/mc-unit $(CA65_HOST)
 	$(ECHO) "Assembly MC unit test $<"
-	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -I testsuite/mc-unit -l $(@:.o=.lst) -o $@ $<
+	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_MC_INT_FLAGS) -I testsuite/mc-unit -l $(@:.o=.lst) -o $@ $<
 
 build/bin/mc-unit-%.xex: build/obj/mc-unit/%.o $(MC_UNIT_COMMON_OBJS) compiler/fastbasic-mc.cfg | build/bin $(LD65_HOST)
 	$(ECHO) "Linking MC unit test $<"
@@ -208,5 +208,6 @@ build/obj/tests/%.d: $(MINI65)/src/%.c | build/obj/tests $(MINI65)/src
 ifneq "$(MAKECMDGOALS)" "clean"
     ifneq "$(MAKECMDGOALS)" "distclean"
         -include $(RUNTEST_OBJS:%.o=%.d)
+        -include $(MC_UNIT_OBJS:%.o=%.d)
     endif
 endif

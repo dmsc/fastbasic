@@ -50,6 +50,9 @@ CA65_MC_FLAGS=-D FB_MC $(CA65_FLAGS)
 CA65_MC_FP_FLAGS=-D FASTBASIC_FP $(CA65_MC_FLAGS) -I build/gen/fp
 CA65_MC_INT_FLAGS=$(CA65_MC_FLAGS) -I build/gen/int
 
+# Ask ca65 to write make dependency files next to each object.
+CA65_DEP=--create-dep $(@:.o=.d)
+
 # Flags for the LD65 linker
 LD65_FLAGS=-Ccompiler/fastbasic.cfg
 LD65_MC_FLAGS=-Ccompiler/fastbasic-mc.cfg
