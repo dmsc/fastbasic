@@ -92,6 +92,7 @@ RUNTEST_OBJS=build/obj/tests/fbtest.o $(MINI65_SRC:%.c=build/obj/tests/%.o)
 MC_UNIT_TESTS=$(wildcard testsuite/mc-unit/test-*.asm)
 MC_UNIT_OBJS=$(MC_UNIT_TESTS:testsuite/mc-unit/%.asm=build/obj/mc-unit/%.o)
 MC_UNIT_XEX=$(MC_UNIT_TESTS:testsuite/mc-unit/%.asm=build/bin/mc-unit-%.xex)
+MC_UNIT_STAMP=build/mc-unit.stamp
 MC_UNIT_COMMON_OBJS=$(MC_COMP_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) \
                     $(MC_CODEGEN_OBJ) $(LIB_MC_INT)
 
@@ -102,10 +103,14 @@ MC_UNIT_COMMON_OBJS=$(MC_COMP_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) \
 .PHONY: test
 test: $(TESTS_STAMP) $(TESTS_MC_STAMP) $(RUNTEST) check-mc-unit
 
-# Runs the 6502 MC unit tests.
+# Runs the 6502 MC unit tests when their binaries or runner change.
 .PHONY: check-mc-unit
-check-mc-unit: $(MC_UNIT_XEX) testsuite/mini65/build/atarisim
+check-mc-unit: $(MC_UNIT_STAMP)
+
+$(MC_UNIT_STAMP): $(MC_UNIT_XEX) testsuite/mini65/build/atarisim \
+                  testsuite/mc-unit/run.sh
 	$(Q)$(SHELL) testsuite/mc-unit/run.sh $(MC_UNIT_XEX)
+	@touch $@
 
 build/obj/mc-unit/%.o: testsuite/mc-unit/%.asm testsuite/mc-unit/mc-unit.inc | build/obj/mc-unit $(CA65_HOST)
 	$(ECHO) "Assembly MC unit test $<"

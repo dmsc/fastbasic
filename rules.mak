@@ -72,6 +72,7 @@ clean:
 		fi; \
 	done
 	$(Q)rmdir build/tests build/tests-mc 2>/dev/null || true
+	$(Q)rm -f $(MC_UNIT_STAMP)
 	$(Q)rm -f $(RUNTEST_OBJS) $(RUNTEST) $(RUNTEST_OBJS:.o=.d)
 
 .PHONY: distclean

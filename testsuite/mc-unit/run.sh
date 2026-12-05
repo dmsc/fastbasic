@@ -15,7 +15,7 @@ status=0
 for xex in "$@"; do
     name=$(basename "$xex" .xex)
     if ! timeout 20s "$ATARISIM" -o noeditor "$xex" >"$tmp/$name.out" 2>"$tmp/$name.err"; then
-        echo "mc-unit: $name: simulator failed" >&2
+        printf 'mc-unit: %s: \033[41m simulator failed \033[0m\n' "$name" >&2
         cat "$tmp/$name.err" >&2
         status=1
         continue
@@ -23,14 +23,14 @@ for xex in "$@"; do
     result=$(cat "$tmp/$name.out")
     case "$result" in
         P)
-            echo "mc-unit: $name: passed"
+            printf 'mc-unit: %s: \033[42m passed \033[0m\n' "$name"
             ;;
         F*)
-            echo "mc-unit: $name: FAILED ($result)" >&2
+            printf 'mc-unit: %s: \033[41m FAILED \033[0m (%s)\n' "$name" "$result" >&2
             status=1
             ;;
         *)
-            echo "mc-unit: $name: bad status '$result'" >&2
+            printf 'mc-unit: %s: \033[41m bad status \033[0m (%s)\n' "$name" "$result" >&2
             cat "$tmp/$name.err" >&2
             status=1
             ;;

@@ -1868,3 +1868,11 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
   `FBTEST_MC=1 build/bin/fbtest <tests>` directly.
 - Updated the test documentation and baseline tool messages to refer to
   `make test`.
+
+## 2026-12-04 — Colored, incremental MC unit tests
+
+- The MC unit-test runner now prints green `passed` and red `FAILED` status
+  using the same background colors as `fbtest`.
+- `check-mc-unit` is backed by `build/mc-unit.stamp`, so `make test` only
+  reruns the 6502 unit binaries when the test binaries, runner, or simulator
+  change.
