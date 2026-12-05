@@ -1836,3 +1836,25 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
   pass 184/184; integer and FP XEX/CLI checks pass 46 each; corpus 14, parser
   139, peephole 46, FOR 17, constant propagation 3, and all eight unit binaries
   pass.
+
+## 2026-12-04 — Assembler dependencies and MC front-end split
+
+- `make` now passes `ca65 --create-dep` to every assembler invocation and
+  includes the generated `.d` files.  Editing an `.inc` rebuilds each object
+  that includes it, including the runtime, generated parser tables, MC
+  compiler variants, and MC unit tests.
+- Removed the unused `fbcimc-xextest.xex` target.  The normal `fbc.xex` and
+  `fbci.xex` filename interface replaces it.
+- Split the native MC front end into `fbcimc.asm` (file interface) and
+  `fbcimc-stream.asm` (IOCB #0 parse/dump interface).  Both include one copy
+  of the common core source: `mc-common.inc`, `mc-init.inc`,
+  `mc-passes.inc`, `mc-errors.inc`, and `mc-next-line.inc`.
+- The split uses textual includes so the front end falls through into the
+  core and no call/return or link-order dependence is introduced.  The
+  `MC_FILE_IO` define is gone; the front end is selected by source file.
+- Production sizes are unchanged: `fbc.xex`/`fbci.xex` 20,895/19,112 bytes and
+  the zero-code compilers 20,933/19,150 bytes.  The dump/parse tools are one
+  byte smaller each.
+- The 27 MC corpus programs compiled with both the old and new integer and FP
+  compilers produced byte-identical XEX files.  `make test`, `make test-mc`,
+  the XEX/corpus checks, operands, FOR, const, and peephole checks all pass.

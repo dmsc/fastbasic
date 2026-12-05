@@ -17,141 +17,26 @@
 ; 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 ;
 
-; fbcimc.asm: Atari-hosted MC compiler front end
-; ----------------------------------------------
+; fbcimc.asm: file-interface MC compiler front end
+; ------------------------------------------------
 ;
-; Reads BASIC source through a 256-byte buffer, feeds the existing parser one
-; line at a time, and writes the generated XEX.  Production builds use the
-; command-line compiler's DOS filename interface; parse/debug builds retain
-; the streaming IOCB #0 interface.
+; Reads a BASIC source filename and writes the generated XEX.  The common
+; compiler core is included directly so the front end can fall through into it.
 
-        .export         mc_next_line, mc_compiler_start
         .export         mc_open_output, mc_close_output
-        .import         parser_start, parser_alloc_init
-        .import         putc, EXE_END
-        .import         EXE_PRINT_STR, EXE_INT_STR
-        .import         __HEAP_RUN__
-        .importzp       buf_ptr, end_ptr, saved_cpu_stack
-        .importzp       opos, var_count, label_count, linenum, bpos, bmax, prog_ptr
-        .importzp       var_buf, var_ptr, label_buf, laddr_buf, mem_end, reloc_addr
-        .importzp       TOK_DATA, TOK_CSTRING
-        .import         mc_sort_label_order
-        .import         mc_convert_labels, mc_add_local_labels, mc_reloc_copy
-.ifdef MC_WRITE_XEX
-        .import         bytecode_start
-        .import         mc_write_xex
-        .import         mc_move_ir_to_top, mc_extract_data, mc_patch_data
-        .import         mc_move_ir_to_data_end, mc_move_ir_to_top_final
-        .import         mc_extract_cstrings
-        .import         mc_gen_code, mc_finish_layout
-        .import         start, compiled_var_page, compiled_num_vars
-        .import         compiled_code_lo, compiled_code_hi
-        .import         compiled_entry_lo, compiled_entry_hi
-        .import         __RUNTIME_LOAD__
-        .import         __DATA_RUN__, __DATA_SIZE__
-        .import         __INTERP_RUN__, __INTERP_SIZE__
-        .import         __CODE_RUN__, __CODE_SIZE__
-        .import         __MCTPL_RUN__, __MCTPL_SIZE__
-        .import         __MCGEN_RUN__, __MCGEN_SIZE__
-        .import         __BSS_RUN__, __BSS_SIZE__
-
-
-.assert bytecode_start = __CODE_RUN__, lderror, "bytecode_start must start CODE"
-.assert __MCTPL_RUN__ + __MCTPL_SIZE__ <= __MCGEN_RUN__, lderror, "MCGEN must follow MCTPL"
-.assert __MCGEN_RUN__ + __MCGEN_SIZE__ <= __BSS_RUN__, lderror, "BSS must follow MCGEN"
-.assert __BSS_RUN__ + __BSS_SIZE__ <= __CODE_RUN__, lderror, "CODE must follow BSS"
-.assert __CODE_RUN__ + __CODE_SIZE__ <= __HEAP_RUN__, lderror, "HEAP must follow CODE"
-.assert __HEAP_RUN__ >= __BSS_RUN__ + __BSS_SIZE__, lderror, "HEAP overlaps BSS"
-.assert <__HEAP_RUN__ = 0, lderror, "IR heap must be page aligned"
-.assert <MC_LABEL_SIZE = 0, lderror, "label scratch must be page aligned"
-        .import         EXE_PRINT_TAB, EXE_PRINT_RTAB
-        .import         EXE_MUL, EXE_DIV, EXE_MOD
-        .import         EXE_COPY_STR, EXE_CAT_STR, EXE_CHR, EXE_CMP_STR, EXE_STR_IDX
-        .import         EXE_FOR, EXE_FOR_NEXT
-        .import         EXE_PUT, EXE_TIME, EXE_MSET, EXE_MOVE, EXE_NMOVE
-        .import         EXE_PMGRAPHICS, EXE_XIO, EXE_INPUT_STR, EXE_SGN
-        .import         EXE_GETKEY, EXE_VAL, EXE_CLOSE, EXE_IOCHN
-        .import         EXE_GRAPHICS, EXE_GET, EXE_BGET, EXE_BPUT, EXE_POSITION
-        .import         EXE_DRAWTO
-        .import         alloc_array
-        .import         stack_l, stack_h
-        .import         mc_tok_tab_l, mc_tok_tab_h
-        .importzp       TOK_USR_ADDR, TOK_USR_CALL
-.ifdef MC_FILE_IO
         .importzp       IOCHN, IOERROR
-.endif
-.ifdef FASTBASIC_FP
-        .importzp       TOK_FLOAT
-        .import         mc_fp_const
-.endif
-        .import         mc_repl_tab_l, mc_repl_tab_h
-        .importzp       sptr, saddr, move_dest
-        .import         move_up, move_dwn
-        .import         mc_walk_first, mc_walk_next
-        .importzp       mc_w_tok, mc_w_ptr
-        .importzp       mc_w_label
-        .importzp       mc_w_off
-        .include        "mc-walker.inc"
-.endif
-        .import         mc_tok_class, mc_lay_size, mc_lay_label
-        .import         mc_peep_run, mc_rebuild_refs, mc_remove_unused_labels
-        .import         mc_const_prop, mc_remove_saddr_saves
-        .import         mc_for_rewrite
-.ifdef MC_DEBUG
-        .import         mc_debug_convert, mc_debug_after_passes
-.endif
-        .importzp       tmp1, tmp2, tmp3, move_source, move_dest
+        .include        "mc-common.inc"
 
-        .include        "atari.inc"
-        .include        "mc-scratch.inc"
-        .include        "mc-defs.inc"
-        .include        "mc-state.inc"
-; The streaming source buffer overlaps the pass-private scratch overlay.
-; Filename input finishes before source reading starts, and parsing finishes
-; before any pass reuses this area.  This keeps 256 bytes out of persistent BSS
-; and leaves LBUFF available for runtime string formatting on error paths.
-mc_buf = MC_SCRATCH_BASE + $200
-.assert mc_buf >= LBUFF + 128, lderror, "source buffer overlaps parser LBUFF"
-.assert mc_buf >= $480 + 80, lderror, "source buffer overlaps runtime stack"
-.assert mc_buf + 256 <= MC_SCRATCH_BASE + MC_SCRATCH_SIZE, lderror, "source buffer exceeds scratch"
-
-        .segment "BSS"
-mc_len:         .res    2
-mc_have_line:   .res    1
-mc_eof:         .res    1
-mc_io_error:    .res    1
-mc_input_iocb:  .res    1
-; parser_start replaces saved_cpu_stack.  Keep the DOS return stack in BSS so
-; fatal file-I/O paths can exit safely from inside nested helper calls.
-mc_return_stack:.res    1
-.ifdef MC_FILE_IO
 ; Filenames are needed only before parsing or after code generation, when the
 ; $0400 pass overlays are dead.  LBUFF is also EXE_INPUT_STR's string buffer.
 mc_file_name = LBUFF
 mc_file_str  = LBUFF - 1
-.endif
 
-        .segment "MCGEN"
 ; Entry point from the MC runtime startup.  The runtime has already opened
 ; IOCB #0 (it closes channels 7..1 only) and cleared the zero page state.
 mc_compiler_start:
-        ; Keep the DOS return stack; parser_start overwrites saved_cpu_stack.
-        lda     saved_cpu_stack
-        sta     mc_return_stack
+        .include        "mc-init.inc"
 
-        lda     #0
-        sta     mc_num_reloc_labels
-        ldx     #5
-:       sta     mc_len,x
-        dex
-        bpl     :-
-
-        ; The linker addresses the IR at __HEAP_RUN__, so labels are stored
-        ; relative to that base.  The command-line compiler uses reloc_addr;
-        ; the MC compiler keeps it zero.
-        sta     reloc_addr
-        sta     reloc_addr+1
-.ifdef MC_FILE_IO
         lda     #<banner_msg
         ldx     #>banner_msg
         jsr     EXE_PRINT_STR
@@ -159,33 +44,8 @@ mc_compiler_start:
         lda     #<compiling_msg
         ldx     #>compiling_msg
         jsr     EXE_PRINT_STR
-.endif
-
-        ; Reserve the top 512 bytes for the E_LABEL relocation list.  The
-        ; parser must not grow into it, so lower the memory top while parsing.
-        ldx     MEMTOP
-        stx     mc_reloc_old_top
-        lda     MEMTOP+1
-        sta     mc_reloc_old_top+1
-        sec
-        sbc     #2
-        sta     mc_reloc_base+1
-        stx     mc_reloc_base
-        cmp     #>__HEAP_RUN__
-        bcc     mc_nomem_jmp
-        bne     :+
-        cpx     #<__HEAP_RUN__
-        bcc     mc_nomem_jmp
-:       sta     MEMTOP+1
-
-        ; Parser memory starts at the page-aligned HEAP segment.
-        lda     #<__HEAP_RUN__
-        ldy     #>__HEAP_RUN__
-        sty     mc_ir_page
-        jsr     parser_alloc_init
 
         jsr     parser_start
-.ifdef MC_FILE_IO
         ; Close IOCB #1 without changing the parser result in carry.
         php
         lda     #1
@@ -193,74 +53,16 @@ mc_compiler_start:
         lda     #0
         sta     mc_input_iocb
         plp
-.endif
         bcc     :+
         jmp     mc_error
 :
         lda     mc_io_error
         beq     :+
-.ifdef MC_FILE_IO
         jmp     mc_file_error
-.else
-        jmp     mc_io_error_msg
-.endif
-
 :
 
-        ; The relocation list no longer needs the top of memory.
-.ifdef MC_WRITE_XEX
-        jsr     mc_reloc_copy
-.endif
+        .include        "mc-passes.inc"
 
-        ; Convert the parser's absolute label-address list into compact
-        ; relative target/reference tables.
-.ifdef MC_DEBUG
-        jsr     mc_debug_convert
-.endif
-        jsr     mc_convert_labels
-        bcs     mc_nomem_jmp
-        jsr     mc_add_local_labels
-        bcc     :+
-mc_nomem_jmp:
-        jmp     mc_nomem
-:       jsr     mc_sort_label_order
-.ifdef MC_WRITE_XEX
-        ; Move the IR to the top first, then use the freed area below it as
-        ; one contiguous DATA/CSTRING/code buffer.  DATA extraction and
-        ; address patching must run before the FOR pass: NUM operands still
-        ; hold absolute IR addresses and FOR can move DATA blocks.
-        jsr     mc_move_ir_to_top
-        bcs     move_ir_error
-.ifdef MC_DEBUG_ZERO_CODE
-        jsr     mc_debug_zero_code
-.endif
-        jsr     mc_extract_data
-        lda     mc_err_kind
-        bne     mc_data_error
-        jsr     mc_patch_data
-        ; Put the IR just after the extracted DATA; the space above it is
-        ; available for peephole growth.
-        jsr     mc_move_ir_to_data_end
-        bcc     :+
-move_ir_error:
-        lda     #MC_ERR_TOO_LARGE
-        sta     mc_err_kind
-        bne     mc_data_error
-:
-.endif
-.ifdef MC_RUN_PASSES
-        jsr     mc_const_prop
-.endif
-        jsr     mc_peep_run
-.ifdef MC_RUN_PASSES
-        jsr     mc_remove_saddr_saves
-        jsr     mc_for_rewrite
-.endif
-        jsr     mc_rebuild_refs
-        bcs     mc_nomem_jmp
-        jsr     mc_remove_unused_labels
-
-.ifdef MC_WRITE_XEX
         ; The passes are done; move the IR/tables to the top so CSTRINGs and
         ; generated code can use all space above the extracted DATA.
         jsr     mc_move_ir_to_top_final
@@ -282,97 +84,7 @@ move_ir_error:
         bne     mc_data_error
         jsr     mc_write_xex
         jmp     mc_exit
-.endif
 
-.ifdef MC_DEBUG
-        jsr     mc_debug_after_passes
-        bcc     debug_after_passes
-        jmp     mc_exit
-debug_after_passes:
-.endif
-
-.ifndef MC_WRITE_XEX
-        ; Success: report the parser state for the conformance harness.
-        lda     #<ok_msg
-        ldx     #>ok_msg
-        jsr     EXE_PRINT_STR
-        lda     opos
-        jsr     mc_print_dec8
-        lda     #<ok_ir
-        ldx     #>ok_ir
-        jsr     EXE_PRINT_STR
-        lda     mc_ir_end
-        sta     tmp1
-        lda     mc_ir_end+1
-        sec
-        sbc     #>__HEAP_RUN__
-        sta     tmp2
-        lda     tmp1
-        ldx     tmp2
-        jsr     mc_print_dec16
-        lda     #<ok_vars
-        ldx     #>ok_vars
-        jsr     EXE_PRINT_STR
-        lda     var_count
-        jsr     mc_print_dec8
-        lda     #<ok_labels
-        ldx     #>ok_labels
-        jsr     EXE_PRINT_STR
-        lda     label_count
-        jsr     mc_print_dec8
-        lda     #<ok_glabels
-        ldx     #>ok_glabels
-        jsr     EXE_PRINT_STR
-        lda     mc_global_labels
-        jsr     mc_print_dec8
-        lda     #<ok_refs
-        ldx     #>ok_refs
-        jsr     EXE_PRINT_STR
-        lda     mc_ref_count
-        ldx     mc_ref_count+1
-        jsr     mc_print_dec16
-        jmp     mc_eol_exit
-
-ok_msg:    .byte 8, "OK opos="
-ok_ir:     .byte 4, " ir="
-ok_vars:   .byte 6, " vars="
-ok_labels: .byte 8, " labels="
-ok_glabels: .byte 9, " glabels="
-ok_refs:   .byte 6, " refs="
-
-.endif
-
-mc_error:
-        lda     #<err_line
-        ldx     #>err_line
-        jsr     EXE_PRINT_STR
-        lda     linenum
-        ldx     linenum+1
-        jsr     mc_print_dec16
-        lda     #<err_pos
-        ldx     #>err_pos
-        jsr     EXE_PRINT_STR
-        lda     bmax
-        jsr     mc_print_dec8
-mc_eol_exit:
-        lda     #$9B
-        jsr     putc
-mc_exit:
-        jmp     (DOSVEC)
-
-mc_nomem:
-        lda     #<err_nomem_msg
-        ldx     #>err_nomem_msg
-        bne     error_msg
-
-.ifndef MC_FILE_IO
-mc_io_error_msg:
-        lda     #<err_io_msg
-        ldx     #>err_io_msg
-        bne     error_msg
-.endif
-
-.ifdef MC_WRITE_XEX
 mc_data_error:
         lda     mc_err_kind
         cmp     #MC_ERR_INTERNAL
@@ -389,41 +101,14 @@ error_internal:
 error_nested_usr:
         lda     #<xex_nested_usr
         ldx     #>xex_nested_usr
-.endif
-error_msg:
-        jsr     EXE_PRINT_STR
-        jmp     (DOSVEC)
 
-; AX -> decimal string -> console, using the runtime's existing formatter.
-mc_print_dec8:
-        ldx     #0
-; AX -> decimal string -> console, using the runtime's existing formatter.
-mc_print_dec16:
-        jsr     EXE_INT_STR
-        jmp     EXE_PRINT_STR
+        .include        "mc-errors.inc"
 
-err_line:  .byte 9, " at line "
-err_pos:   .byte 8, " column "
-err_nomem_msg: .byte 14, "out of memory", $9B
-.ifndef MC_FILE_IO
-err_io_msg:    .byte 10, "I/O error", $9B
-.endif
-
-.ifdef MC_WRITE_XEX
 ; Code-generation error messages in runtime counted-string format.
 xex_internal:  .byte 15, "internal error", $9B
 xex_too_large: .byte 18, "program too large", $9B
 xex_nested_usr: .byte 24, "nested USR not supported", $9B
-.endif
 
-.ifndef MC_FILE_IO
-; Non-file builds write the XEX to the console; keep the same writer interface.
-mc_open_output:
-mc_close_output:
-        rts
-.endif
-
-.ifdef MC_FILE_IO
 ; DOS filename interface, matching src/cmdline.bas.  Sparta-compatible DOS
 ; supplies successive names through CRNAME; otherwise each name is read from
 ; IOCB #0.  The filename buffer uses LBUFF while pass scratch is dead.
@@ -595,255 +280,5 @@ mc_file_error:
         lda     #<file_error_msg
         ldx     #>file_error_msg
         jmp     error_msg
-.endif
 
-
-
-;----------------------------------------------------------------------
-; mc_next_line: present the next source line to the parser.
-;
-; Returns carry clear with buf_ptr/end_ptr set to one line, or carry set
-; at EOF.  The line buffer is compacted after the parser advances buf_ptr.
-;----------------------------------------------------------------------
-mc_next_line:
-        lda     mc_have_line
-        beq     mc_scan
-
-        ; consumed = buf_ptr - mc_buf
-        lda     buf_ptr
-        sec
-        sbc     #<mc_buf
-        sta     tmp1
-        lda     buf_ptr+1
-        sbc     #>mc_buf
-        sta     tmp1+1
-
-        ; remaining = mc_len - consumed
-        lda     mc_len
-        sec
-        sbc     tmp1
-        sta     tmp2
-        lda     mc_len+1
-        sbc     tmp1+1
-        sta     tmp2+1
-
-        ; Move the unprocessed bytes to the front.  Copy forwards: the
-        ; destination is below the source, so a forward copy cannot overwrite
-        ; unread bytes.
-        lda     tmp2
-        sta     mc_len
-        lda     tmp2+1
-        sta     mc_len+1
-        lda     tmp2
-        ora     tmp2+1
-        beq     mc_compacted
-        lda     #<mc_buf
-        clc
-        adc     tmp1
-        sta     move_source
-        lda     #>mc_buf
-        adc     tmp1+1
-        sta     move_source+1
-        lda     #<mc_buf
-        sta     move_dest
-        lda     #>mc_buf
-        sta     move_dest+1
-
-        ; A normal line consumes at least one byte from the 256-byte buffer,
-        ; so the non-zero remainder always fits in tmp2 alone.
-        ldy     #0
-mc_copy_loop:
-        lda     (move_source), y
-        sta     (move_dest), y
-        iny
-        cpy     tmp2
-        bne     mc_copy_loop
-mc_compacted:
-        lda     #0
-        sta     mc_have_line
-
-; Scan the buffered bytes for an end of line.  The parser uses X as its
-; quoted-string state and relies on mc_next_line returning with X = 0.
-mc_scan:
-        ldx     #0
-        lda     #<mc_buf
-        sta     tmp1
-        lda     #>mc_buf
-        sta     tmp1+1
-        lda     mc_len
-        sta     tmp2
-        lda     mc_len+1
-        sta     tmp2+1
-mc_scan_loop:
-        lda     tmp2
-        ora     tmp2+1
-        beq     mc_no_line
-        ldy     #0
-        lda     (tmp1), y
-        cmp     #$9B
-        beq     mc_found
-        inc     tmp1
-        bne     :+
-        inc     tmp1+1
-:       lda     tmp2
-        bne     :+
-        dec     tmp2+1
-:       dec     tmp2
-        jmp     mc_scan_loop
-
-mc_found:
-        lda     tmp1
-        adc     #0
-        sta     end_ptr
-        lda     tmp1+1
-        adc     #0
-        sta     end_ptr+1
-mc_line_ret:
-        lda     #<mc_buf
-        sta     buf_ptr
-        lda     #>mc_buf
-        sta     buf_ptr+1
-        lda     #1
-        sta     mc_have_line
-        clc
-        rts
-
-mc_no_line:
-        lda     mc_eof
-        bne     mc_eof_line
-        lda     mc_len+1
-        bne     mc_long_line
-        jmp     mc_read
-
-mc_eof_line:
-        ; A full final line cannot receive an EOL inside the buffer.
-        lda     mc_len+1
-        bne     mc_long_line
-        lda     mc_len
-        bne     mc_final_line
-        ; parse_eof will advance laddr_buf through the table; keep its start.
-        lda     laddr_buf
-        sta     mc_laddr_start
-        lda     laddr_buf+1
-        sta     mc_laddr_start+1
-        sec
-        rts
-
-mc_final_line:
-        ; Append an EOL to the final unterminated line.
-        lda     #<mc_buf
-        clc
-        adc     mc_len
-        sta     tmp1
-        lda     #>mc_buf
-        adc     mc_len+1
-        sta     tmp1+1
-        ldy     #0
-        lda     #$9B
-        sta     (tmp1), y
-        inc     mc_len
-        bne     mc_found
-        inc     mc_len+1
-        jmp     mc_found
-
-mc_long_line:
-        ; No EOL in 256 bytes: hand the first 256 bytes to the parser, which
-        ; reports the normal "line too long" error.
-        lda     #<(mc_buf+256)
-        sta     end_ptr
-        lda     #>(mc_buf+256)
-        sta     end_ptr+1
-        jmp     mc_line_ret
-
-mc_read:
-        ; CIO GETCHR on the selected input IOCB, length = 256 - mc_len.
-        ldx     mc_input_iocb
-        lda     #<mc_buf
-        clc
-        adc     mc_len
-        sta     ICBAL,x
-        lda     #>mc_buf
-        adc     mc_len+1
-        sta     ICBAH,x
-        sec
-        lda     #0
-        sbc     mc_len
-        sta     ICBLL,x
-        lda     #1
-        sbc     mc_len+1
-        sta     ICBLH,x
-        lda     #GETCHR
-        sta     ICCOM,x
-        jsr     CIOV
-
-        ; Y is the CIO status: 1 = ok, 136 = EOF.  Any other status is an
-        ; I/O error; partial data from an EOF read is still processed.
-        cpy     #1
-        beq     mc_read_status
-        cpy     #136
-        beq     mc_read_eof
-        lda     #1
-        sta     mc_io_error
-        jmp     mc_read_set_eof
-mc_read_eof:
-        lda     #1
-        sta     mc_eof
-mc_read_status:
-        ldx     mc_input_iocb
-        lda     ICBLL,x
-        ora     ICBLH,x
-        bne     mc_read_got
-        lda     #1
-mc_read_set_eof:
-        sta     mc_eof
-        jmp     mc_scan
-mc_read_got:
-        clc
-        lda     mc_len
-        adc     ICBLL,x
-        sta     mc_len
-        lda     mc_len+1
-        adc     ICBLH,x
-        sta     mc_len+1
-        ; Preserve 256 as non-zero so it is not mistaken for an empty buffer.
-        lda     mc_len
-        ora     mc_len+1
-        bne     :+
-        lda     #1
-        sta     mc_len+1
-:       jmp     mc_scan
-
-.ifdef MC_WRITE_XEX
-
-.ifdef MC_DEBUG_ZERO_CODE
-; Poison the CODE staging segment with BRK after all analysis.  Debug builds
-; only: any call into a CODE routine during generation stops at a zero opcode.
-; mc_gen_code reinitializes the label and fix overlays after this returns.
-mc_debug_zero_code:
-        lda     #<__CODE_RUN__
-        sta     tmp1
-        lda     #>__CODE_RUN__
-        sta     tmp1+1
-        ldy     #0
-zero_code_loop:
-        lda     #0
-        sta     (tmp1),y
-        inc     tmp1
-        bne     :+
-        inc     tmp1+1
-:       lda     tmp1+1
-        cmp     #>(__CODE_RUN__ + __CODE_SIZE__)
-        bcc     zero_code_loop
-        bne     zero_code_done
-        lda     tmp1
-        cmp     #<(__CODE_RUN__ + __CODE_SIZE__)
-        bcc     zero_code_loop
-zero_code_done:
-        rts
-.endif
-
-.endif
-
-
-; The compiler's IR/variable heap.  The parser grows it up to MEMTOP; the
-; one reserved byte only defines __HEAP_RUN__/__HEAP_SIZE__ for the linker.
+        .include        "mc-next-line.inc"

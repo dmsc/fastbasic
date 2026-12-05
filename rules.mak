@@ -317,7 +317,7 @@ build/bin/fbcimc-dump.xex: $(MC_COMP_DUMP_OBJS) $(MC_DEBUG_DUMP_OBJS) $(MC_TOKEN
 	$(ECHO) "Linking Atari MC compiler (dump)"
 	$(Q)$(LD65_HOST) $(LD65_MC_FLAGS) -o $@ $(filter-out compiler/fastbasic-mc.cfg,$^)
 
-build/obj/mc-comp/fbcimc-dump.o: src/fbcimc.asm | build/obj/mc-comp $(CA65_HOST)
+build/obj/mc-comp/fbcimc-dump.o: src/fbcimc-stream.asm | build/obj/mc-comp $(CA65_HOST)
 	$(ECHO) "Assembly MC compiler dump mode"
 	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_MC_INT_FLAGS) -D MC_DEBUG -D MC_DUMP_IR -o $@ $<
 
@@ -325,29 +325,29 @@ build/bin/fbcimc-dumpfull.xex: $(MC_COMP_DUMPFULL_OBJS) $(MC_DEBUG_DUMPFULL_OBJS
 	$(ECHO) "Linking Atari MC compiler (full dump)"
 	$(Q)$(LD65_HOST) $(LD65_MC_FLAGS) -o $@ $(filter-out compiler/fastbasic-mc.cfg,$^)
 
-build/obj/mc-comp/fbcimc-dumpfull.o: src/fbcimc.asm | build/obj/mc-comp $(CA65_HOST)
+build/obj/mc-comp/fbcimc-dumpfull.o: src/fbcimc-stream.asm | build/obj/mc-comp $(CA65_HOST)
 	$(ECHO) "Assembly MC compiler full dump mode"
 	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_MC_INT_FLAGS) -D MC_DEBUG -D MC_DUMP_IR -D MC_DUMP_FULL -D MC_DUMP_OPERANDS -D MC_RUN_PASSES=1 -o $@ $<
 
 build/obj/mc-comp/fbcimc.o: src/fbcimc.asm | build/obj/mc-comp $(CA65_HOST)
 	$(ECHO) "Assembly MC compiler (XEX output)"
-	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_MC_INT_FLAGS) -D MC_WRITE_XEX -D MC_FILE_IO -D MC_RUN_PASSES=1 -l $(@:.o=.lst) -o $@ $<
+	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_MC_INT_FLAGS) -D MC_WRITE_XEX -D MC_RUN_PASSES=1 -l $(@:.o=.lst) -o $@ $<
 
 build/obj/mc-comp-fp/fbcimc.o: src/fbcimc.asm | build/obj/mc-comp-fp $(CA65_HOST)
 	$(ECHO) "Assembly FP MC compiler (XEX output)"
-	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_MC_FP_FLAGS) -D MC_WRITE_XEX -D MC_FILE_IO -D MC_RUN_PASSES=1 -l $(@:.o=.lst) -o $@ $<
+	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_MC_FP_FLAGS) -D MC_WRITE_XEX -D MC_RUN_PASSES=1 -l $(@:.o=.lst) -o $@ $<
 
-build/obj/mc-comp/fbcimc-parse.o: src/fbcimc.asm | build/obj/mc-comp $(CA65_HOST)
+build/obj/mc-comp/fbcimc-parse.o: src/fbcimc-stream.asm | build/obj/mc-comp $(CA65_HOST)
 	$(ECHO) "Assembly MC compiler (parse mode)"
 	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_MC_INT_FLAGS) -D MC_RUN_PASSES=1 -l $(@:.o=.lst) -o $@ $<
 
 build/obj/mc-comp/fbcimc-zerocode.o: src/fbcimc.asm | build/obj/mc-comp $(CA65_HOST)
 	$(ECHO) "Assembly MC compiler (zero-code debug)"
-	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_MC_INT_FLAGS) -D MC_WRITE_XEX -D MC_FILE_IO -D MC_RUN_PASSES=1 -D MC_DEBUG_ZERO_CODE -l $(@:.o=.lst) -o $@ $<
+	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_MC_INT_FLAGS) -D MC_WRITE_XEX -D MC_RUN_PASSES=1 -D MC_DEBUG_ZERO_CODE -l $(@:.o=.lst) -o $@ $<
 
 build/obj/mc-comp-fp/fbcimc-zerocode.o: src/fbcimc.asm | build/obj/mc-comp-fp $(CA65_HOST)
 	$(ECHO) "Assembly FP MC compiler (zero-code debug)"
-	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_MC_FP_FLAGS) -D MC_WRITE_XEX -D MC_FILE_IO -D MC_RUN_PASSES=1 -D MC_DEBUG_ZERO_CODE -l $(@:.o=.lst) -o $@ $<
+	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_MC_FP_FLAGS) -D MC_WRITE_XEX -D MC_RUN_PASSES=1 -D MC_DEBUG_ZERO_CODE -l $(@:.o=.lst) -o $@ $<
 
 build/bin/fbcimc-parse.xex: $(MC_COMP_PARSE_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) $(LIB_MC_INT) compiler/fastbasic-mc.cfg | build/bin $(LD65_HOST)
 	$(ECHO) "Linking Atari MC compiler (parse mode)"
@@ -460,14 +460,14 @@ build/obj/mc-comp-fp/%.o: src/%.asm | build/obj/mc-comp-fp $(CA65_HOST)
 	$(ECHO) "Assembly FP MC compiler $<"
 	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_MC_FP_FLAGS) -l $(@:.o=.lst) -o $@ $<
 
-# XEX-only compiler modules need the output-file interface.
+# XEX-only compiler modules are linked only into generated-code targets.
 $(MC_COMP_XEX_OBJS): build/obj/mc-comp/%.o: src/%.asm | build/obj/mc-comp $(CA65_HOST)
 	$(ECHO) "Assembly MC compiler (XEX) $<"
-	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_MC_INT_FLAGS) -D MC_WRITE_XEX -D MC_FILE_IO -D MC_RUN_PASSES=1 -l $(@:.o=.lst) -o $@ $<
+	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_MC_INT_FLAGS) -D MC_WRITE_XEX -D MC_RUN_PASSES=1 -l $(@:.o=.lst) -o $@ $<
 
 $(MC_COMP_FP_XEX_OBJS): build/obj/mc-comp-fp/%.o: src/%.asm | build/obj/mc-comp-fp $(CA65_HOST)
 	$(ECHO) "Assembly FP MC compiler (XEX) $<"
-	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_MC_FP_FLAGS) -D MC_WRITE_XEX -D MC_FILE_IO -D MC_RUN_PASSES=1 -l $(@:.o=.lst) -o $@ $<
+	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_MC_FP_FLAGS) -D MC_WRITE_XEX -D MC_RUN_PASSES=1 -l $(@:.o=.lst) -o $@ $<
 
 build/obj/mc-debug-dump/%.o: src/%.asm | build/obj/mc-debug-dump $(CA65_HOST)
 	$(ECHO) "Assembly MC compact debug $<"

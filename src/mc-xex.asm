@@ -16,9 +16,7 @@
         .import         compiled_entry_lo, compiled_entry_hi
         .import         __RUNTIME_LOAD__, __INTERP_RUN__, __INTERP_SIZE__
         .import         __CODE_RUN__, __CODE_SIZE__
-.ifdef MC_FILE_IO
         .import         mc_open_output, mc_close_output
-.endif
         .importzp       tmp1, tmp2, tmp3
 
         .export         mc_write_xex
@@ -44,9 +42,7 @@ xex_write_header:
 
 ; Write the runtime chunk and the generated code chunk.
 mc_write_xex:
-.ifdef MC_FILE_IO
         jsr     mc_open_output
-.endif
 
 ; Apply the output-only runtime values once, before the main chunk is copied.
 ; The patched routines are not used again by the compiler after codegen.
@@ -104,11 +100,7 @@ xex_interp_loop:
         bne     xex_interp_loop
 
 xex_done:
-.ifdef MC_FILE_IO
         jmp     mc_close_output
-.else
-        rts
-.endif
 
 ; Copy from move_source to mc_xex_end.  Y stays zero; putc preserves Y.
 xex_write_bytes:
