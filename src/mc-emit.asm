@@ -41,7 +41,7 @@ mc_emit_code_2:
         txa
 
 mc_emit_code:
-        ldy     mc_gen_err
+        ldy     mc_err_kind
         bne     mc_emit_full_done
         ; Check mc_code_ptr >= mc_code_end before storing.
         ldy     mc_code_ptr+1
@@ -59,9 +59,7 @@ mc_emit_store:
         inc     mc_code_ptr+1
 :       rts
 mc_emit_full:
-        lda     #1
-        sta     mc_gen_err
-        lda     #3
+        lda     #MC_ERR_TOO_LARGE
         sta     mc_err_kind
 mc_emit_full_done:
         rts
@@ -217,9 +215,7 @@ mc_emit_var_hi:
         jmp     mc_emit_code
         .export         mc_err_too_large
 mc_err_too_large:
-        lda     #1
-        sta     mc_gen_err
-        lda     #3
+        lda     #MC_ERR_TOO_LARGE
         sta     mc_err_kind
         rts
 

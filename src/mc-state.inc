@@ -31,7 +31,6 @@
         .import         mc_final_pass
         .import         mc_cstr_start
         .import         mc_heap_page
-        .import         mc_gen_err
         .import         mc_data_len
         .import         mc_data_map_count
         .import         mc_data_copy_len

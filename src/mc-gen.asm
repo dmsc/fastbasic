@@ -52,7 +52,6 @@ mc_gen_code:
         adc     mc_data_len+1
         sta     mc_code_base+1
         lda     #0
-        sta     mc_gen_err
         sta     mc_err_kind
         sta     mc_usr_depth
         lda     mc_cstr_start
@@ -111,9 +110,8 @@ mc_gen_token:
 mc_gen_action:
         jmp     (tmp1)
 mc_gen_bad_token:
-        lda     #1
+        lda     #MC_ERR_INTERNAL
         sta     mc_err_kind
-        sta     mc_gen_err
         rts
 mc_gen_usr_addr:
         lda     mc_usr_depth
@@ -151,9 +149,7 @@ mc_gen_usr_addr:
         jsr     mc_emit_code_2
         jmp     mc_gen_next
 mc_gen_usr_nested:
-        lda     #1
-        sta     mc_gen_err
-        lda     #6
+        lda     #MC_ERR_NESTED_USR
         sta     mc_err_kind
         jmp     mc_gen_next
 mc_gen_usr_call:
@@ -165,7 +161,7 @@ mc_gen_usr_call:
         lda     #<usr_vec
         ldx     #>usr_vec
         jsr     mc_emit_code_2
-        lda     mc_gen_err
+        lda     mc_err_kind
         bne     mc_gen_usr_call_done
         ; Patch the JMP emitted by USR_ADDR.  The continuation is the next
         ; instruction, which is loaded at mc_code_ptr + MC_FINAL_DELTA.
@@ -230,8 +226,7 @@ add_fix_final:
         and     tmp2
         cmp     #$FF
         bne     :+
-        lda     #1
-        sta     mc_gen_err
+        lda     #MC_ERR_INTERNAL
         sta     mc_err_kind
         rts
 :       lda     tmp2
@@ -282,7 +277,7 @@ mc_gen_cstring:
         bcc     mc_gen_next
         inc     mc_str_addr+1
 mc_gen_next:
-        lda     mc_gen_err
+        lda     mc_err_kind
         bne     mc_gen_done
         jsr     mc_walk_next
         jmp     mc_gen_loop

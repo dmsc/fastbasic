@@ -37,7 +37,6 @@
         .export         mc_final_pass
         .export         mc_cstr_start
         .export         mc_heap_page
-        .export         mc_gen_err
         .export         mc_data_len
         .export         mc_data_map_count
         .export         mc_data_copy_len
@@ -102,7 +101,6 @@ mc_ir_delta_pages: .res 1
 mc_final_pass:  .res    1
 mc_cstr_start:  .res    2
 mc_heap_page:   .res    1
-mc_gen_err:     .res    1
 mc_data_len:    .res    2
 mc_data_map_count: .res 1
 mc_data_copy_len: .res  2

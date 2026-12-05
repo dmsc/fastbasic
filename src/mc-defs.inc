@@ -29,4 +29,9 @@ mc_data_final_lo  = MC_DATA_TABLE + 128
 mc_data_final_hi  = MC_DATA_TABLE + 192
 .assert MC_DATA_TABLE + 256 = MC_SCRATCH_BASE + MC_SCRATCH_SIZE, lderror, "DATA table scratch size mismatch"
 
+; Error messages for the compiler
+MC_ERR_INTERNAL = 1
+MC_ERR_TOO_LARGE = 3
+MC_ERR_NESTED_USR = 6
+
 .endif

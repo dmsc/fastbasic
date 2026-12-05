@@ -234,7 +234,7 @@ mc_nomem_jmp:
         jsr     mc_debug_zero_code
 .endif
         jsr     mc_extract_data
-        lda     mc_gen_err
+        lda     mc_err_kind
         bne     mc_data_error
         jsr     mc_patch_data
         ; Put the IR just after the extracted DATA; the space above it is
@@ -242,9 +242,7 @@ mc_nomem_jmp:
         jsr     mc_move_ir_to_data_end
         bcc     :+
 move_ir_error:
-        lda     #1
-        sta     mc_gen_err
-        lda     #3
+        lda     #MC_ERR_TOO_LARGE
         sta     mc_err_kind
         bne     mc_data_error
 :
@@ -269,17 +267,17 @@ move_ir_error:
         ; CSTRINGs are dead to the peephole now.  Extract them before codegen
         ; so mc_data_len is final when code generation starts.
         jsr     mc_extract_cstrings
-        lda     mc_gen_err
+        lda     mc_err_kind
         bne     mc_data_error
         lda     #0
         sta     mc_final_pass
         jsr     mc_gen_code
-        lda     mc_gen_err
+        lda     mc_err_kind
         bne     mc_data_error
         jsr     mc_finish_layout
         inc     mc_final_pass
         jsr     mc_gen_code
-        lda     mc_gen_err
+        lda     mc_err_kind
         bne     mc_data_error
         jsr     mc_write_xex
         jmp     mc_exit
@@ -352,11 +350,9 @@ mc_nomem:
 .ifdef MC_WRITE_XEX
 mc_data_error:
         lda     mc_err_kind
-        cmp     #1
+        cmp     #MC_ERR_INTERNAL
         beq     xex_error_internal
-        cmp     #5
-        beq     xex_error_fixfull
-        cmp     #6
+        cmp     #MC_ERR_NESTED_USR
         beq     xex_error_nested_usr
         lda     #<xex_too_large
         ldx     #>xex_too_large
@@ -364,10 +360,6 @@ mc_data_error:
 xex_error_internal:
         lda     #<xex_internal
         ldx     #>xex_internal
-        jmp     xex_error_msg
-xex_error_fixfull:
-        lda     #<xex_fix_full
-        ldx     #>xex_fix_full
         jmp     xex_error_msg
 xex_error_nested_usr:
         lda     #<xex_nested_usr
@@ -422,7 +414,6 @@ err_io_msg:    .byte 10, "I/O error", $9B
 ; Code-generation error messages in runtime counted-string format.
 xex_internal:  .byte 15, "internal error", $9B
 xex_too_large: .byte 18, "program too large", $9B
-xex_fix_full:  .byte 23, "too many branch fixups", $9B
 xex_nested_usr: .byte 24, "nested USR not supported", $9B
 .endif
 
