@@ -1,5 +1,5 @@
 Name: MC FOR with 33 EXIT tokens
-Test: run-cross fp mcfp mc
+Test: run-cross fp
 Output:
 0
 1

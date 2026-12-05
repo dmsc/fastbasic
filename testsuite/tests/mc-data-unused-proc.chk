@@ -1,4 +1,4 @@
 Name: MC DATA before unused PROC
-Test: run-cross fp mcfp mc
+Test: run-cross fp
 Output:
 7

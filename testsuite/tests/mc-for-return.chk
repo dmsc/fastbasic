@@ -1,5 +1,5 @@
 Name: MC FOR RETURN unwinding
-Test: run-cross mc
+Test: run-cross
 Output:
 nested
 12

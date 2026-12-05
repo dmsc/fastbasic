@@ -890,8 +890,7 @@ enum tests {
     test_native = 16,
     test_compile_error = 32,
     test_editor = 64,
-    test_native_mc = 128,
-    test_native_mc_fp = 256
+    test_host_only = 128
 };
 
 // Initial document specification for editor tests.
@@ -1127,10 +1126,8 @@ int fbtest(const char *fname)
                     test = test & ~test_cross;
                 else if (!strcasecmp(tok, "compile"))
                     test = test_cross | test_native | test_fp | test_int;
-                else if (!strcasecmp(tok, "mc"))
-                    test |= test_native_mc;
-                else if (!strcasecmp(tok, "mcfp"))
-                    test |= test_native_mc_fp;
+                else if (!strcasecmp(tok, "hostonly"))
+                    test |= test_host_only;
                 else if (!strcasecmp(tok, "editor"))
                     // Runs the IDE; the initial buffer comes from Document:
                     test = test_editor | test_fp;
@@ -1488,14 +1485,16 @@ int fbtest(const char *fname)
     // basname: input basic file name
     char *basname = source_fname(base_name, "bas");
 
+    // The native MC compiler cannot use a handwritten bytecode companion.
+    int bytecode_companion = companion_is_bytecode(basname);
+
     // In MC mode, skip editor tests, native-only tests, and tests that use
     // handwritten bytecode in a companion assembly file.
     int skip_test = 0;
     if (mc_mode)
     {
         test &= ~test_native;
-        if ((test & test_editor) || !(test & test_cross) ||
-            companion_is_bytecode(basname))
+        if ((test & test_editor) || !(test & test_cross) || bytecode_companion)
         {
             skip_test = 1;
             test = 0;
@@ -1785,12 +1784,12 @@ int fbtest(const char *fname)
 
         }
 
-        // Native MC: every native integer test also runs through the Atari
-        // MC compiler, and tests marked "mc" opt in explicitly.  The same
-        // .chk metadata selects both sets; there is no name-based skip list.
-        if (!mc_mode &&
-            ((test & test_native_mc) ||
-             ((test & test_native) && (test & test_int))))
+        // Native MC: every applicable compiler test runs through the Atari
+        // MC compiler for each selected integer/FP variant.  Editor tests
+        // use the IDE directly; bytecode-companion and host-only tests need
+        // features that only the bytecode or cross compilers provide.
+        if (!mc_mode && !(test & test_editor) && !(test & test_host_only) &&
+            !bytecode_companion && (test & test_int))
         {
             int saved_atari_mc = atari_mc;
             atari_mc = 1;
@@ -1815,7 +1814,8 @@ int fbtest(const char *fname)
             }
             atari_mc = saved_atari_mc;
         }
-        if (!mc_mode && (test & test_fp) && (test & test_native_mc_fp))
+        if (!mc_mode && !(test & test_editor) && !(test & test_host_only) &&
+            !bytecode_companion && (test & test_fp))
         {
             int saved_atari_mc = atari_mc;
             atari_mc = 1;

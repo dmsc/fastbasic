@@ -96,10 +96,11 @@ MC_UNIT_STAMP=build/mc-unit.stamp
 MC_UNIT_COMMON_OBJS=$(MC_COMP_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) \
                     $(MC_CODEGEN_OBJ) $(LIB_MC_INT)
 
-# Runs the test suite in both normal and machine-code modes.  Integer tests
-# run through both the Atari bytecode compiler and the Atari MC compiler; the
-# .chk "mc" flag selects the native MC corpus.  Machine-code mode runs the
-# eligible cross tests through the host compiler's -mc backend.
+# Runs the test suite in both normal and machine-code modes.  Every applicable
+# compiler test also runs through the Atari MC compiler for each selected
+# integer/FP variant; editor, host-only, and bytecode-companion tests are
+# excluded.  Machine-code mode runs the eligible cross tests through the host
+# compiler's -mc backend.
 .PHONY: test
 test: $(TESTS_STAMP) $(TESTS_MC_STAMP) $(RUNTEST) check-mc-unit
 

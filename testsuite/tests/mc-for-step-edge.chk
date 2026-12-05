@@ -1,5 +1,5 @@
 Name: MC FOR step edge values
-Test: run-cross fp mcfp mc
+Test: run-cross fp
 Output:
 byte
 0

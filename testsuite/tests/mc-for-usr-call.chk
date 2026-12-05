@@ -1,4 +1,4 @@
 Name: MC FOR with USR call
-Test: run-cross fp mcfp mc
+Test: run-cross fp
 Output:
 6,4

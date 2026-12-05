@@ -1,5 +1,5 @@
 Name: Focused peephole rule coverage
-Test: run-cross
+Test: run-cross hostonly
 Output:
 10
 2

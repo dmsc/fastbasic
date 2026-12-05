@@ -1,5 +1,5 @@
 Name: DATA backpatch low-byte carry
-Test: run-cross fp mcfp mc
+Test: run-cross fp
 Output:
 Start
 1

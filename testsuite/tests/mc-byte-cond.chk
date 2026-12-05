@@ -1,5 +1,5 @@
 Name: MC byte conditions
-Test: run-cross mc
+Test: run-cross
 Output:
 0
 1

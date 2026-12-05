@@ -1,5 +1,5 @@
 Name: Test statement "POKE"/"DPOKE"
-Test: run-cross
+Test: run-cross hostonly
 Output:
 Start
 10

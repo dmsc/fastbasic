@@ -1,5 +1,5 @@
 Name: MC variable comparison branches
-Test: run-cross mc
+Test: run-cross
 Output:
 1
 0

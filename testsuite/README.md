@@ -55,6 +55,7 @@ the header are comments.  Recognised keys:
 | `compile` | Compile only, do not run.                                     |
 | `error`   | Expect a compile error; `Error:` gives the message.           |
 | `editor`  | Run the IDE (fb.xex) with a keystroke script. Implies `fp`.   |
+| `hostonly`| Skip native MC; the test needs host-only compiler features.   |
 
 Multiple modifiers can be combined: `Test: run, int` runs the integer
 compiler, `Test: cross, compile` cross-compiles without running.
@@ -62,6 +63,10 @@ compiler, `Test: cross, compile` cross-compiles without running.
 When neither `cross` nor `native` is given, both are used.  When neither `fp`
 nor `int` is given, both are used.  A single test may be compiled and run up to
 six ways: native FP/INT and cross FP/INT, each as XEX and cart ROM.
+
+Every applicable compiler test also runs through the native MC compiler for
+each selected FP/INT variant.  Editor tests, tests with a handwritten-bytecode
+companion assembly, and tests marked `hostonly` are excluded.
 
 ### Machine-code mode
 

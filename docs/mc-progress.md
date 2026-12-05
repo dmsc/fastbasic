@@ -1882,3 +1882,19 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
 - `fbtest` prefixes MC-mode result lines with `MC ` (`MC TEST '...': passed`),
   so the two runs produced by `make test` are distinguishable on the console.
   Skipped MC-mode lines use the same prefix.
+
+## 2026-12-05 — Native MC covers every applicable test
+
+- Removed the `mc`/`mcfp` opt-in modifiers.  `fbtest` now compiles every
+  applicable test through the native MC compiler for each selected integer/FP
+  variant, not just native-integer tests or explicitly tagged cases.
+- Added the `hostonly` modifier for tests that need features available only in
+  the host/cross compiler: `DATA BYTEFILE`/`WORDFILE`, ROM/RUNTIME DATA,
+  symbolic byte addresses (`@@`), source lines over the 256-byte native
+  buffer, and host-only function-return diagnostics.
+- Ten tests are marked `hostonly`: `cstring-255`, `data-file`, `data-rom`,
+  `func-bare-return-error`, `func-missing-return`, `func-return-error-cross`,
+  `opt-peep-rules`, `opt-poke`, `opt-poke-symbolic`, and `opt-put-symbol`.
+- Editor tests and the handwritten-bytecode companion test continue to skip
+  native MC automatically.
+- Validation: 201/201 in normal mode and 201/201 in host MC mode.

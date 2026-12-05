@@ -1,5 +1,5 @@
 Name: MC floating-point constants
-Test: run-cross fp mcfp
+Test: run-cross fp
 Output:
 1.5
 3.75

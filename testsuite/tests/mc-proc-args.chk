@@ -1,5 +1,5 @@
 Name: MC PROC call arguments
-Test: run-cross mc
+Test: run-cross
 Output:
 456
 6

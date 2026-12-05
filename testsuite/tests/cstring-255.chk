@@ -1,4 +1,4 @@
 Name: 255-byte constant string
-Test: run-cross
+Test: run-cross hostonly
 Output:
 255

@@ -1,5 +1,5 @@
 Name: MC large DATA
-Test: run-cross fp mcfp mc
+Test: run-cross fp
 Max-cycles: 5000000
 Output:
 0,132,7

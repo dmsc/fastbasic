@@ -1,5 +1,5 @@
 Name: MC constant comparison branches
-Test: run-cross mc
+Test: run-cross
 Output:
 0
 0
