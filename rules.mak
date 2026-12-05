@@ -39,7 +39,8 @@ clean:
 	$(Q)rm -f $(FASTBASIC_HOST_DEPS) $(FASTBASIC_TARGET_DEPS)
 	$(Q)rm -f $(MC_TOKEN_ENUMS) $(MC_TOKEN_DEFS) $(MC_FP_TOKEN_DEFS) $(MC_RULE_ASMS) $(MC_RULE_ASMS:.asm=.o) $(MC_FP_TOKEN_OBJS)
 	$(Q)rm -f $(MC_CODEGEN_ASM) $(MC_FP_CODEGEN_ASM) $(MC_CODEGEN_H) $(MC_FP_CODEGEN_H) $(MC_CODEGEN_OBJ) $(MC_FP_CODEGEN_OBJ)
-	$(Q)rm -f $(MC_COMP_OBJS) $(MC_COMP_OBJS:.o=.lst) $(MC_SHIM_OBJS:.o=.lst) $(MC_COMP_DUMP_OBJS) $(MC_COMP_DUMPFULL_OBJS) $(MC_COMP_XEXTEST_OBJS) $(MC_COMP_PARSE_OBJS) $(MC_COMP_ZEROCODE_OBJS) $(MC_COMP_FP_ZEROCODE_OBJS) $(MC_COMP_DUMP_OBJS:.o=.lst) $(MC_COMP_DUMPFULL_OBJS:.o=.lst) $(MC_COMP_XEXTEST_OBJS:.o=.lst) $(MC_COMP_PARSE_OBJS:.o=.lst) $(MC_COMP_ZEROCODE_OBJS:.o=.lst) $(MC_COMP_FP_ZEROCODE_OBJS:.o=.lst) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) build/bin/fbcimc-dump.xex build/bin/fbcimc-dumpfull.xex build/bin/fbcimc-xextest.xex build/bin/fbcimc-parse.xex build/bin/fbc-zerocode.xex build/bin/fbci-zerocode.xex build/bin/fbc-zerocode.lbl build/bin/fbc-zerocode.map build/bin/fbci-zerocode.lbl build/bin/fbci-zerocode.map
+	$(Q)rm -f build/bin/fbcimc-xextest.xex build/obj/mc-comp/fbcimc-xextest.o build/obj/mc-comp/fbcimc-xextest.lst
+	$(Q)rm -f $(MC_COMP_OBJS) $(MC_COMP_OBJS:.o=.lst) $(MC_SHIM_OBJS:.o=.lst) $(MC_COMP_DUMP_OBJS) $(MC_COMP_DUMPFULL_OBJS) $(MC_COMP_PARSE_OBJS) $(MC_COMP_ZEROCODE_OBJS) $(MC_COMP_FP_ZEROCODE_OBJS) $(MC_COMP_DUMP_OBJS:.o=.lst) $(MC_COMP_DUMPFULL_OBJS:.o=.lst) $(MC_COMP_PARSE_OBJS:.o=.lst) $(MC_COMP_ZEROCODE_OBJS:.o=.lst) $(MC_COMP_FP_ZEROCODE_OBJS:.o=.lst) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) build/bin/fbcimc-dump.xex build/bin/fbcimc-dumpfull.xex build/bin/fbcimc-parse.xex build/bin/fbc-zerocode.xex build/bin/fbci-zerocode.xex build/bin/fbc-zerocode.lbl build/bin/fbc-zerocode.map build/bin/fbci-zerocode.lbl build/bin/fbci-zerocode.map
 	$(Q)rm -f $(MC_COMP_FP_OBJS) $(MC_COMP_FP_OBJS:.o=.lst) $(MC_FP_RULE_OBJS)
 	$(Q)rm -f $(MC_DEBUG_DUMP_OBJS) $(MC_DEBUG_DUMP_OBJS:.o=.lst) $(MC_DEBUG_DUMPFULL_OBJS) $(MC_DEBUG_DUMPFULL_OBJS:.o=.lst)
 	$(Q)rm -f $(MC_UNIT_XEX) $(MC_UNIT_OBJS) $(MC_UNIT_OBJS:.o=.lst)
@@ -326,14 +327,6 @@ build/bin/fbcimc-dumpfull.xex: $(MC_COMP_DUMPFULL_OBJS) $(MC_DEBUG_DUMPFULL_OBJS
 build/obj/mc-comp/fbcimc-dumpfull.o: src/fbcimc.asm | build/obj/mc-comp $(CA65_HOST)
 	$(ECHO) "Assembly MC compiler full dump mode"
 	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_DEBUG -D MC_DUMP_IR -D MC_DUMP_FULL -D MC_DUMP_OPERANDS -D MC_RUN_PASSES=1 -o $@ $<
-
-build/bin/fbcimc-xextest.xex: $(MC_COMP_XEXTEST_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) $(MC_CODEGEN_OBJ) $(LIB_MC_INT) compiler/fastbasic-mc.cfg | build/bin $(LD65_HOST)
-	$(ECHO) "Linking Atari MC compiler (minimal XEX)"
-	$(Q)$(LD65_HOST) $(LD65_MC_FLAGS) -o $@ $(filter-out compiler/fastbasic-mc.cfg,$^)
-
-build/obj/mc-comp/fbcimc-xextest.o: src/fbcimc.asm | build/obj/mc-comp $(CA65_HOST)
-	$(ECHO) "Assembly MC compiler minimal XEX mode"
-	$(Q)$(CA65_HOST) $(CA65_MC_INT_FLAGS) -D MC_WRITE_XEX -D MC_RUN_PASSES=1 -o $@ $<
 
 build/obj/mc-comp/fbcimc.o: src/fbcimc.asm | build/obj/mc-comp $(CA65_HOST)
 	$(ECHO) "Assembly MC compiler (XEX output)"

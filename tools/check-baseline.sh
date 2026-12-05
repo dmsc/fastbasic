@@ -61,7 +61,7 @@ trap 'rm -f "$tmp"' EXIT HUP INT TERM
         ! -name 'fbc.xex' ! -name 'fbci.xex' \
         ! -name 'fbcimc.xex' ! -name 'fbcmc.xex' \
         ! -name 'fbcimc-dump.xex' ! -name 'fbcimc-dumpfull.xex' \
-        ! -name 'fbcimc-xextest.xex' ! -name 'fbcimc-parse.xex' -print
+        ! -name 'fbcimc-parse.xex' -print
     find build/gen/int build/gen/fp -maxdepth 1 -type f \
         \( -name '*.asm' -o -name '*.inc' \) -print
     find build/tests -maxdepth 1 -type f \
