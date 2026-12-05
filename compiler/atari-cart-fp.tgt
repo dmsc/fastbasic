@@ -1,5 +1,7 @@
 # Atari 8-bit computers, with floating point for cartridge output
 include atari-fp
 config fastbasic-cart.cfg
+config-mc fastbasic-cart-mc.cfg
 library fastbasic-cart-fp.lib
+library-mc fastbasic-cart-mc-fp.lib
 extension .rom

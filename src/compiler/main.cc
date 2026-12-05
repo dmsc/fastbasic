@@ -48,7 +48,7 @@ static int show_help()
                  " -l\t\twrite a long BASIC listing of the parsed source\n"
                  " -l:<extension>\tspecify the extension of the BASIC listing\n"
                  " -ls:<num>\twrite a shortened/abbreviated BASIC listing with num columns\n"
-                 " -mc\t\tcompile to machine code (XEX targets)\n"
+                 " -mc\t\tcompile to machine code (XEX and cartridge targets)\n"
                  " -mc-check\tverify MC operand table against the token stream\n"
                  " -mc-dump-peephole:<file>\tdump MC peephole tables for the Atari compiler\n"
                  " -mc-dump-rules:<file>\tdump MC peephole rules as assembly tables\n"
@@ -410,8 +410,8 @@ int main(int argc, char **argv)
         cfg_file_def.size() ? cfg_file_def : os::compiler_path(tgt.cfg());
     if(comp.mc)
     {
-        if(tgt.bin_ext() != ".xex" || tgt.lib_mc().empty())
-            return show_error("MC output is only supported for XEX targets");
+        if(tgt.lib_mc().empty())
+            return show_error("target has no MC runtime");
         lib_name = os::compiler_path(tgt.lib_mc());
         if(cfg_file_def.empty())
         {

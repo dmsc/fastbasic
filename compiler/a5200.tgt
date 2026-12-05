@@ -1,7 +1,9 @@
 # Atari 5200 console
 syntax a5200.syn basic.syn dli.syn pm.syn gr-a5200.syn sound.syn extended.syn
 config fastbasic-a5200.cfg
+config-mc fastbasic-a5200-mc.cfg
 ca65 -tatari5200
 library fastbasic-5200.lib
+library-mc fastbasic-5200-mc.lib
 extension .bin
 

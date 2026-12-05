@@ -56,6 +56,7 @@ the header are comments.  Recognised keys:
 | `error`   | Expect a compile error; `Error:` gives the message.           |
 | `editor`  | Run the IDE (fb.xex) with a keystroke script. Implies `fp`.   |
 | `hostonly`| Skip native MC; the test needs host-only compiler features.   |
+| `nomccart`| Skip the MC cartridge build; the program exceeds the 8K ROM.   |
 
 Multiple modifiers can be combined: `Test: run, int` runs the integer
 compiler, `Test: cross, compile` cross-compiles without running.
@@ -80,7 +81,7 @@ output.  The MC run uses the same `.chk` files and, in this mode, `fbtest`:
 - writes outputs to `build/tests-mc` instead of `build/tests`;
 - compiles cross tests with `-mc`, assembles with `-D FB_MC`, and links
   against the `fastbasic-mc-*` libraries;
-- runs only XEX tests (cartridge/ROM output is not supported yet);
+- runs both XEX and cartridge tests;
 - skips editor tests, native-only tests, and tests whose companion `.asm`
   contains `TOK_`/`next_instruction` bytecode (`interp-page-cross`);
 - uses `Max-Cycles-MC` when present; otherwise multiplies `Max-cycles` by 3

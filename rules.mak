@@ -445,6 +445,10 @@ build/obj/a5200/%.o: src/%.asm | $(AS_FOLDERS:src%=build/obj/a5200%) $(CA65_HOST
 	$(ECHO) "Assembly Atari-5200 INT $<"
 	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_A5200_FLAGS) -l $(@:.o=.lst) -o $@ $<
 
+build/obj/a5200-mc/%.o: src/%.asm | $(MC_AS_FOLDERS:src%=build/obj/a5200-mc%) $(CA65_HOST)
+	$(ECHO) "Assembly Atari-5200 MC $<"
+	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_A5200_MC_FLAGS) -l $(@:.o=.lst) -o $@ $<
+
 build/obj/mc-int/%.o: src/%.asm | $(MC_AS_FOLDERS:src%=build/obj/mc-int%) $(CA65_HOST)
 	$(ECHO) "Assembly MC INT $<"
 	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_MC_INT_FLAGS) -l $(@:.o=.lst) -o $@ $<
@@ -452,6 +456,14 @@ build/obj/mc-int/%.o: src/%.asm | $(MC_AS_FOLDERS:src%=build/obj/mc-int%) $(CA65
 build/obj/mc-fp/%.o: src/%.asm | $(MC_AS_FOLDERS:src%=build/obj/mc-fp%) $(CA65_HOST)
 	$(ECHO) "Assembly MC FP $<"
 	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_MC_FP_FLAGS) -l $(@:.o=.lst) -o $@ $<
+
+build/obj/mc-cart-int/%.o: src/%.asm | $(MC_AS_FOLDERS:src%=build/obj/mc-cart-int%) $(CA65_HOST)
+	$(ECHO) "Assembly MC Cart INT $<"
+	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_MC_CART_INT_FLAGS) -l $(@:.o=.lst) -o $@ $<
+
+build/obj/mc-cart-fp/%.o: src/%.asm | $(MC_AS_FOLDERS:src%=build/obj/mc-cart-fp%) $(CA65_HOST)
+	$(ECHO) "Assembly MC Cart FP $<"
+	$(Q)$(CA65_HOST) $(CA65_DEP) $(CA65_MC_CART_FP_FLAGS) -l $(@:.o=.lst) -o $@ $<
 
 build/obj/mc-comp/%.o: src/%.asm | build/obj/mc-comp $(CA65_HOST)
 	$(ECHO) "Assembly MC compiler $<"
@@ -508,6 +520,11 @@ $(LIB_A5200): $(A5200_OBJS) | build/compiler $(AR65_HOST)
 	$(Q)rm -f $@
 	$(Q)$(AR65_HOST) a $@ $^
 
+$(LIB_MC_A5200): $(MC_A5200_OBJS) | build/compiler $(AR65_HOST)
+	$(ECHO) "Creating Atari-5200 MC library $@"
+	$(Q)rm -f $@
+	$(Q)$(AR65_HOST) a $@ $^
+
 $(LIB_MC_INT): $(MC_INT_OBJS) | build/compiler $(AR65_HOST)
 	$(ECHO) "Creating MC INT library $@"
 	$(Q)rm -f $@
@@ -515,6 +532,16 @@ $(LIB_MC_INT): $(MC_INT_OBJS) | build/compiler $(AR65_HOST)
 
 $(LIB_MC_FP): $(MC_FP_OBJS) | build/compiler $(AR65_HOST)
 	$(ECHO) "Creating MC FP library $@"
+	$(Q)rm -f $@
+	$(Q)$(AR65_HOST) a $@ $^
+
+$(LIB_MC_CART_INT): $(MC_CART_INT_OBJS) | build/compiler $(AR65_HOST)
+	$(ECHO) "Creating MC Cart INT library $@"
+	$(Q)rm -f $@
+	$(Q)$(AR65_HOST) a $@ $^
+
+$(LIB_MC_CART_FP): $(MC_CART_FP_OBJS) | build/compiler $(AR65_HOST)
+	$(ECHO) "Creating MC Cart FP library $@"
 	$(Q)rm -f $@
 	$(Q)$(AR65_HOST) a $@ $^
 

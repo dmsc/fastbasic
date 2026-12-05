@@ -93,9 +93,11 @@ pmg_dmactl_tab:
 pmgmode_tab:
         .byte       $80,$40
 
-; In MC builds this must live in RUNTIME; the generated code cannot use the
-; compiler's BSS.
-.ifndef FB_MC
+; MC builds keep this in the writable runtime DATA segment, which is in RAM
+; for both XEX and cartridge output.  The bytecode build uses BSS.
+.ifdef FB_MC
+        .data
+.else
         .bss
 .endif
 pmgbase:

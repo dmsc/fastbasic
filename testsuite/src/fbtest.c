@@ -83,7 +83,10 @@ static int show_cycles;
 #define FB_FP_TARGET    "-t:atari-fp"
 #define FB_LIB_ROM_FP   "fastbasic-cart-fp.lib"
 #define FB_LIB_ROM_INT  "fastbasic-cart-int.lib"
+#define FB_LIB_MC_CART_FP  "fastbasic-cart-mc-fp.lib"
+#define FB_LIB_MC_CART_INT "fastbasic-cart-mc-int.lib"
 #define FB_CFG_FILE_ROM "fastbasic-cart.cfg"
+#define FB_CFG_FILE_MC_CART "fastbasic-cart-mc.cfg"
 
 // Maximum number of cycles for the native compiler
 #define MAX_FPC_CYCLES 28000000
@@ -746,18 +749,16 @@ static int compile_cross(const char *basname, const char *asmname,
                          int compile_rom)
 {
     const char *fb_target = fp ? FB_FP_TARGET : FB_INT_TARGET;
-    const char *libs = mc_mode ? (fp ? FB_LIB_MC_FP : FB_LIB_MC_INT)
+    const char *libs = mc_mode ? (compile_rom
+                                      ? (fp ? FB_LIB_MC_CART_FP : FB_LIB_MC_CART_INT)
+                                      : (fp ? FB_LIB_MC_FP : FB_LIB_MC_INT))
                                : compile_rom ? (fp ? FB_LIB_ROM_FP : FB_LIB_ROM_INT)
                                              : (fp ? FB_LIB_FP : FB_LIB_INT);
-    const char *cfg = mc_mode ? FB_CFG_FILE_MC
+    const char *cfg = mc_mode ? (compile_rom ? FB_CFG_FILE_MC_CART : FB_CFG_FILE_MC)
                               : compile_rom ? FB_CFG_FILE_ROM : FB_CFG_FILE;
     char *cmd = 0;
     char *out = calloc(8192, 1);
     int e = -1;
-
-    // ROM/cartridge output is not supported in MC mode yet.
-    if (mc_mode && compile_rom)
-        return 0;
 
     // Erase all files
     unlink(asmname);
@@ -890,7 +891,8 @@ enum tests {
     test_native = 16,
     test_compile_error = 32,
     test_editor = 64,
-    test_host_only = 128
+    test_host_only = 128,
+    test_no_mc_cart = 256
 };
 
 // Initial document specification for editor tests.
@@ -1128,6 +1130,8 @@ int fbtest(const char *fname)
                     test = test_cross | test_native | test_fp | test_int;
                 else if (!strcasecmp(tok, "hostonly"))
                     test |= test_host_only;
+                else if (!strcasecmp(tok, "nomccart"))
+                    test |= test_no_mc_cart;
                 else if (!strcasecmp(tok, "editor"))
                     // Runs the IDE; the initial buffer comes from Document:
                     test = test_editor | test_fp;
@@ -1863,7 +1867,7 @@ int fbtest(const char *fname)
             }
 
             // CARTRIDGE version:
-            if (!mc_mode)
+            if (!mc_mode || !(test & test_no_mc_cart))
             {
                 if (verbose)
                     fprintf(stderr, "%s: compile cartridge fp cross\n", fname);
@@ -1908,7 +1912,7 @@ int fbtest(const char *fname)
             }
 
             // CARTRIDGE version:
-            if (!mc_mode)
+            if (!mc_mode || !(test & test_no_mc_cart))
             {
                 if (verbose)
                     fprintf(stderr, "%s: compile cartridge int cross\n", fname);

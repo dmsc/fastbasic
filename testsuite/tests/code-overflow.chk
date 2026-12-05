@@ -1,5 +1,5 @@
 Name: MC large generated code
-Test: run-cross fp
+Test: run-cross fp nomccart
 Output:
 1
 1

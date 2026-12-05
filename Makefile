@@ -49,6 +49,10 @@ CA65_A5200_FLAGS=-g -t atari5200 -I cc65/asminc -I src -DNO_SMCODE
 CA65_MC_FLAGS=-D FB_MC $(CA65_FLAGS)
 CA65_MC_FP_FLAGS=-D FASTBASIC_FP $(CA65_MC_FLAGS) -I build/gen/fp
 CA65_MC_INT_FLAGS=$(CA65_MC_FLAGS) -I build/gen/int
+CA65_MC_CART_FLAGS=$(CA65_ROM) $(CA65_MC_FLAGS)
+CA65_MC_CART_FP_FLAGS=-D FASTBASIC_FP $(CA65_MC_CART_FLAGS) -I build/gen/fp
+CA65_MC_CART_INT_FLAGS=$(CA65_MC_CART_FLAGS) -I build/gen/int
+CA65_A5200_MC_FLAGS=$(CA65_A5200_FLAGS) -D FB_MC
 
 # Ask ca65 to write make dependency files next to each object.
 CA65_DEP=--create-dep $(@:.o=.d)
@@ -136,7 +140,10 @@ LIB_ROM_FP=build/compiler/fastbasic-cart-fp.lib
 LIB_A5200=build/compiler/fastbasic-5200.lib
 LIB_MC_INT=build/compiler/fastbasic-mc-int.lib
 LIB_MC_FP=build/compiler/fastbasic-mc-fp.lib
-MC_LIBS=$(LIB_MC_INT) $(LIB_MC_FP)
+LIB_MC_CART_INT=build/compiler/fastbasic-cart-mc-int.lib
+LIB_MC_CART_FP=build/compiler/fastbasic-cart-mc-fp.lib
+LIB_MC_A5200=build/compiler/fastbasic-5200-mc.lib
+MC_LIBS=$(LIB_MC_INT) $(LIB_MC_FP) $(LIB_MC_CART_INT) $(LIB_MC_CART_FP) $(LIB_MC_A5200)
 
 # Sample programs
 SAMPLE_FP_BAS=\
@@ -392,13 +399,19 @@ MC_FP_AS_SRC=\
     $(filter-out $(MC_EXCLUDE_AS_SRC),$(A800_FP_AS_SRC))\
     src/interp/mc_support.asm
 
+MC_CART_INT_AS_SRC=$(MC_INT_AS_SRC) src/cartridge.asm
+MC_CART_FP_AS_SRC=$(MC_FP_AS_SRC) src/cartridge.asm
+MC_A5200_AS_SRC=$(filter-out $(MC_EXCLUDE_AS_SRC),$(A5200_AS_SRC)) \
+    src/interp/mc_support.asm
+
 # Folders with MC assembly sources
 MC_AS_FOLDERS=\
     src\
     src/interp\
     src/interp/a800\
     src/interp/atari\
-    src/interp/atarifp
+    src/interp/atarifp\
+    src/interp/a5200
 
 # BAS editor source
 IDE_BAS_SRC=\
@@ -432,6 +445,9 @@ A800_ROM_OBJS=$(A800_AS_SRC:src/%.asm=build/obj/rom-int/%.o)
 # MC runtime objects
 MC_INT_OBJS=$(MC_INT_AS_SRC:src/%.asm=build/obj/mc-int/%.o)
 MC_FP_OBJS=$(MC_FP_AS_SRC:src/%.asm=build/obj/mc-fp/%.o)
+MC_CART_INT_OBJS=$(MC_CART_INT_AS_SRC:src/%.asm=build/obj/mc-cart-int/%.o)
+MC_CART_FP_OBJS=$(MC_CART_FP_AS_SRC:src/%.asm=build/obj/mc-cart-fp/%.o)
+MC_A5200_OBJS=$(MC_A5200_AS_SRC:src/%.asm=build/obj/a5200-mc/%.o)
 
 # Atari-hosted MC compiler front end objects
 MC_COMP_CORE_AS_SRC=\
@@ -507,10 +523,15 @@ COMPILER_COMMON=\
 	 $(LIB_ROM_INT)\
 	 $(LIB_ROM_FP)\
 	 $(LIB_A5200)\
+	 $(LIB_MC_CART_INT)\
+	 $(LIB_MC_CART_FP)\
+	 $(LIB_MC_A5200)\
 	 build/compiler/fastbasic.cfg\
 	 build/compiler/fastbasic-mc.cfg\
 	 build/compiler/fastbasic-a5200.cfg\
 	 build/compiler/fastbasic-cart.cfg\
+	 build/compiler/fastbasic-cart-mc.cfg\
+	 build/compiler/fastbasic-a5200-mc.cfg\
 	 build/compiler/USAGE.md\
 	 build/compiler/LICENSE\
 	 build/compiler/MANUAL.md\
@@ -824,6 +845,8 @@ OBJS=$(RT_OBJS_FP) \
      $(A800_OBJS) \
      $(RT_OBJS_ROM_INT) $(A800_ROM_OBJS) \
      $(MC_INT_OBJS) $(MC_FP_OBJS) \
+     $(MC_CART_INT_OBJS) $(MC_CART_FP_OBJS) \
+     $(MC_A5200_OBJS) \
      $(MC_EXTRA_OBJS) \
      $(SAMP_OBJS)
 
@@ -852,6 +875,9 @@ BUILD_FOLDERS=\
  $(AS_FOLDERS:src%=build/obj/a5200%)\
  $(MC_AS_FOLDERS:src%=build/obj/mc-int%)\
  $(MC_AS_FOLDERS:src%=build/obj/mc-fp%)\
+ $(MC_AS_FOLDERS:src%=build/obj/mc-cart-int%)\
+ $(MC_AS_FOLDERS:src%=build/obj/mc-cart-fp%)\
+ $(MC_AS_FOLDERS:src%=build/obj/a5200-mc%)\
  build/obj/mc-comp\
  build/obj/mc-comp-fp\
  build/obj/mc-debug-dump\

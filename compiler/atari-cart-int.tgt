@@ -1,5 +1,7 @@
 # Atari 8-bit computers, integer-only for cartridge output
 include atari-int
 config fastbasic-cart.cfg
+config-mc fastbasic-cart-mc.cfg
 library fastbasic-cart-int.lib
+library-mc fastbasic-cart-mc-int.lib
 extension .rom
