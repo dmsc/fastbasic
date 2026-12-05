@@ -34,6 +34,8 @@ class target
     syntax::sm_list s;
     std::string lib_name;
     std::string cfg_name;
+    std::string lib_name_mc;
+    std::string cfg_name_mc;
     std::string bin_extension;
     std::vector<std::string> ca65_args_;
 
@@ -44,6 +46,8 @@ class target
     const syntax::sm_list &sl() const { return s; }
     std::string lib() const { return lib_name; }
     std::string cfg() const { return cfg_name; }
+    std::string lib_mc() const { return lib_name_mc; }
+    std::string cfg_mc() const { return cfg_name_mc; }
     std::string bin_ext() const { return bin_extension; }
     const std::vector<std::string> &ca65_args() const { return ca65_args_; }
 };
