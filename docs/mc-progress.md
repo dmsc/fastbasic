@@ -1917,3 +1917,16 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
   code/data overflow, and label exhaustion that the normal corpus does not.
 - Validation: 201/201 tests in both modes; 47/47 MC XEX error/CLI cases for
   each compiler.
+
+## 2026-12-05 — Profile the MC error cases too
+
+- `tools/profile-mc.sh` now merges the native compiler runs from
+  `tools/check-mc-xex.sh` into the profile.  This adds the 47 error/CLI cases
+  per compiler, including `out of memory`, `program too large`, line limits,
+  missing final EOL, filename prompts, and file errors.
+- The summary now records `xex_cases`; set `PROFILE_MC_XEX=0` to keep the old
+  source-only profile.
+- The annotated gaps after the change show the new coverage: `mc_data_error`,
+  `mc_nomem`, `error_msg`, and `mc_file_error` are now executed.
+- Editor tests remain excluded because they have no `.bas` input and exercise
+  the IDE rather than the compiler.

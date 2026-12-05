@@ -1,10 +1,15 @@
 # Profiling the native FBC compiler
 
 This procedure profiles the **command-line FBC compiler itself** while it
-compiles every `samples/**/*.bas` and `testsuite/tests/**/*.bas` source.  It is
-useful for finding compiler paths that the current corpus never executes.  It
-is different from profiling a generated XEX; for generated-program benchmarks,
+compiles every `samples/**/*.bas` and `testsuite/tests/**/*.bas` source, plus
+the synthetic compiler invocations from `tools/check-mc-xex.sh` (error paths,
+filename prompts, line limits, and capacity overflows).  It is useful for
+finding compiler paths that the current corpus never executes.  It is
+different from profiling a generated XEX; for generated-program benchmarks,
 see [MC performance](mc-performance.md).
+
+Editor tests have no `.bas` source; they exercise the IDE and are therefore not
+compiler inputs.  Everything else that invokes the native compiler is covered.
 
 ## Build
 
@@ -47,6 +52,8 @@ Useful environment variables:
 - `PYTHON` - Python interpreter for the gap annotator (default `python3`).
 - `ANNOTATE` - set to `0` to skip the annotated reports.
 - `GAP_MAX` - maximum gap size marked in `merged-gaps.txt` (default `0x1000`).
+- `PROFILE_MC_XEX` - set to `0` to skip the `check-mc-xex` compiler cases
+  (default `1`).  The summary records their count as `xex_cases`.
 
 Important details:
 

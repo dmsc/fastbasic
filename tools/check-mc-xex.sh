@@ -16,6 +16,7 @@ set -eu
 
 FBCIMC=${FBCIMC:-build/bin/fbci.xex}
 ATARISIM=${ATARISIM:-testsuite/mini65/build/atarisim}
+PROFILE_FILE=${PROFILE_FILE:-}
 
 if [ ! -f "$FBCIMC" ]; then
     echo "check-mc-xex: $FBCIMC not found; run make first" >&2
@@ -24,6 +25,17 @@ fi
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/mc-xex.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT INT TERM
+
+# Compiler invocations can optionally merge into an atarisim profile.  Do not
+# profile the generated programs: only the compiler is under test here.
+run_compiler()
+{
+    if [ -n "$PROFILE_FILE" ]; then
+        timeout 20s "$ATARISIM" -P "$PROFILE_FILE" "$@"
+    else
+        timeout 20s "$ATARISIM" "$@"
+    fi
+}
 
 checked=0
 fail=0
@@ -61,7 +73,7 @@ run_case()
             return
             ;;
     esac
-    if ! timeout 20s "$ATARISIM" -b -o noeditor -R "$tmp" "$FBCIMC" \
+    if ! run_compiler -b -o noeditor -R "$tmp" "$FBCIMC" \
             "$@" < "$input" > "$tmp/$name.console" 2> "$tmp/$name.gen.err"; then
         echo "check-mc-xex: $name: compiler failed" >&2
         cat "$tmp/$name.console" "$tmp/$name.gen.err" >&2
@@ -126,7 +138,7 @@ run_error_case()
 
     printf '%s\n' "$source" | LC_ALL=C awk '{ printf "%s%c", $0, 155 }' > "$tmp/$name.atb"
     status=0
-    timeout 20s "$ATARISIM" -b -o noeditor -R "$tmp" "$FBCIMC" \
+    run_compiler -b -o noeditor -R "$tmp" "$FBCIMC" \
             "$name.atb" "$name.xex" < /dev/null \
             > "$tmp/$name.out" 2> "$tmp/$name.err" || status=$?
     cat "$tmp/$name.out" "$tmp/$name.err" > "$tmp/$name.diag"
@@ -151,7 +163,7 @@ run_file_error_case()
     fi
     rm -f "$tmp/$output"
     status=0
-    timeout 20s "$ATARISIM" -b -o noeditor -R "$tmp" "$FBCIMC" \
+    run_compiler -b -o noeditor -R "$tmp" "$FBCIMC" \
             "$name.atb" "$output" < /dev/null \
             > "$tmp/$name.out" 2> "$tmp/$name.err" || status=$?
     cat "$tmp/$name.out" "$tmp/$name.err" > "$tmp/$name.diag"
@@ -176,7 +188,7 @@ run_eof_case()
     expect=$3
 
     printf '%s' "$source" > "$tmp/$name.atb"
-    if ! timeout 20s "$ATARISIM" -b -o noeditor -R "$tmp" "$FBCIMC" \
+    if ! run_compiler -b -o noeditor -R "$tmp" "$FBCIMC" \
             "$name.atb" "$name.xex" < /dev/null \
             > "$tmp/$name.console" 2> "$tmp/$name.gen.err"; then
         echo "check-mc-xex: $name: compiler failed" >&2

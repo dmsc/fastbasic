@@ -24,7 +24,8 @@
 # Profiles both variants by default.  The merged report is written to
 # $OUT/<variant>/merged.txt and annotated into merged-gaps.txt (small gaps)
 # and merged-all-gaps.txt.  Every source is compiled with atarisim's
-# -P option so execution counts are merged across the whole corpus.
+# -P option so execution counts are merged across the whole corpus.  The
+# synthetic compiler cases from check-mc-xex are included by default.
 
 set -eu
 
@@ -42,6 +43,7 @@ SOURCE_LIST=${SOURCE_LIST:-}
 PYTHON=${PYTHON:-python3}
 ANNOTATE=${ANNOTATE:-1}
 GAP_MAX=${GAP_MAX:-0x1000}
+PROFILE_MC_XEX=${PROFILE_MC_XEX:-1}
 
 if [ $# -gt 0 ]; then
     VARIANTS=$*
@@ -159,6 +161,20 @@ run_variant()
         fi
     done < "$dir/sources.txt"
 
+    xex_cases=0
+    if [ "$PROFILE_MC_XEX" != 0 ]; then
+        if ! PROFILE_FILE="$dir/profile.bin" FBCIMC="$compiler" \
+            ATARISIM="$SIM" "$SHELL" "$ROOT/tools/check-mc-xex.sh" \
+            > "$dir/log/mc-xex.out" 2> "$dir/log/mc-xex.err"; then
+            echo "profile-mc: check-mc-xex failed for $variant" >&2
+            cat "$dir/log/mc-xex.err" >&2
+            exit 1
+        fi
+        xex_cases=$(sed -n 's/^check-mc-xex: \([0-9][0-9]*\) programs.*/\1/p' \
+            "$dir/log/mc-xex.out" | tail -1)
+        xex_cases=${xex_cases:-0}
+    fi
+
     : > "$dir/src/empty.atb"
     run_sim -b -o noeditor -R "$dir/src" -P "$dir/profile.bin" \
         -p "$dir/merged.txt" -l "$labels" \
@@ -172,8 +188,8 @@ run_variant()
             --max-gap 0 "$dir/merged.txt" "$dir/merged-all-gaps.txt"
     fi
 
-    printf '%s sources=%s total_cycles=%s\n' \
-        "$variant" "$n" "$total_cycles" > "$dir/summary.txt"
+    printf '%s sources=%s xex_cases=%s total_cycles=%s\n' \
+        "$variant" "$n" "$xex_cases" "$total_cycles" > "$dir/summary.txt"
     cat "$dir/summary.txt"
 }
 
