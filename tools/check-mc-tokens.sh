@@ -19,9 +19,9 @@
 
 # check-mc-tokens.sh: verify the MC token marking.
 #
-# Tokens handled by an inline template (or a special emitter case) must use
-# "deftoken" — they are deliberately not exported as EXE_* in MC mode.  Tokens
-# without a template are emitted as "jsr EXE_*" and must use "deftoken_mc".
+# Tokens handled by an inline template, a special emitter case, or marked
+# unused must use "deftoken": they are deliberately not exported as EXE_* in
+# MC mode.  Tokens emitted as "jsr EXE_*" must use "deftoken_mc".
 #
 # Run from the repository root.
 
@@ -37,7 +37,7 @@ trap 'rm -f "$TMP".*' EXIT HUP INT TERM
     sed -n 's/^ *{"\([A-Z0-9_]*\)".*/\1/p' src/compiler/mcode.cc
     printf '%s\n' CSTRING USR_ADDR USR_CALL FLOAT EQ_BYTE
     if [ -f build/gen/atari-int/mc-codegen.h ]; then
-        sed -n 's/.*"\([A-Z0-9_]*\)", MC_CG_\(TEMPLATE\|ACTION\|EMPTY\),.*/\1/p' \
+        sed -n 's/.*"\([A-Z0-9_]*\)", MC_CG_\(TEMPLATE\|ACTION\|EMPTY\|UNUSED\),.*/\1/p' \
             build/gen/atari-int/mc-codegen.h
     fi
 } | sort -u > "$TMP.templated"
