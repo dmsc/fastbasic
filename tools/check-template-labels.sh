@@ -23,7 +23,7 @@
 # JMP would force the template generator to keep an absolute local label.
 # Branches to parser labels (%1/%2) and the indirect USR call are allowed.
 #
-# Run from the repository root after "make test-mc".
+# Run from the repository root after "make test".
 
 set -eu
 

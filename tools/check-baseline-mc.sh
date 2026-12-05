@@ -32,7 +32,7 @@
 # object files embed paths/debug metadata and ar65 stores modification times
 # in the archive, so they are not reproducible.
 #
-# Run from the repository root after "make test-mc".
+# Run from the repository root after "make test".
 
 set -eu
 
@@ -52,14 +52,14 @@ tmp=$(mktemp "${TMPDIR:-/tmp}/fastbasic-mc-baseline.XXXXXX")
 trap 'rm -f "$tmp"' EXIT HUP INT TERM
 
 if [ ! -d build/tests-mc ]; then
-    echo "error: build/tests-mc not found; run 'make test-mc' first" >&2
+    echo "error: build/tests-mc not found; run 'make test' first" >&2
     exit 2
 fi
 
 count=$(find build/tests-mc -maxdepth 1 -type f \
         \( -name '*.asm' -o -name '*.xex' \) -print | wc -l)
 if [ "$count" -eq 0 ]; then
-    echo "error: no MC test outputs in build/tests-mc; run 'make test-mc' first" >&2
+    echo "error: no MC test outputs in build/tests-mc; run 'make test' first" >&2
     exit 2
 fi
 

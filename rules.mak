@@ -52,7 +52,7 @@ clean:
 	$(Q)rm -f $(TESTS_OBJ)
 	$(Q)rm -f $(TESTS_ATB) $(TESTS_ATARI_MC)
 	$(Q)rm -f $(TESTS_LBL)
-	$(Q)rm -f $(TESTS_STAMP)
+	$(Q)rm -f $(TESTS_STAMP) $(TESTS_MC_STAMP)
 	$(Q)rm -f $(TESTS_MC_XEX) $(TESTS_MC_ROM) $(TESTS_MC_ASM)
 	$(Q)rm -f $(TESTS_MC_OBJ) $(TESTS_MC_ATB)
 	$(Q)rm -f $(PEEPHOLE_COVERAGE_FILES)

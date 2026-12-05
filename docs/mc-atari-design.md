@@ -71,8 +71,7 @@ Experiment: removing the `c.linenum() != line` check from the host
 `valid_span()` and running the full suite:
 
 ```text
-make test      179/179
-make test-mc   179/179
+make test      179/179 (normal and MC modes)
 baseline       0 differences (568 files)
 ```
 
@@ -1089,8 +1088,8 @@ increases the XEX size, not the cycle count.
 
 ### 10.3 Standard gates
 
-- `make test`: 179/179; bytecode baseline 0 differences.
-- `make test-mc`: 179/179.
+- `make test`: 179/179 in both normal and MC modes; bytecode baseline 0
+  differences.
 - `make check-mc-tokens`, `make check-mc-operands`, `make peephole-coverage`.
 - `tools/check-mc-peephole.sh`.
 - IDE `fbi.xex` size unchanged until the final switch.
@@ -1259,7 +1258,6 @@ Test commands:
 
 ```sh
 make -j8 test
-make test-mc
 tools/check-baseline.sh /tmp/opencode/mc-baseline.sha256
 make check-mc-tokens
 make check-mc-operands

@@ -65,8 +65,8 @@ six ways: native FP/INT and cross FP/INT, each as XEX and cart ROM.
 
 ### Machine-code mode
 
-`make test-mc` (or `FBTEST_MC=1 build/bin/fbtest <tests>`) runs the same
-`.chk` files with machine-code output.  In this mode `fbtest`:
+`make test` runs the suite twice: once normally and once with machine-code
+output.  The MC run uses the same `.chk` files and, in this mode, `fbtest`:
 
 - writes outputs to `build/tests-mc` instead of `build/tests`;
 - compiles cross tests with `-mc`, assembles with `-D FB_MC`, and links
@@ -76,7 +76,8 @@ six ways: native FP/INT and cross FP/INT, each as XEX and cart ROM.
   contains `TOK_`/`next_instruction` bytecode (`interp-page-cross`);
 - multiplies `Max-cycles` by 3; set `FBTEST_MC_CYCLES` to override.
 
-The normal `make test` target is unchanged.
+For a focused MC run, use
+`FBTEST_MC=1 build/bin/fbtest <tests>` directly.
 
 
 Input notation

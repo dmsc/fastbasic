@@ -80,8 +80,7 @@ started.
 
 ```sh
 make -j8
-make test
-make test-mc
+make test       # runs both normal and MC modes
 tools/mc-report.sh
 tools/check-mc-operands.sh
 ```

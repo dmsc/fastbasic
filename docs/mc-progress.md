@@ -1858,3 +1858,13 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
 - The 27 MC corpus programs compiled with both the old and new integer and FP
   compilers produced byte-identical XEX files.  `make test`, `make test-mc`,
   the XEX/corpus checks, operands, FOR, const, and peephole checks all pass.
+
+## 2026-12-04 — Merge MC-mode tests into `make test`
+
+- `make test` now runs both the normal test stamps and a second set of stamps
+  for the host compiler's machine-code (`-mc`) output.  Each MC test writes to
+  `build/tests-mc` and is incremental like the normal tests.
+- Removed the separate `test-mc` target.  For a focused run, use
+  `FBTEST_MC=1 build/bin/fbtest <tests>` directly.
+- Updated the test documentation and baseline tool messages to refer to
+  `make test`.
