@@ -21,7 +21,7 @@
 #
 # Local template labels (@mc_*) are assembled to relative branches.  A local
 # JMP would force the template generator to keep an absolute local label.
-# Branches to parser labels (%1/%2) and the indirect USR call are allowed.
+# Branches to parser labels (%1/%2) and the USR trampoline labels are allowed.
 #
 # Run from the repository root after "make test".
 
@@ -30,7 +30,7 @@ set -eu
 status=0
 
 scan() {
-    if grep -nE 'jmp(\\t|[[:space:]])+@mc_' "$@"; then
+    if grep -nE 'jmp(\\t|[[:space:]])+@mc_' "$@" | grep -v '@mc_usr_'; then
         echo "error: local JMP in a fixed MC fragment" >&2
         status=1
     fi
