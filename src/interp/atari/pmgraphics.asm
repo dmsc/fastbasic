@@ -27,6 +27,7 @@
 ; PMGRAPHICS: P/M graphic setup
 ; -----------------------------
 
+.include "mc.inc"
         .export         PMGBASE, PMGMODE
         .import         err_nomem
         .importzp       array_ptr, next_instruction
@@ -72,6 +73,7 @@ mem_ok:
         ; value, but it won't matter as MODE is not used
         ; when P/M graphics are disabled.
         ldy     pmgmode_tab-1,x
+pmgmode_store:
         sty     pmgmode
 
         ; Reset GTIA registers (P/M position, sizes and hit)
@@ -81,7 +83,7 @@ mem_ok:
         dey
         bpl     :-
 
-        jmp     next_instruction
+        NEXT_LDY
 .endproc
 
 mask_tab:
@@ -91,7 +93,11 @@ pmg_dmactl_tab:
 pmgmode_tab:
         .byte       $80,$40
 
+; In MC builds this must live in RUNTIME; the generated code cannot use the
+; compiler's BSS.
+.ifndef FB_MC
         .bss
+.endif
 pmgbase:
         .byte 0
 pmgmode:
@@ -101,6 +107,6 @@ PMGBASE = pmgbase
 PMGMODE = pmgmode
 
         .include "deftok.inc"
-        deftoken "PMGRAPHICS"
+        deftoken_mc "PMGRAPHICS"
 
 ; vi:syntax=asm_ca65

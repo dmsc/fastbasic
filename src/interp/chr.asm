@@ -27,6 +27,7 @@
 ; Convert byte to one character string
 ; ------------------------------------
 
+.include "mc.inc"
         .importzp next_instruction
 
         .segment        "RUNTIME"
@@ -36,7 +37,7 @@ EXE_CHR:        ; AX = CHR( AX )
         sta     chr_string+1
         lda     #<chr_string
         ldx     #>chr_string
-        jmp     next_instruction
+        NEXT
 
         .data
         ; Buffer for the return string, 2 bytes
@@ -45,6 +46,6 @@ chr_string:
         .byte   0       ; The string data - filled above
 
         .include "deftok.inc"
-        deftoken "CHR"
+        deftoken_mc "CHR"
 
 ; vi:syntax=asm_ca65

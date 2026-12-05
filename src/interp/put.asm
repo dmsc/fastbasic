@@ -27,16 +27,21 @@
 ; PUT character or PUT EOL
 ; ------------------------
 
+.include "mc.inc"
         .import         putc
         .importzp       next_instruction
 
         .segment        "RUNTIME"
 
+.ifndef FB_MC
 EXE_PUT:                ; PUT character
         jsr     putc
-        jmp     next_instruction
+        NEXT
+.else
+EXE_PUT = putc
+.endif
 
         .include "deftok.inc"
-        deftoken "PUT"
+        deftoken_mc "PUT"
 
 ; vi:syntax=asm_ca65

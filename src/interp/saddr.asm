@@ -27,6 +27,7 @@
 ; Array dimensioning - assigns an address to given array variable
 ; ---------------------------------------------------------------
 
+.include "mc.inc"
         .import         get_op_var
         .importzp       next_instruction
         .exportzp       saddr
@@ -41,7 +42,7 @@ EXE_VAR_SADDR:     ; SADDR = VAR address
 .proc   EXE_SADDR  ; SADDR = AX
         sta     saddr
         stx     saddr+1
-        jmp     next_instruction
+        NEXT_LDY
 .endproc
 
 ; Save and restore the SADDR pointer around calls used as expressions.
@@ -52,7 +53,7 @@ EXE_VAR_SADDR:     ; SADDR = VAR address
         pha
         lda     saddr+1
         pha
-        jmp     next_instruction
+        NEXT
 .endproc
 
 .proc   EXE_POP_SADDR
@@ -62,7 +63,7 @@ EXE_VAR_SADDR:     ; SADDR = VAR address
         pla
         sta     saddr
         tya
-        jmp     next_instruction
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"

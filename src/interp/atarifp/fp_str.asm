@@ -27,6 +27,7 @@
 ; Convert Floating Point number to string
 ; ---------------------------------------
 
+.include "mc.inc"
         .import         pop_fr0, fp_to_str
         .importzp       next_instruction
 
@@ -37,10 +38,10 @@
         pha
         jsr     pop_fr0
         pla
-        jmp     next_instruction
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"
-        deftoken "FP_STR"
+        deftoken_mc "FP_STR"
 
 ; vi:syntax=asm_ca65

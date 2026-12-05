@@ -27,6 +27,7 @@
 ; Logical AND
 ; -----------
 
+.include "mc.inc"
         .import         stack_l
         .importzp       next_ins_incsp
 
@@ -34,7 +35,7 @@
 
 .proc   EXE_L_AND  ; A = A & (SP+)
         and     stack_l, y
-        jmp     next_ins_incsp
+        NEXT_INCSP
 .endproc
 
         .include "deftok.inc"

@@ -27,6 +27,7 @@
 ; Stack push
 ; ----------
 
+.include "mc.inc"
         .import         pushAX
         .importzp       next_instruction
 
@@ -34,7 +35,7 @@
 
 .proc   EXE_PUSH  ; push AX into stack
         jsr     pushAX
-        jmp     next_instruction
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"

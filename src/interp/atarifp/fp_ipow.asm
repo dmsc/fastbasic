@@ -27,6 +27,7 @@
 ; Integer exponentiation
 ; ----------------------
 
+.include "mc.inc"
         .import         check_fp_err, neg_AX, FP_SET_1
         .importzp       tmp1, tmp2, IOERROR, next_instruction
 
@@ -95,10 +96,10 @@ error:  lda     #3
         sta     IOERROR
 
 xit_1:  jsr     FP_SET_1
-xit:    jmp     next_instruction
+xit:    NEXT_LDY
 .endproc
 
         .include "deftok.inc"
-        deftoken "FP_IPOW"
+        deftoken_mc "FP_IPOW"
 
 ; vi:syntax=asm_ca65

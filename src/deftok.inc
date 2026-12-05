@@ -29,6 +29,11 @@
         .feature org_per_seg
 
         .macro  deftoken arg
+.ifdef FB_MC
+                ; MC-invalid token: the emitter has an inline template and
+                ; must never call EXE_arg.  Keep the label local and do not
+                ; export it, so an accidental fallback fails at link time.
+.else
                 .pushseg
                 .segment "JUMPTAB"
                 .export         .ident (.concat ("EXE_", arg) )
@@ -39,6 +44,16 @@
                 .assert (* - __JUMPTAB_RUN__) < 256, error, "More than 127 tokens!"
                 .word   .ident (.concat ("EXE_", arg) )
                 .popseg
+.endif
+        .endmacro
+
+        ; Token that the MC emitter can call as EXE_arg (no inline template).
+        .macro  deftoken_mc arg
+.ifdef FB_MC
+                .export         .ident (.concat ("EXE_", arg) )
+.else
+                deftoken arg
+.endif
         .endmacro
 
 ; vi:syntax=asm_ca65

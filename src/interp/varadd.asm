@@ -27,6 +27,7 @@
 ; Reads a 16-bit value from an address
 ; ------------------------------------
 
+.include "mc.inc"
         .import         get_op_var, pushAX
         .importzp       next_instruction, tmp1, tmp2
 
@@ -49,7 +50,7 @@
         adc     tmp2+1
         tax
         pla
-        jmp     next_instruction
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"

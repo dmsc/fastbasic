@@ -29,6 +29,9 @@
 
         .import         stack_l, stack_h, next_ins_incsp_2, move_get_ptr
         .importzp       move_source, move_dest, move_ins, move_loop
+.ifdef FB_MC
+        .export         move_up
+.endif
 
 src = move_source
 dst = move_dest
@@ -36,6 +39,11 @@ dst = move_dest
 
 .proc   EXE_MOVE  ; move memory up
         jsr     move_get_ptr
+.ifdef FB_MC
+        jsr     move_up
+        jmp     next_ins_incsp_2
+::move_up:
+.endif
 
         ; copy first bytes by adjusting the pointer *down* just the correct
         ; amount: from  "(ptr-(256-len)) + (256-len)" to "(ptr+len-256) + 256"
@@ -77,11 +85,15 @@ cpage:
         lda     #$88    ; DEY
         sta     move_ins
 
+.ifdef FB_MC
+        rts
+.else
         jmp     next_ins_incsp_2
+.endif
 
 .endproc
 
         .include "deftok.inc"
-        deftoken "MOVE"
+        deftoken_mc "MOVE"
 
 ; vi:syntax=asm_ca65

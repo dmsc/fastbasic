@@ -27,6 +27,7 @@
 ; Return from subroutine
 ; ----------------------
 
+.include "mc.inc"
         .importzp       next_instruction, cptr
 
         .segment        "RUNTIME"
@@ -49,7 +50,7 @@
         sta     cptr
         tya
 ::skip:
-        jmp     next_instruction
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"

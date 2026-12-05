@@ -31,7 +31,13 @@
         .exportzp       DEGFLAG, FPSTK_SIZE, fptr
         .import         stack_end
 
+        ; MC builds use the dedicated MC zero-page gap; normal bytecode FP
+        ; builds retain the default zero-page allocation.
+.ifdef FB_MC
+        .segment "MCZP": zeropage
+.else
         .zeropage
+.endif
 
         ; FP stack pointer
 fptr:   .res    1

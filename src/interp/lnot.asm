@@ -27,13 +27,14 @@
 ; Logical NOT
 ; -----------
 
+.include "mc.inc"
         .importzp       next_instruction
 
         .segment        "RUNTIME"
 
 .proc   EXE_L_NOT  ; A = !A
         eor     #1
-        jmp     next_instruction
+        NEXT
 .endproc
 
         .include "deftok.inc"

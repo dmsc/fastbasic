@@ -27,6 +27,7 @@
 ; Set I/O channel to A
 ; --------------------
 
+.include "mc.inc"
         .export         IOCHN_16
         .importzp       IOCHN, next_instruction
 
@@ -35,7 +36,7 @@
 .proc   EXE_IOCHN
         jsr     IOCHN_16
         stx     IOCHN
-        jmp     next_instruction
+        NEXT
 .endproc
 
 .proc   IOCHN_16
@@ -48,6 +49,6 @@
 .endproc
 
         .include "deftok.inc"
-        deftoken "IOCHN"
+        deftoken_mc "IOCHN"
 
 ; vi:syntax=asm_ca65

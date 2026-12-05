@@ -63,6 +63,6 @@ get_bcd_digit:
 .endproc
 
         .include "deftok.inc"
-        deftoken "FP_RND"
+        deftoken_mc "FP_RND"
 
 ; vi:syntax=asm_ca65

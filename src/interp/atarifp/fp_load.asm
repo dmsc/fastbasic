@@ -27,6 +27,7 @@
 ; Load Floating Point number from address
 ; ---------------------------------------
 
+.include "mc.inc"
         .import         push_fr0
         .importzp       next_instruction
 
@@ -39,10 +40,10 @@
         sta     FLPTR
         jsr     push_fr0
         jsr     FLD0P
-        jmp     next_instruction
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"
-        deftoken "FP_LOAD"
+        deftoken_mc "FP_LOAD"
 
 ; vi:syntax=asm_ca65

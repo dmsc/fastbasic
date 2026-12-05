@@ -27,6 +27,7 @@
 ; SGN, extract sign
 ; -----------------
 
+.include "mc.inc"
         .importzp       next_instruction
 
         .segment        "RUNTIME"
@@ -42,10 +43,10 @@ pos:    lda     #1
         beq     xit
 neg:    lda     #$FF
         tax
-xit:    jmp     next_instruction
+xit:    NEXT
 .endproc
 
         .include "deftok.inc"
-        deftoken "SGN"
+        deftoken_mc "SGN"
 
 ; vi:syntax=asm_ca65

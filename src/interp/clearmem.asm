@@ -133,6 +133,21 @@ nxt:    bne     loop
         rts
 .endproc
 
+.ifdef FB_MC
+        .import         EXE_PRINT_STR, EXE_END
+
+; Normal length-prefixed string for the MC memory error path.  The bytecode
+; build uses a TOK_* snippet and interpreter_jump_ax instead.
+; We can do this because EXE_PRINT_STR and EXE_END do not need the stack pointer.
+memory_error_code:
+        .byte   14, $9b, "Memory Error", $9b
+
+err_nomem:
+        lda     #<memory_error_code
+        ldx     #>memory_error_code
+        jsr     EXE_PRINT_STR
+        jmp     EXE_END
+.else
         .import interpreter_jump_ax
         .importzp TOK_CSTRING, TOK_PRINT_STR, TOK_END
 
@@ -145,5 +160,6 @@ err_nomem:
         lda     #<memory_error_code
         ldx     #>memory_error_code
         jmp     interpreter_jump_ax
+.endif
 
 ; vi:syntax=asm_ca65

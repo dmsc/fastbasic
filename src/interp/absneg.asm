@@ -27,6 +27,7 @@
 ; ABS / NEG routines
 ; ------------------
 
+.include "mc.inc"
         .import         neg_AX
         .importzp       next_instruction
 
@@ -37,10 +38,10 @@ EXE_ABS:        ; AX = ABS(AX)
         bpl     xit
 EXE_NEG:        ; AX = -AX
         jsr     neg_AX
-xit:    jmp     next_instruction
+xit:    NEXT
 
         .include "deftok.inc"
-        deftoken "ABS"
+        deftoken_mc "ABS"
         deftoken "NEG"
 
 ; vi:syntax=asm_ca65

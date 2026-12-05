@@ -216,6 +216,6 @@ gr_mask_p:      .byte   3,      1,     15,      3
 gr_shift_x:     .byte   2,      3,      1,      2
 
         .include "deftok.inc"
-        deftoken "GRAPHICS"
+        deftoken_mc "GRAPHICS"
 
 ; vi:syntax=asm_ca65
