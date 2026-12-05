@@ -196,7 +196,8 @@ mc_compiler_start:
 .endif
         bcc     :+
         jmp     mc_error
-:       lda     mc_io_error
+:
+        lda     mc_io_error
         beq     :+
 .ifdef MC_FILE_IO
         jmp     mc_file_error
@@ -331,42 +332,14 @@ debug_after_passes:
         ldx     mc_ref_count+1
         jsr     mc_print_dec16
         jmp     mc_eol_exit
-.endif
 
-.ifndef MC_FILE_IO
-mc_io_error_msg:
-        lda     #<err_io_msg
-        ldx     #>err_io_msg
-        jsr     EXE_PRINT_STR
-        jmp     mc_exit
-.endif
+ok_msg:    .byte 8, "OK opos="
+ok_ir:     .byte 4, " ir="
+ok_vars:   .byte 6, " vars="
+ok_labels: .byte 8, " labels="
+ok_glabels: .byte 9, " glabels="
+ok_refs:   .byte 6, " refs="
 
-mc_nomem:
-        lda     #<err_nomem_msg
-        ldx     #>err_nomem_msg
-        jsr     EXE_PRINT_STR
-        jmp     mc_exit
-
-.ifdef MC_WRITE_XEX
-mc_data_error:
-        lda     mc_err_kind
-        cmp     #MC_ERR_INTERNAL
-        beq     xex_error_internal
-        cmp     #MC_ERR_NESTED_USR
-        beq     xex_error_nested_usr
-        lda     #<xex_too_large
-        ldx     #>xex_too_large
-        jmp     xex_error_msg
-xex_error_internal:
-        lda     #<xex_internal
-        ldx     #>xex_internal
-        jmp     xex_error_msg
-xex_error_nested_usr:
-        lda     #<xex_nested_usr
-        ldx     #>xex_nested_usr
-xex_error_msg:
-        jsr     EXE_PRINT_STR
-        jmp     (DOSVEC)
 .endif
 
 mc_error:
@@ -387,6 +360,40 @@ mc_eol_exit:
 mc_exit:
         jmp     (DOSVEC)
 
+mc_nomem:
+        lda     #<err_nomem_msg
+        ldx     #>err_nomem_msg
+        bne     error_msg
+
+.ifndef MC_FILE_IO
+mc_io_error_msg:
+        lda     #<err_io_msg
+        ldx     #>err_io_msg
+        bne     error_msg
+.endif
+
+.ifdef MC_WRITE_XEX
+mc_data_error:
+        lda     mc_err_kind
+        cmp     #MC_ERR_INTERNAL
+        beq     error_internal
+        cmp     #MC_ERR_NESTED_USR
+        beq     error_nested_usr
+        lda     #<xex_too_large
+        ldx     #>xex_too_large
+        bne     error_msg
+error_internal:
+        lda     #<xex_internal
+        ldx     #>xex_internal
+        bne     error_msg
+error_nested_usr:
+        lda     #<xex_nested_usr
+        ldx     #>xex_nested_usr
+.endif
+error_msg:
+        jsr     EXE_PRINT_STR
+        jmp     (DOSVEC)
+
 ; AX -> decimal string -> console, using the runtime's existing formatter.
 mc_print_dec8:
         ldx     #0
@@ -395,14 +402,6 @@ mc_print_dec16:
         jsr     EXE_INT_STR
         jmp     EXE_PRINT_STR
 
-.ifndef MC_WRITE_XEX
-ok_msg:    .byte 8, "OK opos="
-ok_ir:     .byte 4, " ir="
-ok_vars:   .byte 6, " vars="
-ok_labels: .byte 8, " labels="
-ok_glabels: .byte 9, " glabels="
-ok_refs:   .byte 6, " refs="
-.endif
 err_line:  .byte 9, " at line "
 err_pos:   .byte 8, " column "
 err_nomem_msg: .byte 14, "out of memory", $9B
@@ -433,7 +432,6 @@ compiling_msg: .byte 13, "Compiling...", $9B
 basic_prompt:  .byte 17, "BASIC  File Name "
 output_prompt: .byte 18, "Output  File Name "
 file_error_msg:.byte 11, "FILE ERROR", $9B
-press_msg:     .byte 23, "Press any key to exit.", $9B
 
 mc_open_output:
         lda     #<output_prompt
@@ -590,24 +588,13 @@ mf_finish:
         rts
 
 mc_file_error:
+        lda     #1
+        jsr     EXE_CLOSE
         lda     #0
         sta     IOCHN
         lda     #<file_error_msg
         ldx     #>file_error_msg
-        jsr     EXE_PRINT_STR
-        lda     #<press_msg
-        ldx     #>press_msg
-        jsr     EXE_PRINT_STR
-        lda     #1
-        jsr     EXE_CLOSE
-        ldx     #0
-        lda     #GETCHR
-        sta     ICCOM,x
-        lda     #0
-        sta     ICBLL,x
-        sta     ICBLH,x
-        jsr     CIOV
-        jmp     mc_exit
+        jmp     error_msg
 .endif
 
 
