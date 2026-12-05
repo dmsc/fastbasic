@@ -18,10 +18,28 @@
 
 # Make dependencies
 
-$(A800_FP_OBJS): src/deftok.inc
-$(A800_OBJS): src/deftok.inc
+$(A800_FP_OBJS): src/deftok.inc src/mc.inc
+$(A800_OBJS): src/deftok.inc src/mc.inc
+$(A800_FP_ROM_OBJS) $(A800_ROM_OBJS): src/deftok.inc src/mc.inc
+$(A5200_OBJS): src/mc.inc
+$(MC_FP_OBJS) $(MC_INT_OBJS): src/deftok.inc src/mc.inc
+$(MC_COMP_OBJS) $(MC_COMP_FP_OBJS): src/deftok.inc src/mc.inc
+$(MC_DEBUG_DUMP_OBJS) $(MC_DEBUG_DUMPFULL_OBJS): src/deftok.inc src/mc.inc
 build/obj/fp/parse.o: src/parse.asm build/gen/fp/basic.asm
 build/obj/int/parse.o: src/parse.asm build/gen/int/basic.asm
+build/obj/mc-comp/parse.o: src/parse.asm build/gen/int/basic.asm
+build/obj/mc-comp-fp/parse.o: src/parse.asm build/gen/fp/basic.asm
+
+# Assembly dependencies, written by ca65 --create-dep.
+MC_COMP_DEPS_OBJS=\
+    $(MC_COMP_OBJS) $(MC_COMP_FP_OBJS) \
+    $(MC_COMP_DUMP_OBJS) $(MC_COMP_DUMPFULL_OBJS) $(MC_COMP_PARSE_OBJS) \
+    $(MC_COMP_ZEROCODE_OBJS) $(MC_COMP_FP_ZEROCODE_OBJS) \
+    $(MC_DEBUG_DUMP_OBJS) $(MC_DEBUG_DUMPFULL_OBJS) \
+    $(MC_TOKEN_OBJS) $(MC_FP_TOKEN_OBJS) \
+    $(MC_RULE_OBJS) $(MC_FP_RULE_OBJS) \
+    $(MC_CODEGEN_OBJ) $(MC_FP_CODEGEN_OBJ)
+ASM_DEPS=$(OBJS:.o=.d) $(MC_COMP_DEPS_OBJS:.o=.d)
 
 $(FASTBASIC_HOST_OBJ) $(FASTBASIC_TARGET_OBJ): version.mk
 
@@ -40,6 +58,7 @@ endif
 
 ifneq "$(MAKECMDGOALS)" "clean"
     ifneq "$(MAKECMDGOALS)" "distclean"
+        -include $(ASM_DEPS)
         -include $(FASTBASIC_HOST_DEPS)
         -include $(SYNTAX_PARSER_DEPS)
         ifneq ($(CROSS),)
