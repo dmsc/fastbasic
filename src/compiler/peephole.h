@@ -21,6 +21,28 @@
 #pragma once
 
 #include "codew.h"
+#include <cstddef>
+#include <string>
 #include <vector>
 
-void do_peephole(std::vector<codew> &code);
+class parse;
+
+namespace syntax
+{
+class sm_list;
+}
+
+// The mc flag enables peephole rules that are only valid for the machine-code
+// target.  When mc is set, s supplies the label information used by the
+// whole-program MC passes.
+void do_peephole(std::vector<codew> &code, bool mc = false, parse *s = nullptr);
+void do_peephole_rules(std::vector<codew> &code, bool mc = false,
+                       size_t var_count = 0);
+int dump_code_tokens(const std::vector<codew> &code,
+                     const syntax::sm_list &sl, const std::string &outfile,
+                     bool operands = false);
+
+// Host-only generator for the Atari MC compiler: serialize the MC peephole
+// phases, target token IDs and validation result.  Returns 0 on success.
+int dump_mc_peephole(const std::string &outfile, const syntax::sm_list &sl);
+int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl);

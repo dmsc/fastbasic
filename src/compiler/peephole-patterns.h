@@ -18,6 +18,7 @@
 #pragma once
 
 #include "codew.h"
+#include "token-builder.h"
 #include <cstdlib>
 #include <functional>
 #include <iostream>
@@ -45,14 +46,6 @@ struct peep_state
     int ioch = 0;
     bool ioch_pending = false;
     std::map<std::string, std::string> tgt;
-
-    void on_label()
-    {
-        print_color = 0;
-        color_pending = false;
-        ioch = 0;
-        ioch_pending = false;
-    }
 };
 
 class peep_match
@@ -127,6 +120,12 @@ class peep_pattern
     std::vector<item> items;
 
   public:
+    struct item_view
+    {
+        char type;
+        std::string value;
+        std::string name;
+    };
     explicit peep_pattern(std::string p) : source(std::move(p))
     {
         std::istringstream in(source);
@@ -190,6 +189,33 @@ class peep_pattern
     }
 
     const std::string &source_text() const { return source; }
+
+    std::vector<item_view> describe() const
+    {
+        std::vector<item_view> ret;
+        ret.reserve(items.size());
+        for(auto &i : items)
+        {
+            char type = '?';
+            switch(i.type)
+            {
+            case item::token: type = 't'; break;
+            case item::word: type = 'w'; break;
+            case item::word_any: type = 'W'; break;
+            case item::byte_range: type = 'c'; break;
+            case item::byte: type = 'b'; break;
+            case item::byte_any: type = 'B'; break;
+            case item::varn: type = 'v'; break;
+            case item::label: type = 'l'; break;
+            case item::label_marker: type = 'L'; break;
+            case item::string: type = 's'; break;
+            case item::any: type = 'a'; break;
+            case item::span: type = 'e'; break;
+            }
+            ret.push_back({type, i.value, i.name});
+        }
+        return ret;
+    }
 
     bool match(std::vector<codew> &code, size_t current, peep_match &out) const
     {
@@ -299,6 +325,22 @@ class peep_pattern
                     pos++;
                 if(pos == begin || pos >= code.size())
                     return false;
+                // A span is valid only if it contains no label and no
+                // statement/token that would make the rewrite unsafe.
+                for(size_t j = begin; j < pos; j++)
+                {
+                    auto &c = code[j];
+                    if(c.is_label())
+                        return false;
+                    if(c.is_tok())
+                    {
+                        auto t = c.get_tok();
+                        if(t == "TOK_POKE" || t == "TOK_DPOKE" ||
+                           t == "TOK_BYTE_POKE" || t == "TOK_NUM_POKE" ||
+                           t == "TOK_PUT" || t == "TOK_END")
+                            return false;
+                    }
+                }
                 out.caps[i.name] = {peep_match::cap_span, begin, pos, 0, false, {}};
                 break;
             }
@@ -309,21 +351,19 @@ class peep_pattern
     }
 };
 
-class peep_builder
+class peep_builder : public token_builder
 {
   private:
     const std::vector<codew> *code;
-    int line;
+
   public:
-    std::vector<codew> out;
+    using token_builder::raw;
     bool modified = true;
-    peep_builder(const std::vector<codew> &c, int l) : code(&c), line(l) {}
+    peep_builder(const std::vector<codew> &c, int l)
+        : token_builder(l), code(&c)
+    {
+    }
     void keep() { modified = false; }
-    void tok(std::string t) { out.push_back(codew::ctok(t, line)); }
-    void word(int v) { out.push_back(codew::cword(v, line)); }
-    void symbol(std::string s) { out.push_back(codew::cword(s, line)); }
-    void byte(int v) { out.push_back(codew::cbyte(v, line)); }
-    void string(std::string s) { out.push_back(codew::cstring(s, line)); }
     void emit_value(const std::string &part, int value)
     {
         if(part == "%w")
@@ -380,32 +420,9 @@ class peep_builder
         auto &c = m.caps.at(name);
         if(c.type == peep_match::cap_span)
             for(size_t i = c.index; i < c.end; ++i)
-                out.push_back((*code)[i]);
+                raw((*code)[i]);
         else
-            out.push_back((*code)[c.index]);
-    }
-    bool valid_span(const peep_match &m, const std::string &name) const
-    {
-        auto it = m.caps.find(name);
-        if(it == m.caps.end() || it->second.type != peep_match::cap_span ||
-           it->second.index >= it->second.end)
-            return false;
-        int line = (*code)[it->second.index].linenum();
-        for(size_t i = it->second.index; i < it->second.end; ++i)
-        {
-            auto &c = (*code)[i];
-            if(c.linenum() != line || c.is_label())
-                return false;
-            if(c.is_tok())
-            {
-                auto t = c.get_tok();
-                if(t == "TOK_POKE" || t == "TOK_DPOKE" ||
-                   t == "TOK_BYTE_POKE" || t == "TOK_NUM_POKE" ||
-                   t == "TOK_PUT" || t == "TOK_END")
-                    return false;
-            }
-        }
-        return true;
+            raw((*code)[c.index]);
     }
 };
 
@@ -443,6 +460,15 @@ class peep_rule
                     mode = part[colon + 1];
                 replacement.push_back({true, mode, name});
             }
+            // '#123' emits a fixed 16-bit word operand.
+            else if(part.size() > 1 && part[0] == '#')
+            {
+                char *end = nullptr;
+                long value = std::strtol(part.c_str() + 1, &end, 0);
+                if(!end || *end || value < 0 || value > 0xFFFF)
+                    throw std::runtime_error("invalid peephole word: " + part);
+                replacement.push_back({true, 'n', std::to_string(value)});
+            }
             else
                 replacement.push_back({false, 0, part});
         }
@@ -472,11 +498,57 @@ class peep_rule
                 b.byte(m.word(r.value));
             else if(r.mode == 'w')
                 b.word(m.word(r.value));
+            else if(r.mode == 'n')
+                b.word(std::stoi(r.value));
             else
                 b.raw(m, r.value);
         }
     }
 };
+
+// Reduced 6502 matcher subset used by FASTBASIC_PEEPHOLE_PHASE2: no
+// guards/actions and only operand captures that do not need label relocation
+// or variable-size scanning.
+static inline bool mc_phase2_rule(const peep_rule &r)
+{
+    if(r.action)
+        return false;
+    for(auto &i : r.pattern.describe())
+        if(i.type == 'l' || i.type == 'L' || i.type == 's' ||
+           i.type == 'a' || i.type == 'e' || i.type == 'c')
+            return false;
+    return true;
+}
+
+// Reduced 6502 subset used by FASTBASIC_PEEPHOLE_PHASE3: guard-only rules
+// plus the action rules supported by the 6502 engine.
+static inline bool mc_phase3_rule(const std::string &phase, size_t index,
+                                  const peep_rule &r)
+{
+    bool allowed_action =
+        phase == "expand-number" || phase == "shorten-number" ||
+        (phase == "iochn") ||
+        (phase == "print-char" && (index == 0 || index == 1 || index == 2)) ||
+        (phase == "main" &&
+         (index == 0 || index == 1 || index == 2 || index == 13 ||
+          index == 14 || index == 19 || index == 21 || index == 22 ||
+          index == 23 || index == 24 || index == 26 || index == 27 ||
+          index == 28 || index == 29 ||
+          index == 30 || index == 31 || index == 32 || index == 33 ||
+          index == 34 || index == 59 || index == 60 || index == 61 ||
+          index == 84 || index == 85 || index == 86 || index == 95 ||
+          index == 119 || index == 120 || index == 128));
+    for(auto &i : r.pattern.describe())
+    {
+        if(i.type == 'a' || (i.type == 's' && !allowed_action))
+            return false;
+        if((i.type == 'c' || i.type == 'e') && !allowed_action)
+            return false;
+    }
+    if(r.action && !allowed_action)
+        return false;
+    return true;
+}
 
 class peep_rules
 {
@@ -489,6 +561,21 @@ class peep_rules
     peep_rules(std::string n, std::vector<peep_rule> r)
         : name(std::move(n)), rules(std::move(r))
     {
+        if(std::getenv("FASTBASIC_PEEPHOLE_PHASE3"))
+        {
+            std::vector<peep_rule> keep;
+            keep.reserve(rules.size());
+            for(size_t i = 0; i < rules.size(); i++)
+                if(mc_phase3_rule(name, i, rules[i]))
+                    keep.push_back(std::move(rules[i]));
+            rules = std::move(keep);
+        }
+        else if(std::getenv("FASTBASIC_PEEPHOLE_PHASE2"))
+            rules.erase(std::remove_if(rules.begin(), rules.end(),
+                                       [](const peep_rule &x) {
+                                           return !mc_phase2_rule(x);
+                                       }),
+                        rules.end());
         for(size_t i = 0; i < rules.size(); i++)
             by_first[rules[i].pattern.first()].push_back(i);
         if(peep_debug_enabled())
@@ -496,6 +583,9 @@ class peep_rules
                 std::cerr << "peephole pattern [" << name << "] #" << i
                           << ": " << rules[i].pattern.source_text() << "\n";
     }
+
+    const std::string &phase_name() const { return name; }
+    const std::vector<peep_rule> &rule_list() const { return rules; }
     bool apply(std::vector<codew> &code, size_t current, peep_state &state,
                std::vector<codew> &repl, size_t &begin, size_t &end,
                bool &modified) const

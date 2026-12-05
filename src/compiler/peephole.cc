@@ -19,12 +19,29 @@
 // peephole.cc: Peephole optimizer
 
 #include "peephole.h"
+#include "mc-for.h"
+#include "mc-handler-ids.h"
+#include "mc-tokens.h"
+#include "parser.h"
 #include "peephole-patterns.h"
+#include "synt-sm-list.h"
+#include <algorithm>
+#include <cstring>
+#include <fstream>
+#include <iomanip>
 #include <map>
 #include <set>
+#include <sstream>
+#include <string>
+#include <vector>
 
-static std::vector<peep_rule> make_peephole_rules()
+static std::vector<peep_rule> make_common_peephole_rules(bool mc)
 {
+    auto cmp_repl = [mc](const char *op) {
+        return std::string("TOK_BYTE_PEEK $b ") +
+               (mc ? "TOK_PUSH TOK_VAR_LOAD" : "TOK_PUSH_VAR_LOAD") +
+               " $x " + op;
+    };
     return {
         {"TOK_NUM %w:x TOK_NEG",
             [](const peep_match &m, peep_builder &b) {
@@ -129,33 +146,18 @@ static std::vector<peep_rule> make_peephole_rules()
         // Constant byte address with an arbitrary value expression.
         {"TOK_NUM %c:a TOK_SADDR %e:value:TOK_POKE TOK_POKE",
             [](const peep_match &m, peep_builder &b) {
-                if(!b.valid_span(m, "value"))
-                {
-                    b.keep();
-                    return;
-                }
                 b.raw(m, "value");
                 b.write("TOK_BYTE_POKE %b", m.word("a"));
             }},
         // Symbolic byte address with an arbitrary value expression.
         {"TOK_BYTE %B:a TOK_SADDR %e:value:TOK_POKE TOK_POKE",
             [](const peep_match &m, peep_builder &b) {
-                if(!b.valid_span(m, "value"))
-                {
-                    b.keep();
-                    return;
-                }
                 b.raw(m, "value");
                 b.write("TOK_BYTE_POKE $a", m);
             }},
         // Constant word address with an arbitrary value expression.
         {"TOK_NUM %W:a TOK_SADDR %e:value:TOK_POKE TOK_POKE",
             [](const peep_match &m, peep_builder &b) {
-                if(!b.valid_span(m, "value"))
-                {
-                    b.keep();
-                    return;
-                }
                 b.raw(m, "value");
                 b.write("TOK_NUM_POKE $a", m);
             }},
@@ -310,15 +312,16 @@ static std::vector<peep_rule> make_peephole_rules()
         {"TOK_VAR_LOAD %v:x TOK_PUSH TOK_NUM %w:n TOK_ADD_VAR %v:y TOK_USHL TOK_ADD",
             "TOK_NUM $n TOK_ADD_VAR $y TOK_USHL TOK_ADD_VAR $x"},
         // Compare a variable with a constant byte read, reversing the
-        // comparison so that PUSH+VAR_LOAD folds into PUSH_VAR_LOAD.
+        // comparison.  Bytecode fuses the push into PUSH_VAR_LOAD; MC keeps
+        // the expanded PUSH+VAR_LOAD because it has no fused template.
         {"TOK_VAR_LOAD %v:x TOK_PUSH TOK_BYTE_PEEK %B:b TOK_LT",
-            "TOK_BYTE_PEEK $b TOK_PUSH_VAR_LOAD $x TOK_GT"},
+            cmp_repl("TOK_GT")},
         {"TOK_VAR_LOAD %v:x TOK_PUSH TOK_BYTE_PEEK %B:b TOK_GT",
-            "TOK_BYTE_PEEK $b TOK_PUSH_VAR_LOAD $x TOK_LT"},
+            cmp_repl("TOK_LT")},
         {"TOK_VAR_LOAD %v:x TOK_PUSH TOK_BYTE_PEEK %B:b TOK_EQ",
-            "TOK_BYTE_PEEK $b TOK_PUSH_VAR_LOAD $x TOK_EQ"},
+            cmp_repl("TOK_EQ")},
         {"TOK_VAR_LOAD %v:x TOK_PUSH TOK_BYTE_PEEK %B:b TOK_NEQ",
-            "TOK_BYTE_PEEK $b TOK_PUSH_VAR_LOAD $x TOK_NEQ"},
+            cmp_repl("TOK_NEQ")},
         // VAR = VAR +/- 1 through the address/DPOKE sequence.
         {"TOK_VAR_ADDR %v:x TOK_SADDR TOK_VAR_LOAD %v:y TOK_PUSH TOK_NUM %w:one "
          "TOK_ADD TOK_DPOKE",
@@ -412,41 +415,170 @@ static std::vector<peep_rule> make_peephole_rules()
     };
 }
 
-static std::vector<peep_rule> make_expand_number_rules()
+// Peephole rules that only apply to the machine-code target.
+static std::vector<peep_rule> make_mc_peephole_rules()
 {
     return {
-        {"TOK_BYTE %b:x",
+        // FOR stores its initial value through the address left by
+        // VAR_SADDR:
+        //     VAR_ADDR v ; SADDR ; PUSH ; <expr> ; DPOKE
+        // The PUSH is the loop-variable address kept on the stack for
+        // FOR/FOR_NEXT.  In MC, the value is already in AX, so store it
+        // directly instead of the larger, slower indirect DPOKE:
+        //     VAR_ADDR v ; PUSH ; <expr> ; VAR_STORE v
+        {"TOK_VAR_ADDR %v:v TOK_SADDR TOK_PUSH %e:init:TOK_DPOKE TOK_DPOKE",
             [](const peep_match &m, peep_builder &b) {
-                b.write("TOK_NUM %w", m.word("x"));
+                b.write("TOK_FOR_VAR $v", m);
+                b.write("TOK_VAR_ADDR $v", m);
+                b.tok("TOK_PUSH");
+                b.raw(m, "init");
+                b.write("TOK_VAR_STORE $v", m);
             }},
-        {"TOK_1",
-            [](const peep_match &, peep_builder &b) {
-                b.write("TOK_NUM %w", 1);
+        // ADD_VAR leaves its result in AX via pha/pla.  When the next token
+        // immediately stores AX to tmp1 or saddr, the low byte can be stored
+        // as soon as it is computed:
+        //     add; pha; ...; tax; pla; sta tmp1; stx tmp1+1
+        // becomes:
+        //     add; sta tmp1; ...; sta tmp1+1
+        // X is dead in PEEK/DPEEK/INC/DEC/SADDR, so the final tax is not
+        // needed.
+        {"TOK_ADD_VAR %v:v TOK_PEEK", "TOK_ADD_VAR_PEEK $v"},
+        {"TOK_ADD_VAR %v:v TOK_DPEEK", "TOK_ADD_VAR_DPEEK $v"},
+        {"TOK_ADD_VAR %v:v TOK_INC", "TOK_ADD_VAR_INC $v"},
+        {"TOK_ADD_VAR %v:v TOK_DEC", "TOK_ADD_VAR_DEC $v"},
+        {"TOK_ADD_VAR %v:v TOK_SADDR", "TOK_ADD_VAR_SADDR $v"},
+        // Signed comparison with a constant followed by a branch.  The left
+        // operand is already in AX; skip the push/pop and the 0/1 result.
+        // GT leaves N xor V = 1 when true; LT leaves N xor V = 0 when true.
+        {"TOK_PUSH TOK_NUM %W:c TOK_GT TOK_CJUMP %l:t",
+         "TOK_CMP_GT_W $c TOK_BRANCH_NV0 $t"},
+        {"TOK_PUSH TOK_NUM %W:c TOK_GT TOK_CNJUMP %l:t",
+         "TOK_CMP_GT_W $c TOK_BRANCH_NV1 $t"},
+        {"TOK_PUSH TOK_NUM %W:c TOK_LT TOK_CJUMP %l:t",
+         "TOK_CMP_LT_W $c TOK_BRANCH_NV1 $t"},
+        {"TOK_PUSH TOK_NUM %W:c TOK_LT TOK_CNJUMP %l:t",
+         "TOK_CMP_LT_W $c TOK_BRANCH_NV0 $t"},
+        // Equality against a byte constant followed by a branch.
+        {"TOK_PUSH TOK_NUM %w:c TOK_EQ TOK_CJUMP %l:t",
+         "TOK_CJUMP_EQ_BYTE $c $t",
+         [](const peep_match &m) {
+             return m.word("c") >= 0 && m.word("c") <= 255;
+         }},
+        {"TOK_PUSH TOK_NUM %w:c TOK_NEQ TOK_CJUMP %l:t",
+         "TOK_CJUMP_NE_BYTE $c $t",
+         [](const peep_match &m) {
+             return m.word("c") >= 0 && m.word("c") <= 255;
+         }},
+        // Variable comparison followed by a branch.
+        {"TOK_PUSH TOK_VAR_LOAD %v:v TOK_GT TOK_CJUMP %l:t",
+         "TOK_CMP_GT_V $v TOK_BRANCH_NV0 $t"},
+        {"TOK_PUSH TOK_VAR_LOAD %v:v TOK_GT TOK_CNJUMP %l:t",
+         "TOK_CMP_GT_V $v TOK_BRANCH_NV1 $t"},
+        {"TOK_PUSH TOK_VAR_LOAD %v:v TOK_LT TOK_CJUMP %l:t",
+         "TOK_CMP_LT_V $v TOK_BRANCH_NV1 $t"},
+        {"TOK_PUSH TOK_VAR_LOAD %v:v TOK_LT TOK_CNJUMP %l:t",
+         "TOK_CMP_LT_V $v TOK_BRANCH_NV0 $t"},
+        {"TOK_PUSH TOK_VAR_LOAD %v:v TOK_EQ TOK_CJUMP %l:t",
+         "TOK_CJUMP_EQ_V $v $t"},
+        {"TOK_PUSH TOK_VAR_LOAD %v:v TOK_NEQ TOK_CJUMP %l:t",
+         "TOK_CJUMP_NE_V $v $t"},
+        // Direct variable subtraction: the left operand is already in AX.
+        {"TOK_PUSH TOK_VAR_LOAD %v:v TOK_SUB", "TOK_SUB_VAR $v"},
+        {"TOK_ADD_VAR %v:v TOK_VAR_STORE %v:w", "TOK_ADD_VAR_STORE $v $w"},
+        {"TOK_SUB_VAR %v:v TOK_VAR_STORE %v:w", "TOK_SUB_VAR_STORE $v $w"},
+        // PEEK and ADD_VAR_PEEK leave X = 0, so COMP_0 only needs to test A.
+        {"TOK_PEEK TOK_COMP_0", "TOK_PEEK TOK_COMP_0_BYTE"},
+        {"TOK_ADD_VAR_PEEK %v:v TOK_COMP_0",
+         "TOK_ADD_VAR_PEEK $v TOK_COMP_0_BYTE"},
+        {"TOK_BYTE_PEEK %B:b TOK_COMP_0",
+         "TOK_BYTE_PEEK $b TOK_COMP_0_BYTE"},
+        // COMP_0 followed by a branch: test AX directly.
+        // Form the conditional return before the generic branch fusion, so
+        // the common CJUMP/CNJUMP + RET rules remain available for branches
+        // that are not preceded by COMP_0.
+        {"TOK_COMP_0 TOK_CJUMP %l:t TOK_RET %L:end",
+            "TOK_COMP_0 TOK_CNRET $end",
+            [](const peep_match &m) {
+                return m.text("t") == m.text("end");
             }},
-        {"TOK_0",
-            [](const peep_match &, peep_builder &b) {
-                b.write("TOK_NUM %w", 0);
+        {"TOK_COMP_0 TOK_CJUMP %l:t TOK_NUM %w:v TOK_RET %L:end",
+            [](const peep_match &, peep_builder &b) { b.keep(); },
+            [](const peep_match &m) {
+                return m.word("v") == 0 && m.text("t") == m.text("end");
             }},
+        {"TOK_COMP_0 TOK_CJUMP %l:t", "TOK_CJUMP_Z $t"},
+        {"TOK_COMP_0 TOK_CNJUMP %l:t", "TOK_CJUMP_NZ $t"},
+        {"TOK_COMP_0_BYTE TOK_CJUMP %l:t", "TOK_CJUMP_BYTE_Z $t"},
+        {"TOK_COMP_0_BYTE TOK_CNJUMP %l:t", "TOK_CJUMP_BYTE_NZ $t"},
+        {"TOK_COMP_0 TOK_CRET", "TOK_CRET_Z"},
+        {"TOK_COMP_0 TOK_CNRET", "TOK_CNRET_Z"},
+        // Direct constant addition: the left operand is already in AX.
+        {"TOK_PUSH TOK_NUM %W:c TOK_ADD", "TOK_ADD_CONST $c"},
+        // A - c == A + (65536 - c).  This lets ADD_CONST handle subtraction.
+        {"TOK_NUM %w:x TOK_SUB",
+            [](const peep_match &m, peep_builder &b) {
+                b.write("TOK_NUM %w", (0x10000 - m.word("x")) & 0xFFFF);
+                b.tok("TOK_ADD");
+            },
+            [](const peep_match &m) { return m.word("x") != 0; }},
     };
 }
 
-static std::vector<peep_rule> make_shorten_number_rules()
+// MC pre-pass: the common VAR_STORE/VAR_LOAD removal means the stored value
+// is still live in AX.  Insert a no-code marker between the producer and the
+// store so later peepholes do not clobber AX.
+static std::vector<peep_rule> make_mc_pre_rules(bool mc)
+{
+    if(!mc)
+        return {};
+    return {
+        {"TOK_VAR_STORE %v:x TOK_VAR_LOAD %v:y",
+         "TOK_VAR_USED $x TOK_VAR_STORE $x",
+         [](const peep_match &m) { return m.varn("x") == m.varn("y"); }},
+    };
+}
+
+static std::vector<peep_rule> make_peephole_rules(bool mc)
+{
+    auto rules = make_common_peephole_rules(mc);
+    if(mc)
+    {
+        auto mc_rules = make_mc_peephole_rules();
+        rules.insert(rules.end(), mc_rules.begin(), mc_rules.end());
+    }
+    return rules;
+}
+
+static std::vector<peep_rule> make_expand_number_rules()
 {
     return {
+        {"TOK_BYTE %b:x", "TOK_NUM $x:w"},
+        {"TOK_1", "TOK_NUM #1"},
+        {"TOK_0", "TOK_NUM #0"},
+    };
+}
+
+static std::vector<peep_rule> make_shorten_number_rules(bool mc)
+{
+    std::vector<peep_rule> rules = {
         {"TOK_NUM %w:x", "TOK_0",
             [](const peep_match &m) { return m.word("x") == 0; }},
         {"TOK_NUM %w:x", "TOK_1",
             [](const peep_match &m) { return m.word("x") == 1; }},
-        {"TOK_NUM %w:x", "TOK_1 TOK_NEG",
-            [](const peep_match &m) { return m.word("x") == -1; }},
-        {"TOK_NUM %w:x",
-            [](const peep_match &m, peep_builder &b) {
-                b.write("TOK_BYTE %b", m.word("x"));
-            },
-            [](const peep_match &m) {
-                return 0 == (m.word("x") & ~0xFF);
-            }},
     };
+    // TOK_1 + TOK_NEG is smaller in bytecode, but in MC it expands to the
+    // full NEG template.  Keep the word constant instead.
+    if(!mc)
+        rules.push_back({"TOK_NUM %w:x", "TOK_1 TOK_NEG",
+            [](const peep_match &m) { return m.word("x") == -1; }});
+    rules.push_back({"TOK_NUM %w:x",
+        [](const peep_match &m, peep_builder &b) {
+            b.write("TOK_BYTE %b", m.word("x"));
+        },
+        [](const peep_match &m) {
+            return 0 == (m.word("x") & ~0xFF);
+        }});
+    return rules;
 }
 
 static std::vector<peep_rule> make_expand_push_rules()
@@ -459,8 +591,18 @@ static std::vector<peep_rule> make_expand_push_rules()
     };
 }
 
-static std::vector<peep_rule> make_fold_push_rules()
+static std::vector<peep_rule> make_fold_push_rules(bool mc)
 {
+    // Bytecode saves a token by folding PUSH+op into one token.  MC expands
+    // the operation anyway, so the combined tokens only cost template space.
+    // Keep the byte-constant comparison fusions: they replace a push/compare
+    // sequence with the smaller EQ_BYTE template.
+    if(mc)
+        return {
+            {"TOK_PUSH TOK_BYTE %b:x TOK_EQ", "TOK_EQ_BYTE $x"},
+            {"TOK_PUSH TOK_BYTE %b:x TOK_NEQ TOK_CRET",
+                           "TOK_EQ_BYTE $x TOK_CNRET"},
+        };
     return {
         {"TOK_PUSH TOK_BYTE", "TOK_PUSH_BYTE"},
         {"TOK_PUSH TOK_NUM", "TOK_PUSH_NUM"},
@@ -594,6 +736,7 @@ class peephole
     bool changed;
     std::vector<codew> &code;
     peep_rules rules;
+    peep_rules mc_pre_rules;
     peep_rules expand_push_rules;
     peep_rules expand_rules;
     peep_rules shorten_rules;
@@ -625,8 +768,6 @@ class peephole
     {
         for(size_t i = 0; i < code.size(); i++)
         {
-            if(code[i].is_label())
-                state.on_label();
             if(!code[i].is_tok())
                 continue;
             apply_rules_at(i, table, state);
@@ -660,7 +801,8 @@ class peephole
             if(!code[i].is_tok())
                 continue;
             auto tok = code[i].get_tok();
-            if(tok == "TOK_SADDR" || tok == "TOK_VAR_SADDR")
+            if(tok == "TOK_SADDR" || tok == "TOK_VAR_SADDR" ||
+               tok == "TOK_ADD_VAR_SADDR")
                 live = true;
             else if(tok == "TOK_POKE" || tok == "TOK_DPOKE" ||
                     tok == "TOK_NUM_POKE" || tok == "TOK_BYTE_POKE" ||
@@ -746,12 +888,13 @@ class peephole
     }
 
   public:
-    peephole(std::vector<codew> &code)
-        : code(code), rules("main", make_peephole_rules()),
+    peephole(std::vector<codew> &code, bool mc)
+        : code(code), rules("main", make_peephole_rules(mc)),
+          mc_pre_rules("mc-pre", make_mc_pre_rules(mc)),
           expand_push_rules("expand-push", make_expand_push_rules()),
           expand_rules("expand-number", make_expand_number_rules()),
-          shorten_rules("shorten-number", make_shorten_number_rules()),
-          fold_push_rules("fold-push", make_fold_push_rules()),
+          shorten_rules("shorten-number", make_shorten_number_rules(mc)),
+          fold_push_rules("fold-push", make_fold_push_rules(mc)),
           fold_saddr_rules("fold-saddr", make_fold_saddr_rules()),
           label_target_rules("label-target", make_label_target_rules()),
           print_char_rules("print-char", make_print_char_rules()),
@@ -763,6 +906,7 @@ class peephole
         {
             changed = false;
             remove_unused_labels();
+            run_rules(mc_pre_rules);
             peep_state state;
             build_label_targets(state);
             run_rules(label_target_rules, state);
@@ -777,7 +921,919 @@ class peephole
     }
 };
 
-void do_peephole(std::vector<codew> &code)
+// MC whole-program pass: the last argument of a PROC call is pushed by the
+// caller and immediately popped by the callee.  In MC, CALL/JUMP are plain
+// jsr/jmp and do not touch A/X, so the value can stay in AX and be stored
+// directly by the callee's first VAR_STORE.  This removes one PUSH in every
+// caller and the first POP in the callee.
+//
+// The first POP after a PROC label is always the last parameter (the prologue
+// is emitted in reverse order).  TOK_POP is emitted only by the PROC
+// parameter rule, so a POP after a label is unambiguously that prologue.
+static std::map<std::string, std::vector<size_t>>
+collect_call_sites(std::vector<codew> &code, parse &s)
 {
-    peephole pp(code);
+    std::map<std::string, std::vector<size_t>> sites;
+    const std::string prefix = parse::label_prefix;
+    for(size_t i = 0; i + 1 < code.size(); i++)
+    {
+        if(!code[i].is_tok("TOK_CALL") && !code[i].is_tok("TOK_JUMP"))
+            continue;
+        if(!code[i + 1].is_sword())
+            continue;
+        auto name = code[i + 1].get_str();
+        if(name.compare(0, prefix.size(), prefix) != 0)
+            continue;
+        auto it = s.labels.find(name.substr(prefix.size()));
+        if(it == s.labels.end() || !it->second.is_proc() ||
+           it->second.num_params() <= 0)
+            continue;
+        sites[name].push_back(i);
+    }
+    return sites;
+}
+
+static bool is_proc_label(codew &c, const std::string &name)
+{
+    return c.is_label() && c.get_str() == name;
+}
+
+static void remove_proc_call_args(parse &s)
+{
+    auto &code = s.full_code();
+    auto sites = collect_call_sites(code, s);
+
+    std::set<size_t> remove;
+    for(auto &entry : sites)
+    {
+        auto &indices = entry.second;
+        bool ok = !indices.empty();
+        for(auto i : indices)
+        {
+            // The final argument push is immediately before the call/jump.
+            if(i == 0 || !code[i - 1].is_tok("TOK_PUSH"))
+            {
+                ok = false;
+                break;
+            }
+        }
+        if(!ok)
+            continue;
+
+        // Find the PROC label and its first POP (the last parameter).
+        size_t label = code.size();
+        for(size_t j = 0; j < code.size(); j++)
+            if(is_proc_label(code[j], entry.first))
+            {
+                label = j;
+                break;
+            }
+        if(label == code.size() || label + 1 >= code.size() ||
+           !code[label + 1].is_tok("TOK_POP"))
+            continue;
+
+        for(auto i : indices)
+            remove.insert(i - 1);
+        remove.insert(label + 1);
+    }
+
+    // Erase from the end so indices stay valid.
+    for(auto it = remove.rbegin(); it != remove.rend(); ++it)
+        code.erase(code.begin() + *it);
+}
+
+void do_peephole(std::vector<codew> &code, bool mc, parse *s)
+{
+    if(mc)
+        mc_propagate_constants(code, s ? s->vars.size() : 0);
+    peephole pp(code, mc);
+    if(mc)
+        mc_rewrite_for_loops(code);
+    if(mc && s)
+        remove_proc_call_args(*s);
+}
+
+void do_peephole_rules(std::vector<codew> &code, bool mc, size_t var_count)
+{
+    // Debug/conformance path: include the MC whole-program passes that
+    // normally run after the peephole rules.
+    if(mc && std::getenv("FASTBASIC_MC_FULL_FOR"))
+    {
+        mc_propagate_constants(code, var_count);
+        peephole pp(code, mc);
+        mc_rewrite_for_loops(code);
+        return;
+    }
+    peephole pp(code, mc);
+}
+
+int dump_code_tokens(const std::vector<codew> &code,
+                     const syntax::sm_list &sl, const std::string &outfile,
+                     bool operands)
+{
+    std::vector<mc_token_entry> tokens;
+    std::string error;
+    if(!mc_token_table(sl, tokens, error))
+    {
+        std::cerr << "dump-code-tokens: " << error << "\n";
+        return 1;
+    }
+    std::map<std::string, int> ids;
+    for(const auto &t : tokens)
+        ids[t.name] = t.id;
+
+    std::ofstream out(outfile);
+    if(!out)
+    {
+        std::cerr << "dump-code-tokens: cannot write '" << outfile << "'\n";
+        return 1;
+    }
+    out << std::uppercase << std::hex << std::setfill('0');
+    auto emit_byte = [&](int v) {
+        out << ':' << std::setw(2) << (v & 0xFF);
+    };
+    for(size_t i = 0; i < code.size(); i++)
+    {
+        auto &c = code[i];
+        if(!c.is_tok())
+            continue;
+        auto it = ids.find(c.get_tok());
+        if(it == ids.end())
+        {
+            std::cerr << "dump-code-tokens: unknown token " << c.get_tok()
+                      << "\n";
+            return 1;
+        }
+        out << 'T' << std::setw(2) << it->second;
+        if(operands)
+        {
+            const char *ops = mc_operand_pattern(c.get_tok());
+            if(!ops)
+            {
+                std::cerr << "dump-code-tokens: no layout for " << c.get_tok()
+                          << "\n";
+                return 1;
+            }
+            size_t p = i + 1;
+            bool ok = true;
+            for(const char *op = ops; *op && ok; op++, p++)
+            {
+                if(p >= code.size())
+                {
+                    ok = false;
+                    break;
+                }
+                auto &o = code[p];
+                switch(*op)
+                {
+                case 'v':
+                    if(!o.is_varn())
+                        ok = false;
+                    else
+                        emit_byte(o.get_varn());
+                    break;
+                case 'b':
+                    if(!o.is_byte())
+                        ok = false;
+                    else
+                        emit_byte(o.get_val());
+                    break;
+                case 'w':
+                    if(!o.is_word())
+                        ok = false;
+                    else
+                    {
+                        int v = o.get_val();
+                        emit_byte(v);
+                        emit_byte(v >> 8);
+                    }
+                    break;
+                case 'l':
+                    if(!o.is_sword())
+                        ok = false;
+                    else
+                        out << ":L";
+                    break;
+                case 's':
+                    if(!o.is_string())
+                        ok = false;
+                    else
+                    {
+                        auto str = o.get_str();
+                        emit_byte(str.size());
+                        for(unsigned char ch : str)
+                            emit_byte(ch);
+                    }
+                    break;
+                default:
+                    ok = false;
+                    break;
+                }
+            }
+            if(!ok)
+            {
+                std::cerr << "dump-code-tokens: unsupported operand for "
+                          << c.get_tok() << " at item " << i << "\n";
+                return 1;
+            }
+            i = p - 1;
+        }
+        out << ' ';
+    }
+    out << '\n';
+    return 0;
+}
+
+namespace
+{
+std::string hex_bytes(const std::vector<int> &bytes)
+{
+    std::ostringstream out;
+    out << std::hex << std::uppercase << std::setfill('0');
+    for(size_t i = 0; i < bytes.size(); i++)
+    {
+        if(i)
+            out << ' ';
+        out << std::setw(2) << (bytes[i] & 0xFF);
+    }
+    return out.str();
+}
+
+bool capture_is_operand(char kind, char cap)
+{
+    if(cap == 'a')
+        return true;
+    switch(kind)
+    {
+    case 'w': return cap == 'w' || cap == 'W' || cap == 'c';
+    case 'l': return cap == 'l';
+    case 'b': return cap == 'b' || cap == 'B';
+    case 'v': return cap == 'v';
+    case 's': return cap == 's';
+    case 'f': return false;
+    default: return false;
+    }
+}
+} // namespace
+
+// Emit the MC peephole rules as assembly tables for the Atari matcher.
+// This intentionally mirrors the pattern/replacement construction in
+// dump_mc_peephole(); keep the two paths in sync when rules change.
+// Rules the native matcher cannot execute.  Unsupported captures are omitted
+// from the generated table, as are the branch-to-jump rules that need a
+// label-0 == label-2 guard not implemented by the 6502 dispatcher.
+static bool mc_native_rule_unsupported(const std::string &phase,
+                                       size_t rule_index,
+                                       const peep_rule &rule)
+{
+    for(auto &i : rule.pattern.describe())
+        if(i.type == 'a' ||
+           (i.type == 's' && !(phase == "print-char" && rule_index == 2)))
+            return true;
+    if(phase == "main")
+    {
+        const auto &text = rule.pattern.source_text();
+        if(text == "TOK_CJUMP %l:from TOK_JUMP %l:to %L:end" ||
+           text == "TOK_CNJUMP %l:from TOK_JUMP %l:to %L:end")
+            return true;
+    }
+    return false;
+}
+
+int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
+{
+    std::vector<mc_token_entry> token_table;
+    std::string table_error;
+    if(!mc_token_table(sl, token_table, table_error))
+    {
+        std::cerr << "mc-dump-rules: " << table_error << "\n";
+        return 1;
+    }
+    std::map<std::string, int> token_ids;
+    for(const auto &t : token_table)
+        token_ids[t.name] = t.id;
+
+    std::vector<peep_rules> phases;
+    phases.emplace_back("expand-push", make_expand_push_rules());
+    phases.emplace_back("expand-number", make_expand_number_rules());
+    phases.emplace_back("mc-pre", make_mc_pre_rules(true));
+    phases.emplace_back("label-target", make_label_target_rules());
+    phases.emplace_back("iochn", make_iochn_rules());
+    phases.emplace_back("main", make_peephole_rules(true));
+    phases.emplace_back("print-char", make_print_char_rules());
+    phases.emplace_back("shorten-number", make_shorten_number_rules(true));
+    phases.emplace_back("fold-push", make_fold_push_rules(true));
+    phases.emplace_back("fold-saddr", make_fold_saddr_rules());
+
+    struct asm_rule
+    {
+        int first;
+        int phase;
+        bool main;
+        int action_id;
+        int guard_id;
+        std::vector<int> pattern;
+        std::vector<int> replacement;
+        std::string comment;
+    };
+    std::vector<asm_rule> rules;
+    size_t host_rule = 0;
+    int phase_number = 0;
+
+    for(auto &phase : phases)
+    {
+        size_t rule_index = 0;
+        for(auto &rule : phase.rule_list())
+        {
+            auto items = rule.pattern.describe();
+            std::map<std::string, int> slots;
+            int slot_count = 0;
+            for(auto &i : items)
+                if(i.type != 't' && !i.name.empty() &&
+                   slots.find(i.name) == slots.end())
+                    slots[i.name] = slot_count++;
+
+            // Omit rules the native matcher can never execute.  Keeping them
+            // would only add pattern/pointer bytes to the compiler.
+            if(mc_native_rule_unsupported(phase.phase_name(), rule_index,
+                                          rule))
+            {
+                host_rule++;
+                rule_index++;
+                continue;
+            }
+
+            // The 6502 matcher relies on the final TOK_END sentinel remaining
+            // a token item.  A supported rule must not consume or rewrite it.
+            for(auto &i : items)
+                if(i.type == 't' && i.value == "TOK_END")
+                {
+                    std::cerr << "mc-dump-rules: " << phase.phase_name()
+                              << " rule " << rule_index
+                              << " cannot match the TOK_END sentinel: "
+                              << rule.pattern.source_text() << "\n";
+                    return 1;
+                }
+
+            bool has_action = (bool)rule.action;
+            bool has_guard = (bool)rule.condition;
+            if(host_rule >= (size_t)mc_host_rule_count)
+            {
+                std::cerr << "mc-dump-rules: host rule count changed\n";
+                return 1;
+            }
+            int action_id = mc_host_action_id[host_rule];
+            int guard_id = mc_host_guard_id[host_rule];
+            if((action_id >= 0) != has_action ||
+               (guard_id >= 0) != has_guard)
+            {
+                std::cerr << "mc-dump-rules: handler map does not match "
+                          << phase.phase_name() << " rule " << rule_index
+                          << ": " << rule.pattern.source_text() << "\n";
+                return 1;
+            }
+
+            std::vector<int> pattern_bytes;
+            for(auto &i : items)
+            {
+                switch(i.type)
+                {
+                case 't':
+                    pattern_bytes.push_back(token_ids[i.value]);
+                    break;
+                case 'w': pattern_bytes.push_back(193); break;
+                case 'W': pattern_bytes.push_back(194); break;
+                case 'c': pattern_bytes.push_back(195); break;
+                case 'b': pattern_bytes.push_back(196); break;
+                case 'B': pattern_bytes.push_back(197); break;
+                case 'v': pattern_bytes.push_back(198); break;
+                case 'l': pattern_bytes.push_back(199); break;
+                case 'L': pattern_bytes.push_back(200); break;
+                case 's': pattern_bytes.push_back(201); break;
+                case 'a': pattern_bytes.push_back(202); break;
+                case 'e':
+                    pattern_bytes.push_back(203);
+                    pattern_bytes.push_back(token_ids[i.value]);
+                    break;
+                default:
+                    continue;
+                }
+                if(i.type != 't')
+                    pattern_bytes.push_back(slots[i.name]);
+            }
+            pattern_bytes.push_back(192); // MATCH_END
+
+            std::vector<int> replacement_bytes;
+            if(!has_action)
+            {
+                for(auto &r : rule.replacement)
+                {
+                    if(r.capture)
+                    {
+                        if(r.mode == 'n')
+                        {
+                            int value = std::stoi(r.value);
+                            replacement_bytes.push_back(value & 0xFF);
+                            replacement_bytes.push_back((value >> 8) & 0xFF);
+                            continue;
+                        }
+                        auto it = slots.find(r.value);
+                        if(it == slots.end())
+                            continue;
+                        if(r.mode == 'w')
+                        {
+                            replacement_bytes.push_back(206);
+                            replacement_bytes.push_back(it->second);
+                        }
+                        else if(r.mode == 'b')
+                        {
+                            replacement_bytes.push_back(207);
+                            replacement_bytes.push_back(it->second);
+                        }
+                        else
+                        {
+                            replacement_bytes.push_back(208);
+                            replacement_bytes.push_back(it->second);
+                        }
+                    }
+                    else
+                    {
+                        auto it = token_ids.find(r.value);
+                        if(it != token_ids.end())
+                            replacement_bytes.push_back(it->second);
+                    }
+                }
+            }
+
+            auto first = token_ids.find(rule.pattern.first());
+            if(first == token_ids.end())
+            {
+                std::cerr << "mc-dump-rules: " << phase.phase_name()
+                          << " rule " << rule_index
+                          << " must start with a literal token: "
+                          << rule.pattern.source_text() << "\n";
+                return 1;
+            }
+            if(pattern_bytes.empty() || pattern_bytes[0] >= 192)
+            {
+                std::cerr << "mc-dump-rules: rule pattern must start with a "
+                             "literal token\n";
+                return 1;
+            }
+
+            int data_len = (int)pattern_bytes.size() - 1 +
+                           (int)replacement_bytes.size();
+            int total_len = data_len + (phase_number != 5 ? 1 : 0) +
+                            (has_guard ? 2 : 0) + (has_action ? 2 : 0);
+            if(total_len > 31)
+            {
+                std::cerr << "mc-dump-rules: rule too large for native table: "
+                          << phase.phase_name() << " rule " << rule_index
+                          << " (" << total_len << " bytes)\n";
+                return 1;
+            }
+
+            std::string comment = rule.pattern.source_text();
+            if(has_action)
+                comment += " -> action";
+            else if(!rule.replacement.empty())
+            {
+                comment += " ->";
+                for(auto &r : rule.replacement)
+                {
+                    comment += ' ';
+                    if(!r.capture)
+                        comment += r.value;
+                    else if(r.mode == 'n')
+                        comment += "#" + r.value;
+                    else
+                    {
+                        comment += '$' + r.value;
+                        if(r.mode)
+                        {
+                            comment += ':';
+                            comment += r.mode;
+                        }
+                    }
+                }
+            }
+
+            rules.push_back({first->second, phase_number,
+                             phase_number == 5, action_id, guard_id,
+                             pattern_bytes, replacement_bytes,
+                             std::move(comment)});
+            host_rule++;
+            rule_index++;
+        }
+        phase_number++;
+    }
+
+    if(host_rule != (size_t)mc_host_rule_count)
+    {
+        std::cerr << "mc-dump-rules: host rule count changed: "
+                  << host_rule << "\n";
+        return 1;
+    }
+
+    std::vector<size_t> rule_order(rules.size());
+    for(size_t i = 0; i < rule_order.size(); i++)
+        rule_order[i] = i;
+    std::stable_sort(rule_order.begin(), rule_order.end(),
+                     [&](size_t a, size_t b) {
+                         return rules[a].first < rules[b].first;
+                     });
+
+    int last_first = 0;
+    for(auto &r : rules)
+        last_first = std::max(last_first, r.first);
+    int token_count = last_first + 1;
+    std::vector<int> first_rule(token_count, -1);
+    for(size_t pos = 0; pos < rule_order.size(); pos++)
+    {
+        int first = rules[rule_order[pos]].first;
+        if(first_rule[first] < 0)
+            first_rule[first] = (int)pos;
+    }
+
+    std::ofstream out(outfile);
+    if(!out)
+    {
+        std::cerr << "mc-dump-rules: cannot write '" << outfile << "'\n";
+        return 1;
+    }
+    out << "; MC peephole rule tables for the Atari compiler\n"
+        << "; generated from the host rules; do not edit\n"
+        << ".segment \"MCGEN\"\n";
+    {
+        std::vector<const char *> imported;
+        auto add_imports = [&](const char *const *labels, size_t count) {
+            for(size_t i = 0; i < count; i++)
+                if(std::find(imported.begin(), imported.end(), labels[i]) ==
+                   imported.end())
+                    imported.push_back(labels[i]);
+        };
+        add_imports(mc_action_labels,
+                    sizeof(mc_action_labels) / sizeof(mc_action_labels[0]));
+        add_imports(mc_guard_labels,
+                    sizeof(mc_guard_labels) / sizeof(mc_guard_labels[0]));
+        for(auto label : imported)
+            out << ".import " << label << "\n";
+    }
+    out << "mc_rule_count = " << rules.size() << "\n"
+        << "mc_phase_count = " << phases.size() << "\n"
+        << "mc_first_limit = " << token_count << "\n";
+
+    out << "mc_rules_by_tok_lo:\n\t.byte ";
+    for(int t = 0; t < token_count; t++)
+    {
+        if(t)
+            out << ", ";
+        if(first_rule[t] >= 0)
+            out << "<mc_rule_" << first_rule[t];
+        else
+            out << "0";
+    }
+    out << "\nmc_rules_by_tok_hi:\n\t.byte ";
+    for(int t = 0; t < token_count; t++)
+    {
+        if(t)
+            out << ", ";
+        if(first_rule[t] >= 0)
+            out << ">mc_rule_" << first_rule[t];
+        else
+            out << "0";
+    }
+    out << "\n";
+
+    int previous_first = -1;
+    for(size_t pos = 0; pos < rule_order.size(); pos++)
+    {
+        auto &r = rules[rule_order[pos]];
+        if(previous_first >= 0 && r.first != previous_first)
+            out << "\t.byte 0\n";
+        previous_first = r.first;
+
+        int data_len = (int)r.pattern.size() - 1 +
+                       (int)r.replacement.size();
+        int total_len = data_len + (r.main ? 0 : 1) +
+                        (r.guard_id >= 0 ? 2 : 0) +
+                        (r.action_id >= 0 ? 2 : 0);
+        int header = total_len | (r.action_id >= 0 ? 0x20 : 0) |
+                     (r.guard_id >= 0 ? 0x40 : 0) |
+                     (r.main ? 0x80 : 0);
+
+        out << "mc_rule_" << pos << ":\n\t; " << r.comment
+            << "\n\t.byte " << header << "\n";
+        if(r.guard_id >= 0)
+        {
+            const char *label = mc_guard_labels[r.guard_id];
+            out << "\t.byte <(" << label << "-1), >(" << label << "-1)\n";
+        }
+        if(r.action_id >= 0)
+        {
+            const char *label = mc_action_labels[r.action_id];
+            out << "\t.byte <(" << label << "-1), >(" << label << "-1)\n";
+        }
+        if(!r.main)
+            out << "\t.byte " << r.phase << "\n";
+        out << "\t.byte ";
+        for(size_t j = 1; j < r.pattern.size(); j++)
+            out << (j > 1 ? ", " : "") << r.pattern[j];
+        out << "\n";
+        if(!r.replacement.empty())
+        {
+            out << "\t.byte ";
+            for(size_t j = 0; j < r.replacement.size(); j++)
+                out << (j ? ", " : "") << r.replacement[j];
+            out << "\n";
+        }
+    }
+    if(previous_first >= 0)
+        out << "\t.byte 0\n";
+
+    out << ".export mc_rules_by_tok_lo, mc_rules_by_tok_hi\n";
+    out << ".exportzp mc_rule_count, mc_phase_count, mc_first_limit\n";
+    return 0;
+}
+
+int dump_mc_peephole(const std::string &outfile, const syntax::sm_list &sl)
+{
+    std::vector<mc_token_entry> token_table;
+    std::string table_error;
+    if(!mc_token_table(sl, token_table, table_error))
+    {
+        std::cerr << "mc-dump-peephole: " << table_error << "\n";
+        return 1;
+    }
+    std::map<std::string, int> token_ids;
+    std::set<std::string> parser_names;
+    for(const auto &t : token_table)
+    {
+        token_ids[t.name] = t.id;
+        if(t.parser)
+            parser_names.insert(t.name);
+    }
+
+    std::vector<peep_rules> phases;
+    phases.emplace_back("expand-push", make_expand_push_rules());
+    phases.emplace_back("expand-number", make_expand_number_rules());
+    phases.emplace_back("mc-pre", make_mc_pre_rules(true));
+    phases.emplace_back("label-target", make_label_target_rules());
+    phases.emplace_back("iochn", make_iochn_rules());
+    phases.emplace_back("main", make_peephole_rules(true));
+    phases.emplace_back("print-char", make_print_char_rules());
+    phases.emplace_back("shorten-number", make_shorten_number_rules(true));
+    phases.emplace_back("fold-push", make_fold_push_rules(true));
+    phases.emplace_back("fold-saddr", make_fold_saddr_rules());
+
+    std::sort(token_table.begin(), token_table.end(),
+              [](const mc_token_entry &a, const mc_token_entry &b) {
+                  return a.id < b.id;
+              });
+
+    std::ofstream out(outfile);
+    if(!out)
+    {
+        std::cerr << "mc-dump-peephole: cannot write '" << outfile << "'\n";
+        return 1;
+    }
+
+    std::vector<std::string> errors;
+    out << "# MC peephole dump v2\n"
+        << "# target tokens: parser " << parser_names.size() << ", internal "
+        << (token_table.size() - parser_names.size()) << "\n"
+        << "# phases: " << phases.size() << "\n"
+        << "# token-layout: id name layout origin\n";
+
+    out << "\n[tokens]\n";
+    for(const auto &t : token_table)
+    {
+        auto layout = mc_operand_pattern(t.name);
+        out << t.id << ' ' << t.name << ' '
+            << (layout ? (layout[0] ? layout : "-") : "?") << ' '
+            << (t.parser ? "parser" : "internal") << '\n';
+        if(!layout)
+            errors.push_back("missing layout for " + t.name);
+    }
+
+    size_t rule_count = 0;
+    for(auto &phase : phases)
+    {
+        out << "\n[phase " << phase.phase_name() << "]\n";
+        size_t rule_index = 0;
+        for(auto &rule : phase.rule_list())
+        {
+            if(mc_native_rule_unsupported(phase.phase_name(), rule_index,
+                                          rule))
+            {
+                rule_index++;
+                continue;
+            }
+            auto items = rule.pattern.describe();
+            std::map<std::string, int> slots;
+            std::map<std::string, char> slot_kind;
+            int slot_count = 0;
+            for(auto &i : items)
+                if(i.type != 't' && !i.name.empty() &&
+                   slots.find(i.name) == slots.end())
+                {
+                    slots[i.name] = slot_count++;
+                    slot_kind[i.name] = i.type;
+                }
+
+            // Validate token/capture compatibility.
+            for(size_t k = 0; k < items.size(); k++)
+            {
+                if(items[k].type != 't')
+                    continue;
+                if(token_ids.find(items[k].value) == token_ids.end())
+                {
+                    errors.push_back("unknown token " + items[k].value +
+                                     " in " + phase.phase_name() + ":" +
+                                     std::to_string(rule_index));
+                    continue;
+                }
+                auto layout = mc_operand_pattern(items[k].value);
+                if(!layout)
+                {
+                    errors.push_back("missing layout for " +
+                                     items[k].value + " in " +
+                                     phase.phase_name() + ":" +
+                                     std::to_string(rule_index));
+                    continue;
+                }
+                size_t n = std::strlen(layout);
+                if(n == 0)
+                    continue;
+                if(k + 1 == items.size())
+                    continue; // intentional token-only rule
+                if(k + 1 + n > items.size())
+                {
+                    errors.push_back("truncated operands for " +
+                                     items[k].value + " in " +
+                                     phase.phase_name() + ":" +
+                                     std::to_string(rule_index));
+                    continue;
+                }
+                bool all_captures = true;
+                for(size_t j = 0; j < n; j++)
+                    if(items[k + 1 + j].type == 't')
+                        all_captures = false;
+                if(!all_captures)
+                {
+                    errors.push_back("non-capture operand for " +
+                                     items[k].value + " in " +
+                                     phase.phase_name() + ":" +
+                                     std::to_string(rule_index));
+                    continue;
+                }
+                for(size_t j = 0; j < n; j++)
+                    if(!capture_is_operand(layout[j], items[k + 1 + j].type))
+                        errors.push_back(
+                            "capture kind " +
+                            std::string(1, items[k + 1 + j].type) + " for " +
+                            items[k].value + " operand " + std::to_string(j) +
+                            " (layout " + layout + ") in " +
+                            phase.phase_name() + ":" +
+                            std::to_string(rule_index));
+                k += n;
+            }
+
+            for(auto &i : items)
+                if(i.type == 'e' && token_ids.find(i.value) == token_ids.end())
+                    errors.push_back("unknown span terminator " + i.value +
+                                     " in " + phase.phase_name() + ":" +
+                                     std::to_string(rule_index));
+
+            std::vector<int> pattern_bytes;
+            for(auto &i : items)
+            {
+                switch(i.type)
+                {
+                case 't':
+                    pattern_bytes.push_back(token_ids[i.value]);
+                    break;
+                case 'w': pattern_bytes.push_back(193); break;
+                case 'W': pattern_bytes.push_back(194); break;
+                case 'c': pattern_bytes.push_back(195); break;
+                case 'b': pattern_bytes.push_back(196); break;
+                case 'B': pattern_bytes.push_back(197); break;
+                case 'v': pattern_bytes.push_back(198); break;
+                case 'l': pattern_bytes.push_back(199); break;
+                case 'L': pattern_bytes.push_back(200); break;
+                case 's': pattern_bytes.push_back(201); break;
+                case 'a': pattern_bytes.push_back(202); break;
+                case 'e':
+                    pattern_bytes.push_back(203);
+                    pattern_bytes.push_back(token_ids[i.value]);
+                    break;
+                default:
+                    errors.push_back("unknown pattern item in " +
+                                     phase.phase_name() + ":" +
+                                     std::to_string(rule_index));
+                    continue;
+                }
+                if(i.type != 't' && i.type != 'e')
+                    pattern_bytes.push_back(slots[i.name]);
+                else if(i.type == 'e')
+                    pattern_bytes.push_back(slots[i.name]);
+            }
+            pattern_bytes.push_back(192); // MATCH_END
+
+            std::vector<int> replacement_bytes;
+            std::ostringstream replacement_text;
+            bool has_action = (bool)rule.action;
+            if(!has_action)
+            {
+                for(auto &r : rule.replacement)
+                {
+                    if(r.capture)
+                    {
+                        if(r.mode == 'n')
+                        {
+                            int value = std::stoi(r.value);
+                            replacement_text << '#' << value << ' ';
+                            replacement_bytes.push_back(value & 0xFF);
+                            replacement_bytes.push_back((value >> 8) & 0xFF);
+                            continue;
+                        }
+                        if(slots.find(r.value) == slots.end())
+                        {
+                            errors.push_back(
+                                "replacement capture " + r.value +
+                                " not in pattern in " + phase.phase_name() +
+                                ":" + std::to_string(rule_index));
+                            continue;
+                        }
+                        replacement_text << '$' << r.value;
+                        if(r.mode)
+                            replacement_text << ':' << r.mode;
+                        replacement_text << ' ';
+                        if(r.mode == 'w')
+                        {
+                            replacement_bytes.push_back(206);
+                            replacement_bytes.push_back(slots[r.value]);
+                        }
+                        else if(r.mode == 'b')
+                        {
+                            replacement_bytes.push_back(207);
+                            replacement_bytes.push_back(slots[r.value]);
+                        }
+                        else
+                        {
+                            replacement_bytes.push_back(208);
+                            replacement_bytes.push_back(slots[r.value]);
+                        }
+                    }
+                    else
+                    {
+                        replacement_text << r.value << ' ';
+                        auto it = token_ids.find(r.value);
+                        if(it == token_ids.end())
+                        {
+                            errors.push_back(
+                                "unknown replacement token " + r.value +
+                                " in " + phase.phase_name() + ":" +
+                                std::to_string(rule_index));
+                            continue;
+                        }
+                        replacement_bytes.push_back(it->second);
+                    }
+                }
+            }
+
+            out << "\n[rule " << phase.phase_name() << ":" << rule_index
+                << "]\n";
+            out << "pattern: " << rule.pattern.source_text() << '\n';
+            out << "first: " << rule.pattern.first() << '\n';
+            auto first_it = token_ids.find(rule.pattern.first());
+            out << "first-id: "
+                << (first_it == token_ids.end() ? -1 : first_it->second)
+                << '\n';
+            out << "slots:";
+            for(auto &s : slots)
+                out << ' ' << s.first << '=' << s.second << ':'
+                    << slot_kind[s.first];
+            out << '\n';
+            out << "action: " << (has_action ? 1 : 0) << '\n';
+            out << "guard: " << (rule.condition ? 1 : 0) << '\n';
+            out << "pattern-bytes: " << hex_bytes(pattern_bytes) << '\n';
+            out << "replacement: " << replacement_text.str() << '\n';
+            out << "replacement-bytes: " << hex_bytes(replacement_bytes)
+                << '\n';
+            rule_count++;
+            rule_index++;
+        }
+    }
+
+    out << "\n# rules: " << rule_count << "\n";
+    out << "# validator-errors: " << errors.size() << "\n";
+    for(auto &e : errors)
+        out << "# ERROR: " << e << '\n';
+
+    if(!errors.empty())
+        std::cerr << "mc-dump-peephole: " << errors.size()
+                  << " pattern validation error(s), see " << outfile
+                  << "\n";
+    return errors.empty() ? 0 : 1;
 }
