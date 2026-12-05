@@ -86,6 +86,15 @@ compilation, except on errors or when the `-keep` options is enabled:
 - `ASM` file, the assembly source. Each FastBasic source file produces one
   assembly file with the compiled program.
 
+Machine-code output
+-------------------
+
+For XEX targets, `-mc` compiles the optimized token stream to native 6502
+machine code. The generated program links against the target's `library-mc`
+runtime and uses the `config-mc` linker configuration, so it does not include
+the bytecode interpreter. The Atari-hosted `FBC.COM` and `FBCI.COM` compilers
+use the same IR, peephole rules, and code generator.
+
 Advanced Usage
 ==============
 
@@ -168,6 +177,12 @@ an `:` or an `=` to separate the option from the argument.
 
 - **-c**  
   Emit bytecode. See section "Extending the language".
+
+- **-mc**  
+  Emit native 6502 machine code instead of bytecode. This is available for the
+  `atari-fp` and `atari-int` XEX targets; cartridge and Atari 5200 targets
+  remain bytecode-only. The output links against the target's `library-mc`
+  runtime and `config-mc` linker configuration.
 
 - **-X**:*ca65-option*  
   Passes the given option to the CA65 assembler. See the CA65 documentation for

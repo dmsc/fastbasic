@@ -23,8 +23,12 @@ reasons that the programs run so fast
 relative to its peers from the 1980s.
 
 The other reason is that the program is
-parsed on run, generating optimized
-code for very fast execution.
+parsed on run, generating compact
+bytecode for fast execution.  For
+maximum speed, the included
+command-line `FBC.COM` compiler
+translates programs to native 6502
+machine code.
 
 Currently, FastBasic supports:
 
@@ -43,10 +47,16 @@ Currently, FastBasic supports:
 - User defined procedures and
   functions, with integer parameters;
   functions return an integer value.
-- Compilation to binary loadable files.
+- Compilation to binary loadable files,
+  either from the IDE or from the
+  command line.
+- Two compilers: the IDE has a fast
+  built-in compiler, and `FBC.COM`
+  applies machine-code optimization to
+  produce much faster programs.
 - Available as a full version `FB.COM`,
-  as a smaller integer-only `FBI.COM`,
-  and as a command-line compiler
+  a smaller integer-only `FBI.COM`,
+  and the command-line compilers
   `FBC.COM` and `FBCI.COM`.
 
 
@@ -184,18 +194,39 @@ sometimes `.COM`)
 Compiled programs include the full
 FastBasic runtime, so you can
 distribute them alone without the IDE.
+The IDE's built-in compiler is fast,
+and its output is already about 4
+times faster than compiled Turbo-BASIC
+XL on the sieve benchmark, making it
+ideal while developing.
 
-You can also compile a program directly
-from DOS by using the included command
-line compiler `FBC.COM`. You can provide
-the BASIC source and the compiled output
-file names in the command line; if not
-given the compiler will prompt you to
-input a file name.
+For the fastest executables, compile
+from DOS with `FBC.COM` (or
+`FBCI.COM` for integer-only programs),
+the included command-line compilers.
+They apply machine-code optimization
+and produce programs that run about 5
+times faster than IDE-compiled
+programs on the sieve benchmark.  You
+can provide the BASIC source and the
+compiled output file names in the
+command line; if not given the
+compiler will prompt you to input a
+file name.
 
-If you don't use floating point, using
-the integer versions (`FBI` and `FBCI`)
-will compile to a smaller file.
+For example, at the DOS prompt:
+
+    FBC MYPROG.BAS MYPROG.XEX
+
+FBC and FBCI take longer and need more
+memory than the IDE compiler, but the
+output does not include the bytecode
+interpreter, so its size is often
+similar to an IDE-compiled program.
+
+If you don't use floating point, the
+integer-only `FBI` IDE produces smaller
+programs.
 
 
 Advanced Editor Usage
@@ -962,6 +993,15 @@ with the hardware. Use with care!
         ? i, USR(ADR(ml),i)
       NEXT i
 
+  A `USR` call cannot appear inside the
+  arguments of another `USR` call.
+  For example, `USR(addr1, USR(addr2, 3))`
+  is not supported.  Compute the inner
+  result into a variable first:
+
+      x = USR(addr2, 3)
+      ? USR(addr1, x)
+
 - $(_addr_) :
   Returns the string at memory address
   _addr_.
@@ -1132,6 +1172,10 @@ Console Print and Input Statements
       ' In GRAPHICS 2:
       S = 1234
       ? #6, "SCORE: "; COLOR(32) S
+
+  Do not change the internal print-color
+  shadow with `POKE`; use `COLOR()` so
+  the statement-local reset is applied.
 
   A function called from within a
   `PRINT` statement must only compute
