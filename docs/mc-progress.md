@@ -1876,3 +1876,9 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
 - `check-mc-unit` is backed by `build/mc-unit.stamp`, so `make test` only
   reruns the 6502 unit binaries when the test binaries, runner, or simulator
   change.
+
+## 2026-12-04 — Label MC-mode test results
+
+- `fbtest` prefixes MC-mode result lines with `MC ` (`MC TEST '...': passed`),
+  so the two runs produced by `make test` are distinguishable on the console.
+  Skipped MC-mode lines use the same prefix.

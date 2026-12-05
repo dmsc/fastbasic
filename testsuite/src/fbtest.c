@@ -1935,10 +1935,11 @@ int fbtest(const char *fname)
     }
     while(0);
 
+    const char *mode = mc_mode ? "MC " : "";
     if (skip_test)
-        printf("TEST '%s': skipped (MC mode)\n", name);
+        printf("%sTEST '%s': skipped\n", mode, name);
     else
-        printf("TEST '%s': %s\n", name,
+        printf("%sTEST '%s': %s\n", mode, name,
                test_ok ? "\e[42m passed \e[0m" : "\e[41m not passed \e[0m");
     free(cmd_out);
     free(error_data);
