@@ -27,7 +27,7 @@
         .import         putc, EXE_END
         .import         EXE_PRINT_STR, EXE_INT_STR
         .import         __HEAP_RUN__
-        .importzp       buf_ptr, end_ptr, saved_cpu_stack
+        .importzp       buf_ptr, end_ptr
         .importzp       opos, var_count, label_count, linenum, bpos, bmax, prog_ptr
         .importzp       var_buf, var_ptr, label_buf, laddr_buf, mem_end, reloc_addr
         .importzp       TOK_DATA, TOK_CSTRING
@@ -114,8 +114,5 @@ mc_have_line:   .res    1
 mc_eof:         .res    1
 mc_io_error:    .res    1
 mc_input_iocb:  .res    1
-; parser_start replaces saved_cpu_stack.  Keep the DOS return stack in BSS so
-; fatal file-I/O paths can exit safely from inside nested helper calls.
-mc_return_stack:.res    1
 
         .segment "MCGEN"

@@ -20,10 +20,6 @@
 ; mc-init.inc: common compiler setup
 ; ----------------------------------
 
-        ; Keep the DOS return stack; parser_start overwrites saved_cpu_stack.
-        lda     saved_cpu_stack
-        sta     mc_return_stack
-
         lda     #0
         sta     mc_num_reloc_labels
         ldx     #5
