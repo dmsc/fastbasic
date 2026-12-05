@@ -33,9 +33,13 @@
 
         .segment        "RUNTIME"
 
+.ifndef FB_MC
 EXE_PUT:                ; PUT character
         jsr     putc
         NEXT
+.else
+EXE_PUT = putc
+.endif
 
         .include "deftok.inc"
         deftoken_mc "PUT"

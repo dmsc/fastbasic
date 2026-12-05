@@ -28,35 +28,8 @@ mc_xex_end = tmp1
 
         .segment "MCGEN"
 
-; Write the runtime chunk and the generated code chunk.
-mc_write_xex:
         .assert __RUNTIME_LOAD__ = $2000, error, "MC runtime must start at $2000"
         .assert MC_FINAL_DATA <= bytecode_start, error, "MC runtime data overlaps code"
-        lda     mc_gen_err
-        beq     xex_write_start
-        lda     mc_err_kind
-        cmp     #1
-        beq     xex_error_internal
-        cmp     #5
-        beq     xex_error_fixfull
-        cmp     #6
-        beq     xex_error_nested_usr
-        lda     #<xex_too_large
-        ldx     #>xex_too_large
-        jmp     xex_error_msg
-xex_error_internal:
-        lda     #<xex_internal
-        ldx     #>xex_internal
-        jmp     xex_error_msg
-xex_error_fixfull:
-        lda     #<xex_fix_full
-        ldx     #>xex_fix_full
-        jmp     xex_error_msg
-xex_error_nested_usr:
-        lda     #<xex_nested_usr
-        ldx     #>xex_nested_usr
-xex_error_msg:
-        jmp     EXE_PRINT_STR
 
 ; AX -> four-byte start/end address pair.
 xex_write_header:
@@ -69,7 +42,8 @@ xex_write_header:
         bpl     :-
         rts
 
-xex_write_start:
+; Write the runtime chunk and the generated code chunk.
+mc_write_xex:
 .ifdef MC_FILE_IO
         jsr     mc_open_output
 .endif
@@ -154,12 +128,6 @@ xex_bytes_loop:
         cmp     mc_xex_end+1
         bne     xex_bytes_loop
         rts
-
-; Code-generation error messages in runtime counted-string format.
-xex_internal:  .byte 15, "internal error", $9B
-xex_too_large: .byte 18, "program too large", $9B
-xex_fix_full:  .byte 23, "too many branch fixups", $9B
-xex_nested_usr: .byte 24, "nested USR not supported", $9B
 
 ; Main and interpreter chunk headers.  DATA is part of the main chunk.
 ; This bytes are reversed to simplify writing

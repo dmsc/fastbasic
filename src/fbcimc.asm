@@ -134,9 +134,6 @@ mc_file_str  = LBUFF - 1
         .segment "MCGEN"
 ; Entry point from the MC runtime startup.  The runtime has already opened
 ; IOCB #0 (it closes channels 7..1 only) and cleared the zero page state.
-mc_reloc_nomem:
-        jmp     mc_nomem
-
 mc_compiler_start:
         ; Keep the DOS return stack; parser_start overwrites saved_cpu_stack.
         lda     saved_cpu_stack
@@ -166,25 +163,20 @@ mc_compiler_start:
 
         ; Reserve the top 512 bytes for the E_LABEL relocation list.  The
         ; parser must not grow into it, so lower the memory top while parsing.
-        lda     MEMTOP
-        sta     mc_reloc_old_top
+        ldx     MEMTOP
+        stx     mc_reloc_old_top
         lda     MEMTOP+1
         sta     mc_reloc_old_top+1
         sec
-        lda     MEMTOP
-        sbc     #0
-        tax
-        lda     MEMTOP+1
         sbc     #2
         sta     mc_reloc_base+1
         stx     mc_reloc_base
         cmp     #>__HEAP_RUN__
-        bcc     mc_reloc_nomem
+        bcc     mc_nomem_jmp
         bne     :+
         cpx     #<__HEAP_RUN__
-        bcc     mc_reloc_nomem
-:       stx     MEMTOP
-        sta     MEMTOP+1
+        bcc     mc_nomem_jmp
+:       sta     MEMTOP+1
 
         ; Parser memory starts at the page-aligned HEAP segment.
         lda     #<__HEAP_RUN__
@@ -211,6 +203,7 @@ mc_compiler_start:
 .else
         jmp     mc_io_error_msg
 .endif
+
 :
 
         ; The relocation list no longer needs the top of memory.
@@ -282,11 +275,13 @@ move_ir_error:
         sta     mc_final_pass
         jsr     mc_gen_code
         lda     mc_gen_err
-        bne     :+
+        bne     mc_data_error
         jsr     mc_finish_layout
         inc     mc_final_pass
         jsr     mc_gen_code
-:       jsr     mc_write_xex
+        lda     mc_gen_err
+        bne     mc_data_error
+        jsr     mc_write_xex
         jmp     mc_exit
 .endif
 
@@ -356,7 +351,29 @@ mc_nomem:
 
 .ifdef MC_WRITE_XEX
 mc_data_error:
-        jsr     mc_write_xex
+        lda     mc_err_kind
+        cmp     #1
+        beq     xex_error_internal
+        cmp     #5
+        beq     xex_error_fixfull
+        cmp     #6
+        beq     xex_error_nested_usr
+        lda     #<xex_too_large
+        ldx     #>xex_too_large
+        jmp     xex_error_msg
+xex_error_internal:
+        lda     #<xex_internal
+        ldx     #>xex_internal
+        jmp     xex_error_msg
+xex_error_fixfull:
+        lda     #<xex_fix_full
+        ldx     #>xex_fix_full
+        jmp     xex_error_msg
+xex_error_nested_usr:
+        lda     #<xex_nested_usr
+        ldx     #>xex_nested_usr
+xex_error_msg:
+        jsr     EXE_PRINT_STR
         jmp     (DOSVEC)
 .endif
 
@@ -399,6 +416,14 @@ err_pos:   .byte 8, " column "
 err_nomem_msg: .byte 14, "out of memory", $9B
 .ifndef MC_FILE_IO
 err_io_msg:    .byte 10, "I/O error", $9B
+.endif
+
+.ifdef MC_WRITE_XEX
+; Code-generation error messages in runtime counted-string format.
+xex_internal:  .byte 15, "internal error", $9B
+xex_too_large: .byte 18, "program too large", $9B
+xex_fix_full:  .byte 23, "too many branch fixups", $9B
+xex_nested_usr: .byte 24, "nested USR not supported", $9B
 .endif
 
 .ifndef MC_FILE_IO
