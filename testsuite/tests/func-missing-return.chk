@@ -1,3 +1,3 @@
 Name: Function call without RETURN (cross)
-Test: compile-error cross
+Test: compile-error cross hostonly
 Error: function 'Bad' does not return a value

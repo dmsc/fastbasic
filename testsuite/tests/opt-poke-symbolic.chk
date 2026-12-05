@@ -1,4 +1,4 @@
 Name: POKE symbolic byte address with complex values
-Test: run-cross
+Test: run-cross hostonly
 Output:
 10
