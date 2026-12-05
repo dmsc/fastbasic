@@ -1,0 +1,4 @@
+Name: MC FOR with USR call
+Test: run-cross fp
+Output:
+6,4

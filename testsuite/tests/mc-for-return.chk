@@ -1,0 +1,21 @@
+Name: MC FOR RETURN unwinding
+Test: run-cross
+Output:
+nested
+12
+33
+0
+outer_fast
+11
+0
+0
+inner_fast
+11
+22
+0
+after_inner
+2
+0
+two_returns
+20
+5

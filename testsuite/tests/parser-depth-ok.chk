@@ -1,0 +1,4 @@
+Name: Parser recursion below stack limit
+Test: run-cross fp
+Output:
+1

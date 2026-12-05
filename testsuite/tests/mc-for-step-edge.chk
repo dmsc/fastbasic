@@ -1,0 +1,17 @@
+Name: MC FOR step edge values
+Test: run-cross fp
+Output:
+byte
+0
+255
+510
+word
+0
+256
+512
+min
+0
+-32768
+minus1
+0
+-1
