@@ -23,6 +23,8 @@
 #include <iostream>
 
 #include "codestat.h"
+#include "mc-tokens.h"
+#include "mcode.h"
 #include "parser.h"
 #include "peephole.h"
 #include "vartype.h"
@@ -168,6 +170,8 @@ compiler::compiler()
     segname = "BYTECODE";
     show_stats = false;
     show_text = false;
+    mc = false;
+    mc_check = false;
     short_text = 0;
     do_debug = false;
 }
@@ -182,15 +186,19 @@ int compiler::compile_file(std::string iname, std::string output_filename,
     if(!ifile.is_open())
         return show_error("can't open input file '" + iname + "'");
 
-    ofile.open(output_filename);
-    if(!ofile.is_open())
-        return show_error("can't open output file '" + output_filename + "'");
-
-    if(show_text)
+    // Check-only mode does not produce an output file.
+    if(!mc_check || mc)
     {
-        lstfile.open(listing_filename);
-        if(!lstfile.is_open())
-            return show_error("can't open listing file '" + listing_filename + "'");
+        ofile.open(output_filename);
+        if(!ofile.is_open())
+            return show_error("can't open output file '" + output_filename + "'");
+
+        if(show_text)
+        {
+            lstfile.open(listing_filename);
+            if(!lstfile.is_open())
+                return show_error("can't open listing file '" + listing_filename + "'");
+        }
     }
 
     parse s(do_debug);
@@ -270,12 +278,46 @@ int compiler::compile_file(std::string iname, std::string output_filename,
     }
 
     s.emit_tok("TOK_END");
-    // Optimize
+    // Optimize; the mc flag selects the machine-code specific rules.
     if(optimize)
-        do_peephole(s.full_code());
+    {
+        if(!mc_dump_ir_file.empty() || !mc_dump_ir_ops_file.empty())
+            do_peephole_rules(s.full_code(), true, s.vars.size());
+        else
+            do_peephole(s.full_code(), mc, &s);
+    }
+    if(!mc_dump_ir_ops_file.empty())
+        return dump_code_tokens(s.full_code(), sl, mc_dump_ir_ops_file, true);
+    if(!mc_dump_ir_file.empty())
+        return dump_code_tokens(s.full_code(), sl, mc_dump_ir_file);
     // Statistics
     if(show_stats)
         do_opstat(s.full_code());
+
+    // Verify the token stream against the MC operand table.  This runs for
+    // -mc output and for the check-only -mc-check mode.
+    if(mc || mc_check)
+    {
+        auto err = verify_mc_operands(s.full_code(), s);
+        if(!err.empty())
+        {
+            std::cerr << iname << ": " << err << "\n";
+            return 1;
+        }
+        if(mc_check && !mc)
+            return 0;
+
+        try
+        {
+            emit_mc(s, ofile, *this);
+        }
+        catch(std::exception &e)
+        {
+            std::cerr << iname << ": " << e.what() << "\n";
+            return 1;
+        }
+        return 0;
+    }
 
     // Get global symbols
     std::set<std::string> globals, globals_zp;
