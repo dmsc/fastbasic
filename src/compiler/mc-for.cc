@@ -258,8 +258,8 @@ bool limit_value(const ir_editor &ed, size_t push_idx, int &limit,
 }
 
 // True when item i is the address push emitted by the direct-variable FOR
-// init rule.  The push may be fused with the first token of the init
-// expression.
+// init rule.  The push may be one of the expanded or fused push tokens
+// emitted before the init expression.
 bool is_init_push(const ir_editor &ed, size_t i)
 {
     if(i >= ed.size())
