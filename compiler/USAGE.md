@@ -129,9 +129,9 @@ an `:` or an `=` to separate the option from the argument.
   Shows the compiler version.
 
 - **-n**  
-  Disable all optimizations. The produced code will be the same as that
-  produced by the native IDE. This is useful to debug problems with the
-  optimizations passes. This option should not be used normally.
+  Disable all optimizations. With `-bc`, the produced code matches the native
+  IDE; MC output still uses the MC code generator. This is useful to debug
+  optimization passes. This option should not be used normally.
 
 - **-prof**  
   Helps in profiling the compiler generated code. Outputs statistics of
@@ -167,7 +167,9 @@ an `:` or an `=` to separate the option from the argument.
   Shows available compiler options.
 
 - **-C**:*linker-file.cfg*  
-  Use a different linker configuration file. The default ia `fastbasic.cfg`.
+  Use a different linker configuration file. For bytecode output the default is
+  the target's `config` file, normally `fastbasic.cfg`; for MC output it is the
+  target's `config-mc` file, normally `fastbasic-mc.cfg`.
 
 - **-S**:*address*  
   Sets the start address of the compiled binary. The default value is `$2000`,
@@ -285,6 +287,10 @@ the `syntax` folder).
 The following sections show how to add simple functions and statements to the
 language. You can look at the existing syntax files for more advanced usage.
 
+The MC compiler has a separate code-generator definition table in
+`compiler/mc-codegen.def`. When adding new tokens, either add a matching MC
+template/action or compile with `-bc` to use the bytecode backend.
+
 
 ### Adding new functions
 
@@ -342,8 +348,8 @@ Compile to assembler a simple basic source:
 
     PRINT NOT (PEEK(53279) & 1)
 
-Use `fastbasic -c simple.bas` and examine the generated assembly file. You
-will see the following bytecode at the end:
+Use `fastbasic -bc -c simple.bas` and examine the generated assembly file.
+You will see the following bytecode at the end:
 
     TOK_NUM
     53279
