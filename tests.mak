@@ -93,6 +93,7 @@ MC_UNIT_TESTS=$(wildcard testsuite/mc-unit/test-*.asm)
 MC_UNIT_OBJS=$(MC_UNIT_TESTS:testsuite/mc-unit/%.asm=build/obj/mc-unit/%.o)
 MC_UNIT_XEX=$(MC_UNIT_TESTS:testsuite/mc-unit/%.asm=build/bin/mc-unit-%.xex)
 MC_UNIT_STAMP=build/mc-unit.stamp
+MC_XEX_STAMP=build/mc-xex.stamp
 MC_UNIT_COMMON_OBJS=$(MC_COMP_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) \
                     $(MC_CODEGEN_OBJ) $(LIB_MC_INT)
 
@@ -102,7 +103,7 @@ MC_UNIT_COMMON_OBJS=$(MC_COMP_OBJS) $(MC_TOKEN_OBJS) $(MC_RULE_OBJS) \
 # excluded.  Machine-code mode runs the eligible cross tests through the host
 # compiler's -mc backend.
 .PHONY: test
-test: $(TESTS_STAMP) $(TESTS_MC_STAMP) $(RUNTEST) check-mc-unit
+test: $(TESTS_STAMP) $(TESTS_MC_STAMP) $(RUNTEST) check-mc-unit check-mc-xex
 
 # Runs the 6502 MC unit tests when their binaries or runner change.
 .PHONY: check-mc-unit
@@ -168,8 +169,13 @@ testsuite/mini65/build/atarisim: | testsuite/mini65/src
 	$(Q)$(MAKE) -C testsuite/mini65
 
 .PHONY: check-mc-xex
-check-mc-xex: build/bin/fbci.xex
-	$(Q)$(SHELL) tools/check-mc-xex.sh
+check-mc-xex: $(MC_XEX_STAMP)
+
+$(MC_XEX_STAMP): build/bin/fbci.xex build/bin/fbc.xex \
+                 testsuite/mini65/build/atarisim tools/check-mc-xex.sh
+	$(Q)FBCIMC=build/bin/fbci.xex $(SHELL) tools/check-mc-xex.sh
+	$(Q)FBCIMC=build/bin/fbc.xex $(SHELL) tools/check-mc-xex.sh
+	@touch $@
 
 MC_XEX_CORPUS=mc-loops mc-cmp-var mc-cmp-const mc-vars200 mc-recursion mc-proc-args mc-byte-cond mc-array-mod mc-strings-data mc-usr3 mc-arrays mc-for-return mc-for-const mc-for-var
 .PHONY: check-mc-corpus

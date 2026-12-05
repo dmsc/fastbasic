@@ -1893,8 +1893,27 @@ Measurements with the integrated `build/bin/fbcimc.xex` and `atarisim -d`:
   symbolic byte addresses (`@@`), source lines over the 256-byte native
   buffer, and host-only function-return diagnostics.
 - Ten tests are marked `hostonly`: `cstring-255`, `data-file`, `data-rom`,
-  `func-bare-return-error`, `func-missing-return`, `func-return-error-cross`,
+  `func-bare-err`, `func-missing-return`, `func-ret-err-cross`,
   `opt-peep-rules`, `opt-poke`, `opt-poke-symbolic`, and `opt-put-symbol`.
 - Editor tests and the handwritten-bytecode companion test continue to skip
   native MC automatically.
 - Validation: 201/201 in normal mode and 201/201 in host MC mode.
+
+## 2026-12-05 — Shorten long test names
+
+- Shortened test base names above 20 characters so `.atb`/`.xex` names fit the
+  native compiler's 24-character DOS filename buffer.
+
+## 2026-12-05 — Remove write-only return-stack save
+
+- Removed the unused `mc_return_stack` state and its save; each compiler loses
+  five CODE bytes and one BSS byte.
+
+## 2026-12-05 — MC XEX error-path gate
+
+- `check-mc-xex` now runs for both the integer and FP native compilers from
+  `make test`, with an `out of memory` label-overflow case added.  It covers
+  the filename prompts/file errors, line-length limits, missing final EOL,
+  code/data overflow, and label exhaustion that the normal corpus does not.
+- Validation: 201/201 tests in both modes; 47/47 MC XEX error/CLI cases for
+  each compiler.

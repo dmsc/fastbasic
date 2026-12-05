@@ -382,6 +382,15 @@ while [ "$i" -lt 70 ]; do
 done
 run_case highlabels70 "$highlabel_src" "$highlabel_expect"
 
+label_overflow_src=
+i=0
+while [ "$i" -lt 300 ]; do
+    label_overflow_src="${label_overflow_src}IF PEEK(80) THEN ? 1
+"
+    i=$((i + 1))
+done
+run_error_case labels-overflow "$label_overflow_src" "out of memory"
+
 code_overflow_src=
 i=0
 while [ "$i" -lt 2000 ]; do
