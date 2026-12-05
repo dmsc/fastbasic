@@ -68,6 +68,10 @@ Every applicable compiler test also runs through the native MC compiler for
 each selected FP/INT variant.  Editor tests, tests with a handwritten-bytecode
 companion assembly, and tests marked `hostonly` are excluded.
 
+Keep test base names at most 20 characters.  The native Atari compiler's DOS
+filename buffer supports 24 characters including the extension, so longer
+`.atb`/`.xex` names are truncated.
+
 ### Machine-code mode
 
 `make test` runs the suite twice: once normally and once with machine-code
