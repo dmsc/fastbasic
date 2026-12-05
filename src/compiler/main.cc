@@ -48,7 +48,8 @@ static int show_help()
                  " -l\t\twrite a long BASIC listing of the parsed source\n"
                  " -l:<extension>\tspecify the extension of the BASIC listing\n"
                  " -ls:<num>\twrite a shortened/abbreviated BASIC listing with num columns\n"
-                 " -mc\t\tcompile to machine code (XEX and cartridge targets)\n"
+                 " -mc\t\tcompile to machine code (default for XEX and cartridge targets)\n"
+                 " -bc\t\tcompile to bytecode instead of machine code\n"
                  " -mc-check\tverify MC operand table against the token stream\n"
                  " -mc-dump-peephole:<file>\tdump MC peephole tables for the Atari compiler\n"
                  " -mc-dump-rules:<file>\tdump MC peephole rules as assembly tables\n"
@@ -211,6 +212,10 @@ int main(int argc, char **argv)
         else if(arg == "-mc")
         {
             comp.mc = true;
+        }
+        else if(arg == "-bc")
+        {
+            comp.mc = false;
         }
         else if(arg.rfind("-mc-dump-peephole:", 0) == 0 ||
                 arg.rfind("-mc-dump-peephole=", 0) == 0)
@@ -411,7 +416,7 @@ int main(int argc, char **argv)
     if(comp.mc)
     {
         if(tgt.lib_mc().empty())
-            return show_error("target has no MC runtime");
+            return show_error("target has no MC runtime; use -bc for bytecode");
         lib_name = os::compiler_path(tgt.lib_mc());
         if(cfg_file_def.empty())
         {

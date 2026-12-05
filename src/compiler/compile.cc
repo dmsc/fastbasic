@@ -170,7 +170,7 @@ compiler::compiler()
     segname = "BYTECODE";
     show_stats = false;
     show_text = false;
-    mc = false;
+    mc = true;
     mc_check = false;
     short_text = 0;
     do_debug = false;
@@ -187,7 +187,7 @@ int compiler::compile_file(std::string iname, std::string output_filename,
         return show_error("can't open input file '" + iname + "'");
 
     // Check-only mode does not produce an output file.
-    if(!mc_check || mc)
+    if(!mc_check)
     {
         ofile.open(output_filename);
         if(!ofile.is_open())
@@ -284,7 +284,7 @@ int compiler::compile_file(std::string iname, std::string output_filename,
         if(!mc_dump_ir_file.empty() || !mc_dump_ir_ops_file.empty())
             do_peephole_rules(s.full_code(), true, s.vars.size());
         else
-            do_peephole(s.full_code(), mc, &s);
+            do_peephole(s.full_code(), mc || mc_check, &s);
     }
     if(!mc_dump_ir_ops_file.empty())
         return dump_code_tokens(s.full_code(), sl, mc_dump_ir_ops_file, true);
@@ -304,7 +304,7 @@ int compiler::compile_file(std::string iname, std::string output_filename,
             std::cerr << iname << ": " << err << "\n";
             return 1;
         }
-        if(mc_check && !mc)
+        if(mc_check)
             return 0;
 
         try

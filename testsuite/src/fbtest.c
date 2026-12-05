@@ -765,8 +765,8 @@ static int compile_cross(const char *basname, const char *asmname,
     unlink(objname);
     unlink(outname);
 
-    if (asprintf(&cmd, "%s " FB_PATHS " %s%s -c -o %s %s", fb_compiler,
-                 fb_target, mc_mode ? " -mc" : "", asmname, basname) < 0)
+    if (asprintf(&cmd, "%s " FB_PATHS " %s %s -c -o %s %s", fb_compiler,
+                 fb_target, mc_mode ? "-mc" : "-bc", asmname, basname) < 0)
     {
         fprintf(stderr, "%s: memory error.\n", basname);
         goto xit;

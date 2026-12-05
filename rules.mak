@@ -220,29 +220,29 @@ build/gen/int/basic.asm: $(SYNTAX_INT) $(SYNTP) | build/gen/int
 # Generated MC token enum for the Atari compiler - INTEGER
 build/gen/atari-int/mc-tokens.asm: $(FASTBASIC_HOST) compiler/atari-int.tgt $(SYNTAX_INT) | build/gen/atari-int
 	$(ECHO) "Creating INT MC token enum"
-	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -mc-dump-tokens:$@
+	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -mc -mc-dump-tokens:$@
 
 # Generated MC token enum for the Atari compiler - FLOAT
 build/gen/atari-fp/mc-tokens.asm: $(FASTBASIC_HOST) compiler/atari-fp.tgt $(SYNTAX_FP) | build/gen/atari-fp
 	$(ECHO) "Creating FP MC token enum"
-	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -mc-dump-tokens:$@
+	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -mc -mc-dump-tokens:$@
 
 build/gen/atari-int/mc-tokens.def: $(FASTBASIC_HOST) compiler/atari-int.tgt $(SYNTAX_INT) | build/gen/atari-int
 	$(ECHO) "Generating canonical MC token list"
-	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -mc-token-def:$@
+	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -mc -mc-token-def:$@
 
 build/gen/atari-fp/mc-tokens.def: $(FASTBASIC_HOST) compiler/atari-fp.tgt $(SYNTAX_FP) | build/gen/atari-fp
 	$(ECHO) "Generating canonical FP MC token list"
-	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -mc-token-def:$@
+	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -mc -mc-token-def:$@
 
 # Generated MC codegen table and templates.
 $(MC_CODEGEN_ASM) $(MC_CODEGEN_H) &: $(FASTBASIC_HOST) $(MC_CODEGEN_DEF) $(MC_TOKEN_DEFS) | build/gen/atari-int
 	$(ECHO) "Generating MC code generator tables"
-	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -mc-codegen:$(MC_CODEGEN_DEF) -mc-codegen-asm:$(MC_CODEGEN_ASM) -mc-codegen-h:$(MC_CODEGEN_H)
+	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -mc -mc-codegen:$(MC_CODEGEN_DEF) -mc-codegen-asm:$(MC_CODEGEN_ASM) -mc-codegen-h:$(MC_CODEGEN_H)
 
 $(MC_FP_CODEGEN_ASM) $(MC_FP_CODEGEN_H) &: $(FASTBASIC_HOST) $(MC_CODEGEN_DEF) $(MC_FP_TOKEN_DEFS) | build/gen/atari-fp
 	$(ECHO) "Generating FP MC code generator tables"
-	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -mc-codegen:$(MC_CODEGEN_DEF) -mc-codegen-asm:$(MC_FP_CODEGEN_ASM) -mc-codegen-h:$(MC_FP_CODEGEN_H)
+	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -mc -mc-codegen:$(MC_CODEGEN_DEF) -mc-codegen-asm:$(MC_FP_CODEGEN_ASM) -mc-codegen-h:$(MC_FP_CODEGEN_H)
 
 .PHONY: check-mc-codegen
 check-mc-codegen: $(MC_CODEGEN_ASM) $(MC_CODEGEN_H)
@@ -259,11 +259,11 @@ build/gen/atari-fp/mc-tokens.o: build/gen/atari-fp/mc-tokens.asm | $(CA65_HOST)
 # Generated MC peephole rule tables for the Atari compiler
 build/gen/atari-int/mc-rules.asm: $(FASTBASIC_HOST) compiler/atari-int.tgt $(SYNTAX_INT) | build/gen/atari-int
 	$(ECHO) "Creating INT MC rule tables"
-	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -mc-dump-rules:$@
+	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -mc -mc-dump-rules:$@
 
 build/gen/atari-fp/mc-rules.asm: $(FASTBASIC_HOST) compiler/atari-fp.tgt $(SYNTAX_FP) | build/gen/atari-fp
 	$(ECHO) "Creating FP MC rule tables"
-	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -mc-dump-rules:$@
+	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -mc -mc-dump-rules:$@
 
 build/gen/atari-int/mc-rules.o: build/gen/atari-int/mc-rules.asm | $(CA65_HOST)
 	$(ECHO) "Assembly MC rule tables"
@@ -394,27 +394,27 @@ build/bin/%.xex: build/obj/int/%.o $(LIB_INT) | build/bin $(LD65_HOST)
 # Generates basic bytecode from source file
 build/gen/fp/%.asm: build/gen/%.bas $(FASTBASIC_HOST) | build/gen/fp
 	$(ECHO) "Compiling FP BASIC $<"
-	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -o $@ -c $<
+	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -bc -o $@ -c $<
 
 build/gen/int/%.asm: build/gen/%.bas $(FASTBASIC_HOST) | build/gen/int
 	$(ECHO) "Compiling INT BASIC $<"
-	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -o $@ -c $<
+	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -bc -o $@ -c $<
 
 build/gen/fp/%.asm: src/%.bas $(FASTBASIC_HOST) | build/gen/fp
 	$(ECHO) "Compiling FP BASIC $<"
-	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -o $@ -c $<
+	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -bc -o $@ -c $<
 
 build/gen/int/%.asm: src/%.bas $(FASTBASIC_HOST) | build/gen/int
 	$(ECHO) "Compiling INT BASIC $<"
-	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -o $@ -c $<
+	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -bc -o $@ -c $<
 
 build/gen/fp/%.asm: samples/fp/%.bas $(FASTBASIC_HOST) | build/gen/fp
 	$(ECHO) "Compiling FP BASIC sample $<"
-	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -o $@ -c $<
+	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -bc -o $@ -c $<
 
 build/gen/int/%.asm: samples/int/%.bas $(FASTBASIC_HOST) | build/gen/int
 	$(ECHO) "Compiling INT BASIC sample $<"
-	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -o $@ -c $<
+	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -bc -o $@ -c $<
 
 # Object file rules
 build/obj/fp/%.o: src/%.asm | $(AS_FOLDERS:src%=build/obj/fp%) $(CA65_HOST)

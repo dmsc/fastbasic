@@ -43,7 +43,7 @@ is_expected_error() {
 check_file() {
     f=$1
     t=$2
-    if "$FB" $FLAGS -t:"$t" -mc-check "$f" >"$TMP" 2>&1; then
+    if "$FB" $FLAGS -t:"$t" -mc -mc-check "$f" >"$TMP" 2>&1; then
         ok=$((ok + 1))
     elif is_expected_error "$f"; then
         ok=$((ok + 1))

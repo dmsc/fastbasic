@@ -89,8 +89,9 @@ compilation, except on errors or when the `-keep` options is enabled:
 Machine-code output
 -------------------
 
-For XEX, Atari 8-bit cartridge, and Atari 5200 cartridge targets, `-mc`
-compiles the optimized token stream to native 6502 machine code. The generated program links against the
+For XEX, Atari 8-bit cartridge, and Atari 5200 cartridge targets,
+machine-code output is the default. `-mc` selects it explicitly and `-bc`
+switches back to bytecode generation. The generated program links against the
 target's `library-mc` runtime and uses the `config-mc` linker configuration,
 so it does not include the bytecode interpreter. The Atari-hosted `FBC.COM`
 and `FBCI.COM` compilers use the same IR, peephole rules, and code generator.
@@ -176,13 +177,16 @@ an `:` or an `=` to separate the option from the argument.
   `0x` at front. This option is ignored when producing cartridge images.
 
 - **-c**  
-  Emit bytecode. See section "Extending the language".
+  Only compile to assembler; do not run the assembler or linker.
 
 - **-mc**  
-  Emit native 6502 machine code instead of bytecode. This is available for the
-  `atari-fp`, `atari-int`, `atari-cart-fp`, `atari-cart-int`, and `atari-5200`
-  targets. The output links against the target's `library-mc` runtime and
-  `config-mc` linker configuration.
+  Emit native 6502 machine code. This is the default for the `atari-fp`,
+  `atari-int`, `atari-cart-fp`, `atari-cart-int`, and `atari-5200` targets.
+  The output links against the target's `library-mc` runtime and `config-mc`
+  linker configuration.
+
+- **-bc**  
+  Emit bytecode instead of machine code.
 
 - **-X**:*ca65-option*  
   Passes the given option to the CA65 assembler. See the CA65 documentation for

@@ -29,7 +29,7 @@ for src in testsuite/tests/*.bas; do
     for target in atari-int atari-fp; do
         FASTBASIC_PEEPHOLE_DEBUG=1 \
             "$compiler" -target-path:compiler -syntax-path:src/syntax \
-            -t:"$target" -c -o "$out/$name.$target.asm" "$src" \
+            -t:"$target" -bc -c -o "$out/$name.$target.asm" "$src" \
             2>>"$log" >/dev/null || true
         FASTBASIC_PEEPHOLE_DEBUG=1 \
             "$compiler" -target-path:compiler -syntax-path:src/syntax \

@@ -80,7 +80,7 @@ output.  The MC run uses the same `.chk` files and, in this mode, `fbtest`:
 
 - writes outputs to `build/tests-mc` instead of `build/tests`;
 - compiles cross tests with `-mc`, assembles with `-D FB_MC`, and links
-  against the `fastbasic-mc-*` libraries;
+  against the `fastbasic-mc-*` libraries; normal cross tests use `-bc`;
 - runs both XEX and cartridge tests;
 - skips editor tests, native-only tests, and tests whose companion `.asm`
   contains `TOK_`/`next_instruction` bytecode (`interp-page-cross`);

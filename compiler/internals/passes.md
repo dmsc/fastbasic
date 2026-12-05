@@ -3,8 +3,8 @@
 The machine-code (MC) compilers share one front end, one intermediate
 representation, and one set of optimization rules.  There are two back ends:
 
-- the host compiler (`fastbasic -mc`), which writes CA65 assembly and then
-  uses the normal assembler/linker pipeline;
+- the host compiler (`fastbasic`, MC by default), which writes CA65 assembly
+  and then uses the normal assembler/linker pipeline; `-bc` selects bytecode;
 - the Atari-hosted compiler (`FBC.COM` and `FBCI.COM`), which emits the final
   6502 bytes directly and writes the XEX file.
 
