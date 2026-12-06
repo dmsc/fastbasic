@@ -523,6 +523,8 @@ COMPILER_COMMON=\
 	 $(LIB_ROM_INT)\
 	 $(LIB_ROM_FP)\
 	 $(LIB_A5200)\
+	 $(LIB_MC_INT)\
+	 $(LIB_MC_FP)\
 	 $(LIB_MC_CART_INT)\
 	 $(LIB_MC_CART_FP)\
 	 $(LIB_MC_A5200)\
