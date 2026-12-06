@@ -89,12 +89,16 @@ compilation, except on errors or when the `-keep` options is enabled:
 Machine-code output
 -------------------
 
-For XEX, Atari 8-bit cartridge, and Atari 5200 cartridge targets,
-machine-code output is the default. `-mc` selects it explicitly and `-bc`
+Machine-code output is the default. `-mc` selects it explicitly and `-bc`
 switches back to bytecode generation. The generated program links against the
 target's `library-mc` runtime and uses the `config-mc` linker configuration,
-so it does not include the bytecode interpreter. The Atari-hosted `FBC.COM`
-and `FBCI.COM` compilers use the same IR, peephole rules, and code generator.
+so it does not include the bytecode interpreter. The standard XEX, Atari 8-bit
+cartridge, and Atari 5200 targets define both; a custom target that does not
+(see "Syntax of the Target files") must be compiled with `-bc`, otherwise the
+compiler stops with the error "target has no MC runtime". The `-n` option
+(no optimizations) only exists for bytecode output: it implies `-bc`, and
+combining it with `-mc` is an error. The Atari-hosted `FBC.COM` and `FBCI.COM`
+compilers use the same IR, peephole rules, and code generator.
 
 Advanced Usage
 ==============
@@ -129,10 +133,11 @@ an `:` or an `=` to separate the option from the argument.
   Shows the compiler version.
 
 - **-n**  
-  Disable all optimizations. This implies `-bc`; machine-code generation
-  requires peephole optimization. Passing `-mc` together with `-n` is an
-  error. This is useful to debug optimization passes. This option should not
-  be used normally.
+  Disable all optimizations. The produced code is the same as that produced
+  by the native IDE. This option implies `-bc`, as the machine-code generator
+  needs the optimization passes to translate some tokens; using it together
+  with `-mc` is an error. This is useful to debug problems with the
+  optimization passes. This option should not be used normally.
 
 - **-prof**  
   Helps in profiling the compiler generated code. Outputs statistics of
@@ -183,10 +188,11 @@ an `:` or an `=` to separate the option from the argument.
   Only compile to assembler; do not run the assembler or linker.
 
 - **-mc**  
-  Emit native 6502 machine code. This is the default for the `atari-fp`,
-  `atari-int`, `atari-cart-fp`, `atari-cart-int`, and `atari-5200` targets.
-  The output links against the target's `library-mc` runtime and `config-mc`
-  linker configuration.
+  Emit native 6502 machine code. This is the default for all targets. The
+  output links against the target's `library-mc` runtime and `config-mc`
+  linker configuration, so the target must define both; the standard
+  `atari-fp`, `atari-int`, `atari-cart-fp`, `atari-cart-int` and `atari-5200`
+  targets do.
 
 - **-bc**  
   Emit bytecode instead of machine code.
@@ -235,6 +241,31 @@ an `:` or an `=` to separate the option from the argument.
 
 - **-keep**  
   Do not remove the intermediate files on compilation.
+
+The following options are used to build and test the compiler itself, and are
+not needed to compile programs. See the documents in `compiler/internals` for
+the details of the data they produce:
+
+- **-mc-check**  
+  Only verify that the MC operand table matches the generated token stream; no
+  code is generated.
+
+- **-mc-dump-ir**:*file*, **-mc-dump-ir-ops**:*file*  
+  Write the token stream after the peephole optimizer, without or with the
+  operands of each token. These options imply `-mc`.
+
+- **-mc-dump-tokens**:*file*, **-mc-token-def**:*file*  
+  Write the MC token enumeration for the Atari-hosted compiler, or the token
+  metadata used by the code generator, and exit.
+
+- **-mc-dump-peephole**:*file*, **-mc-dump-rules**:*file*  
+  Write the MC peephole tables, or the peephole rules as assembly tables for
+  the Atari-hosted compiler, and exit.
+
+- **-mc-codegen**:*file*, **-mc-codegen-asm**:*file*, **-mc-codegen-h**:*file*  
+  Read the code generator definitions from *file* (by default,
+  `mc-codegen.def` is searched in the target path) and write the generated
+  assembly tables and the C++ header. Both output options are required.
 
 Linking other assembly files
 ----------------------------
@@ -521,6 +552,12 @@ of commands is the following:
 
 - `config`: Gives the name of the linker configuration file used for this
             target.
+
+- `library-mc`: Like `library`, but for the runtime linked with machine-code
+                output (`-mc`, the default). A target without it can only be
+                compiled with `-bc`.
+
+- `config-mc`: Like `config`, but for machine-code output.
 
 - `extension`: Gives the extension of the compiled file for this target.
 

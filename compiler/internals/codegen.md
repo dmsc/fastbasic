@@ -19,6 +19,8 @@ s    length byte + data
 vv   two variable IDs
 vl   variable ID + word
 wl   word + label word
+vvvl three variable IDs + label word
+vvwl two variable IDs + word + label word
 ```
 
 `TOK_DATA` is special: its word operand is a length, and the following bytes

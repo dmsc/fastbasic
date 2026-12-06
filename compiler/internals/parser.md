@@ -92,8 +92,14 @@ The parser generator and optimizer are in `src/compiler/synt-emit-asm.cc` and
 ## Native MC source input
 
 The native MC compiler does not keep the whole source in RAM.  `parse.asm`
-calls `mc_next_line` in MC builds.  The reader uses a 512-byte buffer, reads
-from IOCB #0 in 256-byte blocks, and hands one line at a time to the normal
-uppercase/copy path.  The buffer is compacted after the parser has consumed
-the previous line.  The file front end (`fbcimc.asm`) and the streaming front
-end (`fbcimc-stream.asm`) share this reader.
+calls `mc_next_line` in MC builds.  The reader uses a 256-byte buffer in the
+scratch area, fills it with CIO `GETCHR` requests for the free space left in
+the buffer, and hands one line at a time to the normal uppercase/copy path.
+A line with no end-of-line in 256 bytes is handed to the parser as is, which
+reports the normal "line too long" error.  The buffer is compacted after the
+parser has consumed the previous line.
+
+The file front end (`fbcimc.asm`) and the streaming front end
+(`fbcimc-stream.asm`) share this reader.  They differ in the input channel
+(`mc_input_iocb`): the file front end opens the source file on IOCB #1, while
+the streaming front end, used by the parse and dump tools, reads from IOCB #0.

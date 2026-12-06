@@ -75,11 +75,17 @@ Pattern bytes below 192 are literal token IDs.  The rest are:
 The native matcher has eight capture slots.  `MATCH_SPAN` scans forward to the
 terminator token and rejects a span that is empty or contains a label, END,
 POKE, DPOKE, BYTE_POKE, or NUM_POKE token.  Rules using `%a` and most `%s`
-captures are host-only; the generated native table omits them.
+captures are host-only, as are the two `main` rules that match
+`CJUMP`/`CNJUMP` followed by `JUMP` and a label; the generated native table
+omits them (`mc_native_rule_unsupported` in `peephole.cc`).  The only `%s` rule
+kept is the third `print-char` rule.  As every `%a` rule is omitted, the
+`MATCH_ANY` opcode is never present in the native tables.
 
 ## Replacement encoding
 
-Replacement bytes below 192 are literal token IDs.  The capture opcodes are:
+Replacement bytes below 192 are literal token IDs, except for numeric
+literals (`#n` in a rule), which are emitted as two raw bytes, low byte first.
+The capture opcodes are:
 
 ```text
 206  REPL_W    + slot   emit the captured 16-bit word

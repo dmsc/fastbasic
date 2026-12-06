@@ -19,7 +19,7 @@ Both back ends use the same stages:
 2. **Propagate constants** through the MC token stream.
 3. **Run the peephole rules**.  The rule set is the same one used to generate
    the native rule tables.
-4. **Run the whole-program passes**: FOR loop rewriting, SADDR-save removal,
+4. **Run the whole-program passes**: SADDR-save removal, FOR loop rewriting,
    and label cleanup.
 5. **Extract data** (`DATA` and `CSTRING`) and compute the output layout.
 6. **Generate code**.
@@ -31,46 +31,57 @@ callee immediately pops it.  The native compiler keeps the generic sequence.
 
 ## Pass order
 
-The host compiler in `src/compiler/peephole.cc` runs:
+The host compiler in `src/compiler/peephole.cc` (`do_peephole`) runs:
 
-1. `expand-push`
-2. `expand-number`
-3. repeat until no rule changes anything:
+1. `mc_propagate_constants`
+2. `expand-push`
+3. `expand-number`
+4. repeat until no rule changes anything:
    - `remove_unused_labels`
    - `mc-pre`
    - `label-target`
    - `iochn`
    - `main`
-4. `print-char`
-5. `shorten-number`
-6. `fold-push`
-7. `fold-saddr`
-8. `remove_saddr_saves`
-9. `mc_rewrite_for_loops`
-10. `remove_proc_call_args`
+5. `print-char`
+6. `shorten-number`
+7. `fold-push`
+8. `fold-saddr`
+9. `remove_saddr_saves`
+10. `mc_rewrite_for_loops`
+11. `remove_proc_call_args`
 
-The native compiler in `src/mc-passes.inc` runs:
+Steps 1 to 9 are the `peephole` object plus the constant propagation before
+it; steps 10 and 11 are separate whole-program passes.  The `-n` option
+implies `-bc`, so none of this runs with the optimizer disabled.
 
-1. `mc_convert_labels`
-2. `mc_add_local_labels`
-3. `mc_sort_label_order`
-4. `mc_move_ir_to_top`
-5. `mc_extract_data`
-6. `mc_patch_data`
-7. `mc_move_ir_to_data_end`
-8. `mc_const_prop`
-9. `mc_peep_run`
-10. `mc_remove_saddr_saves`
-11. `mc_for_rewrite`
-12. `mc_rebuild_refs`
-13. `mc_remove_unused_labels`
-14. `mc_extract_cstrings`
-15. `mc_gen_code` (pass 1)
-16. `mc_finish_layout`
-17. `mc_gen_code` (pass 2)
-18. `mc_write_xex`
+The native compiler in `src/mc-passes.inc` and `src/fbcimc.asm` runs:
 
-The data steps 4-7 run only for XEX output.  DATA is extracted before the FOR
+1. `mc_reloc_copy` (XEX output only)
+2. `mc_convert_labels`
+3. `mc_add_local_labels`
+4. `mc_sort_label_order`
+5. `mc_move_ir_to_top`
+6. `mc_extract_data`
+7. `mc_patch_data`
+8. `mc_move_ir_to_data_end`
+9. `mc_const_prop`
+10. `mc_peep_run`
+11. `mc_remove_saddr_saves`
+12. `mc_for_rewrite`
+13. `mc_rebuild_refs`
+14. `mc_remove_unused_labels`
+15. `mc_extract_cstrings`
+16. `mc_gen_code` (pass 1)
+17. `mc_finish_layout`
+18. `mc_gen_code` (pass 2)
+19. `mc_write_xex`
+
+The data steps 5-8 run only for XEX output.  Steps 9, 11 and 12 are built only
+when `MC_RUN_PASSES` is defined; the `fbcimc-dump` tool build leaves them
+out.  Unlike the host, the native compiler does not remove unused labels
+inside the peephole loop: `mc_peep_run` repeats the `mc-pre`, `label-target`,
+`iochn` and `main` phases until they stop changing, and unused labels are
+removed once, after the FOR rewrite.  DATA is extracted before the FOR
 pass because FOR rewrites can move DATA blocks, and because NUM operands still
 contain absolute IR addresses at that point.
 
@@ -95,6 +106,8 @@ Operand widths come from the table in `src/compiler/mc-tokens.cc`:
 | `vv` | two variable IDs |
 | `vl` | variable ID + word |
 | `wl` | word + label word |
+| `vvvl` | three variable IDs + label word |
+| `vvwl` | two variable IDs + word + label word |
 
 `TOK_DATA` is followed by a word length and then opaque bytes.  A length of
 `$FFFF` is a code marker and has no payload.  `TOK_CSTRING` is a normal token
