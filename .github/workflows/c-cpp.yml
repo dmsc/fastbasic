@@ -97,6 +97,9 @@ jobs:
     - name: make distclean
       run: make distclean
       shell: bash
+    - name: Clean mini65 build for 64-bit compiler
+      run: rm -rf testsuite/mini65/build
+      shell: bash
     - name: Setup 64-bit compiler
       run: |
         echo "CC=x86_64-w64-mingw32-gcc" >> "$GITHUB_ENV"
