@@ -96,7 +96,7 @@ mc_convert_labels:
         lda     label_count
         eor     #$FF
         sta     mc_extra_labels
-:       clc
+        clc
         lda     label_count
         adc     mc_extra_labels
         sta     mc_label_limit
