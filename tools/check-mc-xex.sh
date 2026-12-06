@@ -157,7 +157,7 @@ run_error_case()
             "$name.atb" "$name.xex" < /dev/null \
             > "$tmp/$name.out" 2> "$tmp/$name.err" || status=$?
     cat "$tmp/$name.out" "$tmp/$name.err" > "$tmp/$name.diag"
-    if [ "$status" -eq 124 ] || ! grep -Fq "$expect" "$tmp/$name.diag"; then
+    if [ "$status" -eq 124 ] || ! LC_ALL=C grep -aFq "$expect" "$tmp/$name.diag"; then
         echo "check-mc-xex: $name: expected error '$expect' (status $status)" >&2
         cat "$tmp/$name.diag" >&2
         fail=1
@@ -182,7 +182,7 @@ run_file_error_case()
             "$name.atb" "$output" < /dev/null \
             > "$tmp/$name.out" 2> "$tmp/$name.err" || status=$?
     cat "$tmp/$name.out" "$tmp/$name.err" > "$tmp/$name.diag"
-    if [ "$status" -eq 124 ] || ! grep -Fq "$expect" "$tmp/$name.diag"; then
+    if [ "$status" -eq 124 ] || ! LC_ALL=C grep -aFq "$expect" "$tmp/$name.diag"; then
         echo "check-mc-xex: $name: expected file error '$expect' (status $status)" >&2
         cat "$tmp/$name.diag" >&2
         fail=1
