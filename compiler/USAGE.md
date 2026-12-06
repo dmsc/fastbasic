@@ -129,9 +129,10 @@ an `:` or an `=` to separate the option from the argument.
   Shows the compiler version.
 
 - **-n**  
-  Disable all optimizations. With `-bc`, the produced code matches the native
-  IDE; MC output still uses the MC code generator. This is useful to debug
-  optimization passes. This option should not be used normally.
+  Disable all optimizations. This implies `-bc`; machine-code generation
+  requires peephole optimization. Passing `-mc` together with `-n` is an
+  error. This is useful to debug optimization passes. This option should not
+  be used normally.
 
 - **-prof**  
   Helps in profiling the compiler generated code. Outputs statistics of

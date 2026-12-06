@@ -41,7 +41,7 @@ static int show_help()
                  "\n"
                  "Options:\n"
                  " -d\t\tenable parser debug options (only useful to debug parser)\n"
-                 " -n\t\tdon't run the optimizer, produces same code as 6502 version\n"
+                 " -n\t\tdon't run the optimizer (implies -bc)\n"
                  " -prof\t\tshow token usage statistics\n"
                  " -s:<name>\tplace code into given segment\n"
                  " -t:<target>\tselect compiler target ('atari-fp', 'atari-int', etc.)\n"
@@ -120,6 +120,7 @@ int main(int argc, char **argv)
     std::string out_name;
     std::string exe_name;
     bool got_outname = false, one_step = false, next_is_output = false;
+    bool mc_requested = false;
     bool keep_temps = false, do_listing = false;
     std::string target_name = "default";
     std::string cfg_file_def;
@@ -160,7 +161,10 @@ int main(int argc, char **argv)
         if(arg == "-d")
             comp.do_debug = true;
         else if(arg == "-n")
+        {
             comp.optimize = false;
+            comp.mc = false;
+        }
         else if(arg == "-prof")
             comp.show_stats = true;
         else if(arg == "-v")
@@ -212,6 +216,7 @@ int main(int argc, char **argv)
         else if(arg == "-mc")
         {
             comp.mc = true;
+            mc_requested = true;
         }
         else if(arg == "-bc")
         {
@@ -363,6 +368,9 @@ int main(int argc, char **argv)
             }
         }
     }
+    if(mc_requested && !comp.optimize)
+        return show_error("machine code generation needs peephole optimization enabled");
+
     // Read the target before any dump: the token IDs come from its syntax.
     target tgt;
     try
