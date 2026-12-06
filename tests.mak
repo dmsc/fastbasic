@@ -22,6 +22,15 @@ TEST_CFLAGS=-g -O2 -Wall -I$(MINI65)/src/ -I$(MINI65)/ccan/
 TEST_LDLIBS=-lm
 RUNTEST=build/bin/fbtest$(HOST_EXT)
 
+# The mini65 simulator uses its own Makefile.  On native Windows, force a
+# console subsystem: GCC 16 LTO builds can otherwise link with the GUI startup
+# code and fail looking for WinMain.
+ifeq ($(HOST_EXT),.exe)
+MINI65_MAKE_FLAGS=CFLAGS="-Iccan -O3 -Wall -g -mconsole"
+else
+MINI65_MAKE_FLAGS=
+endif
+
 MINI65_SRC=\
   atari.c\
   ataridos.c\
@@ -161,7 +170,7 @@ check-mc-const: build/bin/fbcimc-dumpfull.xex build/bin/fastbasic
 	$(Q)$(SHELL) tools/check-mc-const.sh
 
 testsuite/mini65/build/atarisim: | testsuite/mini65/src
-	$(Q)$(MAKE) -C testsuite/mini65
+	$(Q)$(MAKE) -C testsuite/mini65 $(MINI65_MAKE_FLAGS)
 
 .PHONY: check-mc-xex
 check-mc-xex: $(MC_XEX_STAMP)
