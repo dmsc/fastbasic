@@ -36,7 +36,7 @@ jobs:
 
   build-macos-M1:
     name: Build and run tests on MacOS M1 (ARM64)
-    runs-on: macos-14
+    runs-on: macos-15
     permissions:
       contents: read
       pull-requests: read
