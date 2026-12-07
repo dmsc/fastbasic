@@ -25,6 +25,7 @@
         .import         mc_tok_class, mc_lay_label
         .import         mc_lay_varn0, mc_lay_varn1, mc_lay_varn2
         .import         mc_apply_rule
+        .importzp       mc_m_op, mc_m_op_hi
         .import         mc_m_end, mc_m_new_len, mc_new_ir
         .importzp       end_ptr
 mc_m_start = end_ptr
@@ -43,49 +44,29 @@ mc_m_start = end_ptr
         .segment        "MCSCRATCH_CP"
         ; bit 7: variable is not constant
         ; bit 6: last store value is constant
+        ; bit 5: a read happened before any store
+        ; bit 4: a store happened after a control-flow barrier
         ; bits 0-2: store count, saturated at 4
 mc_cp_flags:    .res    MC_CP_MAX_VARS
-mc_cp_store_lo: .res    MC_CP_MAX_VARS
-mc_cp_store_hi: .res    MC_CP_MAX_VARS
 mc_cp_val_lo:   .res    MC_CP_MAX_VARS
 mc_cp_val_hi:   .res    MC_CP_MAX_VARS
-mc_cp_read_lo:  .res    MC_CP_MAX_VARS
-mc_cp_read_hi:  .res    MC_CP_MAX_VARS
 
+.assert TOK_END = 0, lderror, "CP scan uses 0 as the 'no previous token' value"
 .assert mc_cp_flags = MC_SCRATCH_BASE, lderror, "CP scratch must start at $0400"
-.assert mc_cp_read_hi + MC_CP_MAX_VARS = MC_SCRATCH_BASE + MC_CP_SIZE, lderror, "CP scratch size mismatch"
+.assert mc_cp_val_hi + MC_CP_MAX_VARS = MC_SCRATCH_BASE + MC_CP_SIZE, lderror, "CP scratch size mismatch"
 .assert MC_CP_SIZE <= MC_SCRATCH_SIZE, lderror, "CP scratch exceeds overlay"
 
-        .segment        "BSS"
-mc_cp_prefix:   .res    2
-mc_cp_prev_tok: .res    1
-mc_cp_prev_off: .res    2
-mc_cp_store_const: .res 1
-mc_cp_store_val: .res    2
+; The peephole matcher has not run yet, so its zero-page operand pointer is
+; free during constant propagation.  The walker, barrier test, and scan
+; helpers do not touch it.
+mc_cp_prefix = mc_m_op
+mc_cp_prev_tok = mc_m_op_hi
 
         .segment        "MCGEN"
 ;----------------------------------------------------------------------
 ; MC constant propagation, ported from mc_propagate_constants().
 ; Runs before peephole and grows reads of eligible variables into constants.
 ;----------------------------------------------------------------------
-mc_cp_clear:
-        ldx     var_count
-        beq     cp_clear_done
-        dex                     ; var_count <= MC_CP_MAX_VARS, so N stays clear
-cp_clear_loop:
-        lda     #0
-        sta     mc_cp_flags,x
-        sta     mc_cp_store_lo,x
-        sta     mc_cp_store_hi,x
-        sta     mc_cp_val_lo,x
-        sta     mc_cp_val_hi,x
-        lda     #$FF
-        sta     mc_cp_read_lo,x
-        sta     mc_cp_read_hi,x
-        dex
-        bpl     cp_clear_loop
-cp_clear_done:
-        rts
 
 ; A = varn; mark bad.
 mc_cp_note_bad:
@@ -94,66 +75,7 @@ mc_cp_note_bad:
         lda     mc_cp_flags,x
         ora     #$80             ; bit 7: variable is not constant
         sta     mc_cp_flags,x
-:       rts
-
-; A = varn; note a plain read at the current item.
-mc_cp_note_read:
-        jsr     mc_cp_get_varn
-        bcs     cpr_done
-        lda     mc_w_off
-        cmp     mc_cp_prefix
-        lda     mc_w_off+1
-        sbc     mc_cp_prefix+1
-        bcs     cpr_done
-        ; IR offsets are below $FF00, so the high byte identifies the
-        ; unset-read sentinel.
-        lda     mc_cp_read_hi,x
-        cmp     #$FF
-        beq     cpr_set
-cpr_cmp:
-        lda     mc_w_off
-        cmp     mc_cp_read_lo,x
-        lda     mc_w_off+1
-        sbc     mc_cp_read_hi,x
-        bcs     cpr_done
-cpr_set:
-        lda     mc_w_off
-        sta     mc_cp_read_lo,x
-        lda     mc_w_off+1
-        sta     mc_cp_read_hi,x
-cpr_done:
-        rts
-
-; A = varn; store mc_cp_store_const/value at the current item.
-mc_cp_note_store:
-        jsr     mc_cp_get_varn
-        bcs     cps_done
-        lda     mc_cp_flags,x
-        and     #$4             ; count is saturated at 4
-        bne     :+
-        inc     mc_cp_flags,x
-:       lda     mc_w_off
-        sta     mc_cp_store_lo,x
-        lda     mc_w_off+1
-        sta     mc_cp_store_hi,x
-        lda     mc_cp_store_const
-        beq     cps_unknown
-        lda     mc_cp_flags,x
-        ora     #$40             ; bit 6: single constant store
-        sta     mc_cp_flags,x
-        lda     mc_cp_store_val
-        sta     mc_cp_val_lo,x
-        lda     mc_cp_store_val+1
-        sta     mc_cp_val_hi,x
-        rts
-cps_unknown:
-        lda     mc_cp_flags,x
-        and     #$BF
-        sta     mc_cp_flags,x
-        lda     #0
-        sta     mc_cp_val_lo,x
-        sta     mc_cp_val_hi,x
-cps_done:
+:       ldy     tmp3
         rts
 
 ; Read varn operand at offset A of the current token into A.
@@ -165,243 +87,181 @@ mc_cp_get_varn:
         cpx     var_count
         rts
 
-; Determine whether the current VAR_STORE has a constant value.
-; Returns carry set with mc_cp_store_val set.
+; Handle the current VAR_STORE / VAR_STORE_0 (tmp3 = token class).
+; Counts the store and, if the stored value is constant, records it.
+; Not clearing bit 6 / the value on a non-constant store is fine: the
+; variable is only eligible with exactly one store ($41), and the value
+; tables start cleared, so zero / byte values need no extra writes.
 mc_cp_store_value:
-        lda     #0
-        sta     mc_cp_store_const
-        sta     mc_cp_store_val
-        sta     mc_cp_store_val+1
-        lda     mc_w_tok
+        ldy     tmp3
+        lda     mc_lay_varn0,y
+        jsr     mc_cp_get_varn
+        bcs     cps_done
+        lda     mc_cp_flags,x
+        and     #$4             ; count is saturated at 4
+        bne     :+
+        inc     mc_cp_flags,x
+:       lda     mc_w_tok
         cmp     #TOK_VAR_STORE_0
-        beq     cpv_zero
+        beq     cps_zero
         lda     mc_cp_prev_tok
         cmp     #TOK_0
-        beq     cpv_zero
+        beq     cps_zero
         cmp     #TOK_1
-        beq     cpv_one
-        lda     mc_cp_prev_tok
+        beq     cps_one
         cmp     #TOK_BYTE
-        beq     cpv_byte
+        beq     cps_byte
         cmp     #TOK_NUM
-        beq     cpv_word
-cpv_no:
-        clc
-        rts
-cpv_zero:
-        lda     #1
-        sta     mc_cp_store_const
-        sec
-        rts
-cpv_one:
-        lda     #1
-        sta     mc_cp_store_const
-        sta     mc_cp_store_val
-        sec
-        rts
-cpv_byte:
-        lda     #1
-        bne     cpv_adjacent
-cpv_word:
-        lda     #2
-cpv_adjacent:
-        sta     tmp2
-        ; Both entries arrive with C=1, so this adds one more than tmp2.
-        lda     mc_cp_prev_off
-        adc     tmp2
-        sta     tmp2
-        lda     mc_cp_prev_off+1
-        adc     #0
-        sta     tmp2+1
-        lda     tmp2
-        cmp     mc_w_off
-        bne     cpv_no
-        lda     tmp2+1
-        cmp     mc_w_off+1
-        bne     cpv_no
-        ; The IR is page aligned, so only the high byte moves.
-        lda     mc_cp_prev_off
+        bne     cps_done        ; not a constant
+        lda     #$FD
+        bne     cps_adjacent
+cps_byte:
+        lda     #$FE
+cps_adjacent:
+        ; Both entries arrive with C=1, so this adds one more than the value in A
+        adc     mc_w_off
         sta     tmp1
+        lda     mc_w_off+1
+        adc     #$FF
+        ; The IR is page aligned, so only the high byte moves.
         clc
-        lda     mc_cp_prev_off+1
         adc     mc_ir_page
         sta     tmp1+1
-        ldy     #1
+        ldy     #0
         lda     (tmp1),y
-        sta     mc_cp_store_val
+        sta     mc_cp_val_lo,x
         lda     mc_cp_prev_tok
         cmp     #TOK_BYTE
-        beq     cpv_adjacent_done
+        beq     cps_zero
         iny
         lda     (tmp1),y
-        sta     mc_cp_store_val+1
-cpv_adjacent_done:
-        lda     #1
-        sta     mc_cp_store_const
-        sec
+        sta     mc_cp_val_hi,x
+cps_zero:
+        lda     mc_cp_flags,x
+        ora     #$40             ; bit 6: constant store
+        sta     mc_cp_flags,x
+cps_done:
         rts
+cps_one:
+        lda     #1
+        sta     mc_cp_val_lo,x
+        bne     cps_zero
 
 ; Carry set when the current token is a control-flow barrier.
 mc_cp_is_barrier:
-        lda     mc_w_tok
+        ; Returns X = token, Y = token class (except for END).
+        ldx     mc_w_tok
         beq     cpb_yes             ; END
-        cmp     #TOK_RET
+        ldy     mc_tok_class,x
+        cpx     #TOK_RET
         bcc     cpb_label
-        cmp     #TOK_FOR_EXIT + 1
+        cpx     #TOK_FOR_EXIT + 1
         bcc     cpb_yes             ; RET through FOR_EXIT
-cpb_zero_ret:
-        cmp     #TOK_CNRET_Z
+        cpx     #TOK_CNRET_Z
         beq     cpb_yes
-        cmp     #TOK_CRET_Z
+        cpx     #TOK_CRET_Z
         bne     cpb_label
 cpb_yes:
         sec
         rts
 cpb_label:
-        tax
-        ldy     mc_tok_class,x
         lda     mc_lay_label,y
-        cmp     #$FF
-        bne     cpb_yes
-        clc
-        rts
-
-; A = varn; carry set when the variable can be replaced by its constant.
-mc_cp_eligible:
-        jsr     mc_cp_get_varn
-        bcs     cpe_no
-        lda     mc_cp_flags,x
-        asl                     ; C = bad, N = single constant store
-        bcs     cpe_no
-        bpl     cpe_no
-        and     #$1F
-        cmp     #2              ; ASL shifted the count; one store is 2
-        bne     cpe_no
-        lda     mc_cp_store_lo,x
-        cmp     mc_cp_prefix
-        lda     mc_cp_store_hi,x
-        sbc     mc_cp_prefix+1
-        bcs     cpe_no
-        lda     mc_cp_read_hi,x
-        cmp     #$FF
-        beq     cpe_yes
-        lda     mc_cp_read_lo,x
-        cmp     mc_cp_store_lo,x
-        lda     mc_cp_read_hi,x
-        sbc     mc_cp_store_hi,x
-        bcc     cpe_no
-cpe_yes:
-        lda     mc_cp_val_lo,x
-        sta     tmp2
-        lda     mc_cp_val_hi,x
-        sta     tmp3
-        sec
-        rts
-cpe_no:
-        clc
+        eor     #$FF
+        cmp     #1              ; C = (label != $FF)
         rts
 
 ; A = current token, varn offset in A?  Note: use mc_w_tok.
 mc_const_prop:
         lda     var_count
-        beq     mc_cp_skip
         cmp     #MC_CP_MAX_VARS + 1
         bcc     mc_cp_run
-mc_cp_skip:
         rts
+
 mc_cp_run:
-        jsr     mc_cp_clear
-        lda     mc_ir_end
-        sbc     #0
+; Clear the fixed CP table before each run.  The loop clears exactly
+; MC_CP_MAX_VARS entries of each array.
+mc_cp_clear:
+        lda     #0
+        ldy     #MC_CP_MAX_VARS
+cp_clear_loop:
+        dey
+        sta     mc_cp_flags,y
+        sta     mc_cp_val_lo,y
+        sta     mc_cp_val_hi,y
+        bne     cp_clear_loop
+
+
+        ; A = 0 here: prefix flag 0 = still in the prefix; prev token 0 = END
+        ; (none), which never matches a constant token.
         sta     mc_cp_prefix
-        lda     mc_ir_end+1
-        sbc     mc_ir_page
-        sta     mc_cp_prefix+1
-        lda     #$FF
         sta     mc_cp_prev_tok
 
         jsr     mc_walk_first
         jmp     cp_scan_loop
 cp_scan_token:
-        jsr     mc_cp_is_barrier
+        jsr     mc_cp_is_barrier        ; returns X = token, Y = class
         bcc     :+
-        lda     mc_w_off
-        cmp     mc_cp_prefix
-        lda     mc_w_off+1
-        sbc     mc_cp_prefix+1
-        bcs     :+
-        lda     mc_w_off
-        sta     mc_cp_prefix
-        lda     mc_w_off+1
-        sta     mc_cp_prefix+1
-:
-        ldx     mc_w_tok
-        ldy     mc_tok_class,x
-        lda     mc_lay_varn0,y
+        stx     mc_cp_prefix    ; non-zero: we no longer are in the prefix
+:       lda     mc_lay_varn0,y
         cmp     #$FF
         beq     cp_scan_advance
 
+        sty     tmp3
         ; Plain reads.
-        lda     mc_w_tok
-        cmp     #TOK_VAR_LOAD
+        cpx     #TOK_VAR_LOAD
         beq     cp_scan_read
-        cmp     #TOK_PUSH_VAR_LOAD
+        cpx     #TOK_PUSH_VAR_LOAD
         beq     cp_scan_read
         ; Stores.
-        cmp     #TOK_VAR_STORE
+        cpx     #TOK_VAR_STORE
         beq     cp_scan_store
-        cmp     #TOK_VAR_STORE_0
+        cpx     #TOK_VAR_STORE_0
         beq     cp_scan_store
         ; Ignored tokens.
-        cmp     #TOK_VAR_USED
+        cpx     #TOK_VAR_USED
         beq     cp_scan_advance
-        cmp     #TOK_FOR_VAR
+        cpx     #TOK_FOR_VAR
         beq     cp_scan_advance
-        ; Anything else with varn operands marks them bad.
-        lda     mc_lay_varn0,y
+        ; Anything else with varn operands marks them bad (A = varn0 offset).
         jsr     mc_cp_note_bad
-        ldx     mc_w_tok
-        ldy     mc_tok_class,x
-        lda     mc_lay_varn1,y
-        cmp     #$FF
+        ldx     mc_lay_varn1,y
+        inx
         beq     cp_scan_advance
         jsr     mc_cp_note_bad
-        ldx     mc_w_tok
-        ldy     mc_tok_class,x
-        lda     mc_lay_varn2,y
-        cmp     #$FF
+        ldx     mc_lay_varn2,y
+        inx
         beq     cp_scan_advance
         jsr     mc_cp_note_bad
         jmp     cp_scan_advance
 cp_scan_read:
-        lda     mc_lay_varn0,y
-        jsr     mc_cp_note_read
-        jmp     cp_scan_advance
+; A = varn0 offset; note a plain read at the current item.
+        jsr     mc_cp_get_varn
+        bcs     cp_scan_advance
+        lda     mc_cp_prefix
+        bne     cp_scan_advance
+        ; A read before any store makes the variable ineligible: the single
+        ; allowed store must come first.  Reads after a store are fine.
+        lda     mc_cp_flags,x
+        and     #$07
+        bne     cp_scan_advance
+        lda     mc_cp_flags,x
+        ora     #$20
+        sta     mc_cp_flags,x
+        bne     cp_scan_advance
 cp_scan_store:
         jsr     mc_cp_store_value
-        ldy     mc_tok_class,x
-        lda     mc_lay_varn0,y
-        jsr     mc_cp_note_store
 cp_scan_advance:
         ; shift previous-token tracking
-        lda     mc_w_tok
-        sta     mc_cp_prev_tok
-        lda     mc_w_off
-        sta     mc_cp_prev_off
-        lda     mc_w_off+1
-        sta     mc_cp_prev_off+1
+        stx     mc_cp_prev_tok
 cp_scan_next:
         jsr     mc_walk_next
-        jmp     cp_scan_loop
-cp_scan_label:
-        lda     #$FF
-        sta     mc_cp_prev_tok
-        bne     cp_scan_next
 ; Dispatch beside the loop exits so both conditional branches stay in range.
 cp_scan_loop:
         beq     cp_scan_done
-        bmi     cp_scan_label
-        jmp     cp_scan_token
+        bpl     cp_scan_token
+cp_scan_label:
+        ldx     #0
+        beq     cp_scan_advance
 cp_scan_done:
 
         ; Rewrite eligible plain reads into constants.
@@ -409,38 +269,38 @@ cp_scan_done:
 cp_rewrite_loop:
         beq     cp_rewrite_done
         bmi     cp_rewrite_next
-        lda     mc_w_tok
-        cmp     #TOK_VAR_LOAD
+        ldx     mc_w_tok
+        cpx     #TOK_VAR_LOAD
         beq     cp_rewrite_read
-        cmp     #TOK_PUSH_VAR_LOAD
+        cpx     #TOK_PUSH_VAR_LOAD
         bne     cp_rewrite_next
 cp_rewrite_read:
-        tax
         ldy     mc_tok_class,x
         lda     mc_lay_varn0,y
-        jsr     mc_cp_eligible
-        bcc     cp_rewrite_next
+        jsr     mc_cp_get_varn  ; X = variable
+        bcs     cp_rewrite_next
+        lda     mc_cp_flags,x
+        cmp     #$41            ; not bad, constant, one linear store, no early read
+        bne     cp_rewrite_next
         lda     mc_w_tok
         cmp     #TOK_PUSH_VAR_LOAD
         lda     #TOK_NUM
         bcc     :+
         lda     #TOK_PUSH_NUM
 :       sta     mc_new_ir
-        lda     tmp2
+        lda     mc_cp_val_lo,x
         sta     mc_new_ir+1
-        lda     tmp3
+        lda     mc_cp_val_hi,x
         sta     mc_new_ir+2
         lda     #3
         sta     mc_m_new_len
         lda     mc_w_off
         sta     mc_m_start
-        lda     mc_w_off+1
-        sta     mc_m_start+1
         clc
-        lda     mc_w_off
         adc     #2
         sta     mc_m_end
         lda     mc_w_off+1
+        sta     mc_m_start+1
         adc     #0
         sta     mc_m_end+1
         jsr     mc_apply_rule
@@ -457,4 +317,3 @@ cp_rewrite_next:
         bne     cp_rewrite_loop ; END falls through to cp_rewrite_done
 cp_rewrite_done:
         rts
-.export mc_const_prop

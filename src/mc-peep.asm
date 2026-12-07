@@ -30,6 +30,7 @@
 
         .export         mc_peep_run
         .export         mc_apply_rule
+        .exportzp       mc_m_op, mc_m_op_hi
         .export         action_append_span, mc_m_span_start, mc_m_span_end
         .export         mc_m_rule, mc_cap_lo, mc_cap_hi, mc_cap_kind
         .export         mc_m_end, mc_m_new_len, mc_new_ir
