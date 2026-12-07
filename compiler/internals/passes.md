@@ -132,11 +132,16 @@ conversion turns that list into compact target and reference tables:
 
 - a target slot is `{IR offset low, IR offset high, kind}`;
 - a reference slot is `{patch offset low, patch offset high, label number}`;
-- kind 0 is code, kind 1 is DATA/DLI, and `$FE` marks an unused target.
+- kind 0 is a defined target and `$FE` marks an unused target; bit 7 is
+  temporarily used to mark referenced targets while removing unused labels.
 
 Local labels introduced by FOR/IF rewriting are added before the peephole
 pass.  The reference table is rebuilt from the IR after peephole, so moving or
 dropping a label operand is a normal token rewrite.
+
+Label cleanup does not distinguish code and DATA labels: every unreferenced
+label is dropped, matching the host compiler.  DATA addresses are patched
+before label cleanup, so the target slot is not needed after that point.
 
 Variables are numbered by the parser.  The address of variable `id` is
 `heap_base + 2*id`; no variable type table is needed during code generation.
