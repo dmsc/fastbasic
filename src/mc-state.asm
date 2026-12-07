@@ -11,13 +11,7 @@
         .export         mc_laddr_start
         .export         mc_ref_count
         .export         mc_ref_limit
-        .export         mc_label_limit
-        .export         mc_extra_labels
-        .export         mc_scan_end
         .export         mc_scan_target
-        .export         mc_scan_patch
-        .export         mc_scan_label
-        .export         mc_scan_off
         .export         mc_ir_page
         .export         mc_ir_end
         .export         mc_target_base
@@ -66,13 +60,7 @@ mc_laddr_start: .res    2
 ;            [patch lo, patch hi, target label]
 mc_ref_count:   .res    2
 mc_ref_limit:   .res    2
-mc_label_limit: .res    1
-mc_extra_labels:.res    1
-mc_scan_end:    .res    2
 mc_scan_target: .res    2
-mc_scan_patch:  .res    2
-mc_scan_label:  .res    1
-mc_scan_off:    .res    2
 ; Page of the current IR base.  The IR starts page-aligned and may be moved
 ; to the top of RAM before code generation.
 mc_ir_page:     .res    1
@@ -82,8 +70,6 @@ mc_ref_base:    .res    2
 mc_label_order_base: .res 2
 mc_tables_end:  .res    2
 mc_target_base = mc_ir_end
-; Conversion-only target size; mc_scan_end is not live until add_local_labels.
-mc_target_bytes = mc_scan_end
 mc_total_bytes: .res    2
 mc_patch:       .res    2
 mc_label_order_count: .res 1

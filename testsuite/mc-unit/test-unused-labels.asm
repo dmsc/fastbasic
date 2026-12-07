@@ -16,17 +16,16 @@ test_order:    .res    4
 mc_test_start:
         jsr     mc_test_init
 
-        ; Label 0: unused code, offset 0.
+        ; Label 0: unused label, offset 0.
         lda     #0
         sta     test_targets
         sta     test_targets+1
         sta     test_targets+2
-        ; Label 1: DATA label, offset 10.
+        ; Label 1: another unused label, offset 10.
         lda     #10
         sta     test_targets+3
         lda     #0
         sta     test_targets+4
-        lda     #1
         sta     test_targets+5
         ; Label 2: undefined sentinel, offset 30.
         lda     #30
@@ -35,12 +34,11 @@ mc_test_start:
         sta     test_targets+7
         lda     #$FE
         sta     test_targets+8
-        ; Label 3: referenced code label, offset 20, used bit initially set.
+        ; Label 3: referenced label, offset 20.
         lda     #20
         sta     test_targets+9
         lda     #0
         sta     test_targets+10
-        lda     #$81
         sta     test_targets+11
 
         ; One reference to label 3.
@@ -72,8 +70,8 @@ mc_test_start:
 
         jsr     mc_remove_unused_labels
 
-        ; Kinds after cleanup: unused code -> FE, DATA -> 1,
-        ; undefined -> FE, referenced code -> 1.
+        ; Kinds after cleanup: every unused or undefined slot is FE, and the
+        ; referenced label is cleared back to 0.
         lda     #$01
         sta     mc_test_id
         lda     test_targets+2
@@ -82,7 +80,7 @@ mc_test_start:
         lda     #$02
         sta     mc_test_id
         lda     test_targets+5
-        cmp     #1
+        cmp     #$FE
         bne     unused_fail
         lda     #$03
         sta     mc_test_id
@@ -92,19 +90,16 @@ mc_test_start:
         lda     #$04
         sta     mc_test_id
         lda     test_targets+11
-        cmp     #1
+        cmp     #0
         bne     unused_fail
 
-        ; Only DATA label 1 and referenced code label 3 remain in order.
+        ; Only referenced label 3 remains in order.
         lda     #$05
         sta     mc_test_id
         lda     mc_label_order_count
-        cmp     #2
-        bne     unused_fail
-        lda     test_order
         cmp     #1
         bne     unused_fail
-        lda     test_order+1
+        lda     test_order
         cmp     #3
         bne     unused_fail
         jmp     mc_test_pass

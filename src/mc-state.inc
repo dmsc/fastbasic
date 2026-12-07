@@ -5,13 +5,7 @@
         .import         mc_laddr_start
         .import         mc_ref_count
         .import         mc_ref_limit
-        .import         mc_label_limit
-        .import         mc_extra_labels
-        .import         mc_scan_end
         .import         mc_scan_target
-        .import         mc_scan_patch
-        .import         mc_scan_label
-        .import         mc_scan_off
         .import         mc_ir_page
         .import         mc_ir_end
         .import         mc_target_base
@@ -41,6 +35,3 @@
         .import         mc_err_kind
         .import         mc_usr_fix_lo
         .import         mc_usr_fix_hi
-
-; Conversion-only target size; mc_scan_end is not live until add_local_labels.
-mc_target_bytes = mc_scan_end

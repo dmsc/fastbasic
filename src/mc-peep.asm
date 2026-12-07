@@ -368,29 +368,11 @@ rebuild_ref_done:
         rts
 
 ;----------------------------------------------------------------------
-; Drop code labels that no IR reference uses.  Target slots are not
-; compacted; unused entries are marked undefined ($FE), so label numbers in
-; the IR stay valid.
+; Drop labels that no IR reference uses.  Target slots are not compacted;
+; unused entries are marked undefined ($FE), so label numbers in the IR stay
+; valid.
 ;----------------------------------------------------------------------
 mc_remove_unused_labels:
-        ; Clear the used bit in every target kind.
-        ldx     #0
-unused_clear_loop:
-        cpx     label_count
-        beq     unused_clear_done
-        txa
-        jsr     mc_label_target_ptr
-        ldy     #2
-        lda     (tmp1),y
-        cmp     #$FE
-        beq     unused_clear_next
-        and     #$7F
-        sta     (tmp1),y
-unused_clear_next:
-        inx
-        bne     unused_clear_loop       ; X != 0, as label_count < $FF
-unused_clear_done:
-
         ; Mark targets referenced by the rebuilt reference table.
         lda     mc_ref_base
         sta     tmp1
@@ -429,7 +411,7 @@ unused_ref_loop:
         bcc     unused_ref_loop ; C=0 if tmp1/tmp+1 < $FFFF
 unused_ref_done:
 
-        ; Remove unreferenced code labels; clear the used bit on the rest.
+        ; Bit 7 marks referenced targets.  Drop the others and clear the bit.
         ldx     #0
 unused_drop_loop:
         cpx     label_count
@@ -438,15 +420,14 @@ unused_drop_loop:
         jsr     mc_label_target_ptr
         ldy     #2
         lda     (tmp1),y
-        beq     unused_sto_fe
-        bpl     unused_drop_next
         cmp     #$FE
         beq     unused_drop_next
-        and     #$7F
-        bpl     unused_store
-unused_sto_fe:
+        bmi     unused_drop_used
         lda     #$FE
-unused_store:
+        sta     (tmp1),y
+        bne     unused_drop_next
+unused_drop_used:
+        and     #$7F
         sta     (tmp1),y
 unused_drop_next:
         inx
