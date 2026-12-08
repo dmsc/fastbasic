@@ -251,7 +251,10 @@ cp_scan_read:
 cp_scan_store:
         jsr     mc_cp_store_value
 cp_scan_advance:
-        ; shift previous-token tracking
+        ; The store/read helpers leave X as a variable number, so reload the
+        ; token before shifting previous-token tracking.
+        ldx     mc_w_tok
+cp_scan_set_prev:
         stx     mc_cp_prev_tok
 cp_scan_next:
         jsr     mc_walk_next
@@ -261,7 +264,7 @@ cp_scan_loop:
         bpl     cp_scan_token
 cp_scan_label:
         ldx     #0
-        beq     cp_scan_advance
+        beq     cp_scan_set_prev
 cp_scan_done:
 
         ; Rewrite eligible plain reads into constants.
