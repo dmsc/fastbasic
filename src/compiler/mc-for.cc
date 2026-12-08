@@ -41,17 +41,16 @@ const size_t no_index = size_t(-1);
 // uses a fixed column-major table with a conservative overflow fallback.
 struct const_entry
 {
-    unsigned stores = 0;
-    uint8_t flags = 0;
+    uint8_t state = 0;
     int16_t value = 0;
-    size_t store_off = no_index;
-    size_t first_read = no_index;
 };
 
 enum : uint8_t
 {
-    CONST_BAD = 0x01,
-    CONST_CONSTANT = 0x02
+    CONST_NONE = 0,
+    CONST_READ = 1,
+    CONST_WRITTEN = 2,
+    CONST_BAD = 0x80
 };
 
 class const_state
@@ -75,35 +74,37 @@ class const_state
         if(pos < prefix_end)
             prefix_end = pos;
     }
-    void note_read(int var, size_t pos)
+    void note_read(int var)
     {
         auto &e = entry(var);
-        if(pos < prefix_end && (e.first_read == no_index || pos < e.first_read))
-            e.first_read = pos;
+        if(e.state == CONST_NONE)
+            e.state = CONST_READ;
     }
     void note_store(int var, size_t pos, bool constant, int value)
     {
         auto &e = entry(var);
-        e.stores++;
-        e.store_off = pos;
-        if(constant)
-            e.flags |= CONST_CONSTANT;
+        if(e.state == CONST_NONE && pos < prefix_end && constant)
+        {
+            e.state = CONST_WRITTEN;
+            e.value = (int16_t)value;
+        }
         else
-            e.flags &= ~CONST_CONSTANT;
-        e.value = constant ? (int16_t)value : 0;
+            e.state = CONST_BAD;
     }
-    void note_bad(int var) { entry(var).flags |= CONST_BAD; }
+    void note_bad(int var) { entry(var).state = CONST_BAD; }
 
-    // Exact eligibility from §4.9.3.
     bool eligible(int var) const
     {
         size_t i = (size_t)var;
         if(i >= vars.size())
             return false;
-        const auto &e = vars[i];
-        return !(e.flags & CONST_BAD) && e.stores == 1 &&
-               (e.flags & CONST_CONSTANT) && e.store_off < prefix_end &&
-               (e.first_read == no_index || e.first_read >= e.store_off);
+        auto state = vars[i].state;
+        return state == CONST_READ || state == CONST_WRITTEN;
+    }
+    bool read_only(int var) const
+    {
+        size_t i = (size_t)var;
+        return i < vars.size() && vars[i].state == CONST_READ;
     }
     int value(int var) const { return vars[(size_t)var].value; }
 };
@@ -454,7 +455,8 @@ static void dump_for_analysis(const for_analysis &a)
 }
 } // namespace
 
-void mc_propagate_constants(std::vector<codew> &code, size_t var_count)
+void mc_propagate_constants(std::vector<codew> &code, size_t var_count,
+                            const std::vector<std::string> *var_names)
 {
     if(var_count > MC_CP_MAX_VARS)
         return;
@@ -491,7 +493,7 @@ void mc_propagate_constants(std::vector<codew> &code, size_t var_count)
             int var = ed.get_varn(op);
             if(is_plain_read(tok))
             {
-                state.note_read(var, i);
+                state.note_read(var);
                 continue;
             }
             if(tok != TokenId::TokVarStore && tok != TokenId::TokVarStore0)
@@ -506,6 +508,12 @@ void mc_propagate_constants(std::vector<codew> &code, size_t var_count)
         }
         i = op - 1;
     }
+
+    if(var_names)
+        for(size_t i = 0; i < var_names->size(); i++)
+            if(state.read_only((int)i) && !(*var_names)[i].empty())
+                std::cerr << "warning: variable \"" << (*var_names)[i]
+                          << "\" never written, replacing with zero\n";
 
     for(size_t i = 0; i + 1 < ed.size(); i++)
     {

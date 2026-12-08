@@ -41,12 +41,15 @@ mc_m_start = end_ptr
         .include        "mc-walker.inc"
         .include        "mc-scratch.inc"
 
+CP_READ = 1
+CP_WRITTEN = 2
+CP_BAD = $80
+
         .segment        "MCSCRATCH_CP"
-        ; bit 7: variable is not constant
-        ; bit 6: last store value is constant
-        ; bit 5: a read happened before any store
-        ; bit 4: a store happened after a control-flow barrier
-        ; bits 0-2: store count, saturated at 4
+        ; 0: no store or read yet
+        ; CP_READ: only reads so far, value is the initial zero
+        ; CP_WRITTEN: one constant store before the barrier
+        ; CP_BAD: variable cannot be propagated, bit 7 set
 mc_cp_flags:    .res    MC_CP_MAX_VARS
 mc_cp_val_lo:   .res    MC_CP_MAX_VARS
 mc_cp_val_hi:   .res    MC_CP_MAX_VARS
@@ -72,8 +75,7 @@ mc_cp_prev_tok = mc_m_op_hi
 mc_cp_note_bad:
         jsr     mc_cp_get_varn
         bcs     :+
-        lda     mc_cp_flags,x
-        ora     #$80             ; bit 7: variable is not constant
+        lda     #CP_BAD
         sta     mc_cp_flags,x
 :       ldy     tmp3
         rts
@@ -87,21 +89,16 @@ mc_cp_get_varn:
         cpx     var_count
         rts
 
-; Handle the current VAR_STORE / VAR_STORE_0 (tmp3 = token class).
-; Counts the store and, if the stored value is constant, records it.
-; Not clearing bit 6 / the value on a non-constant store is fine: the
-; variable is only eligible with exactly one store ($41), and the value
-; tables start cleared, so zero / byte values need no extra writes.
+; Handle the current VAR_STORE / VAR_STORE_0 (A = varn0 offset, Y = class).
+; Only the first store of a variable can be propagated, and only when it
+; is constant and before the first control-flow barrier.
 mc_cp_store_value:
-        ldy     tmp3
-        lda     mc_lay_varn0,y
         jsr     mc_cp_get_varn
         bcs     cps_done
         lda     mc_cp_flags,x
-        and     #$4             ; count is saturated at 4
-        bne     :+
-        inc     mc_cp_flags,x
-:       lda     mc_w_tok
+        ora     mc_cp_prefix
+        bne     cps_bad
+        lda     mc_w_tok
         cmp     #TOK_VAR_STORE_0
         beq     cps_zero
         lda     mc_cp_prev_tok
@@ -112,7 +109,7 @@ mc_cp_store_value:
         cmp     #TOK_BYTE
         beq     cps_byte
         cmp     #TOK_NUM
-        bne     cps_done        ; not a constant
+        bne     cps_bad
         lda     #$FD
         bne     cps_adjacent
 cps_byte:
@@ -137,17 +134,19 @@ cps_adjacent:
         lda     (tmp1),y
         sta     mc_cp_val_hi,x
 cps_zero:
-        lda     mc_cp_flags,x
-        ora     #$40             ; bit 6: constant store
+        lda     #CP_WRITTEN
+cps_flags:
         sta     mc_cp_flags,x
 cps_done:
         rts
+cps_bad:
+        lda     #CP_BAD
+        bne     cps_flags
 cps_one:
-        lda     #1
-        sta     mc_cp_val_lo,x
+        inc     mc_cp_val_lo,x
         bne     cps_zero
 
-; Carry set when the current token is a control-flow barrier.
+; Carry clear when the current token is a control-flow barrier.
 mc_cp_is_barrier:
         ; Returns X = token, Y = token class (except for END).
         ldx     mc_w_tok
@@ -162,20 +161,19 @@ mc_cp_is_barrier:
         cpx     #TOK_CRET_Z
         bne     cpb_label
 cpb_yes:
-        sec
+        clc
         rts
 cpb_label:
         lda     mc_lay_label,y
-        eor     #$FF
-        cmp     #1              ; C = (label != $FF)
+        cmp     #$FF              ; C = 0 if the label exists (barrier)
+mc_cp_rts:
         rts
 
 ; A = current token, varn offset in A?  Note: use mc_w_tok.
 mc_const_prop:
         lda     var_count
         cmp     #MC_CP_MAX_VARS + 1
-        bcc     mc_cp_run
-        rts
+        bcs     mc_cp_rts
 
 mc_cp_run:
 ; Clear the fixed CP table before each run.  The loop clears exactly
@@ -190,7 +188,6 @@ cp_clear_loop:
         sta     mc_cp_val_hi,y
         bne     cp_clear_loop
 
-
         ; A = 0 here: prefix flag 0 = still in the prefix; prev token 0 = END
         ; (none), which never matches a constant token.
         sta     mc_cp_prefix
@@ -200,7 +197,7 @@ cp_clear_loop:
         jmp     cp_scan_loop
 cp_scan_token:
         jsr     mc_cp_is_barrier        ; returns X = token, Y = class
-        bcc     :+
+        bcs     :+
         stx     mc_cp_prefix    ; non-zero: we no longer are in the prefix
 :       lda     mc_lay_varn0,y
         cmp     #$FF
@@ -234,19 +231,12 @@ cp_scan_token:
         jsr     mc_cp_note_bad
         jmp     cp_scan_advance
 cp_scan_read:
-; A = varn0 offset; note a plain read at the current item.
+; A = varn0 offset; remember read-only variables so they can fold to zero.
         jsr     mc_cp_get_varn
         bcs     cp_scan_advance
-        lda     mc_cp_prefix
+        ldy     mc_cp_flags,x
         bne     cp_scan_advance
-        ; A read before any store makes the variable ineligible: the single
-        ; allowed store must come first.  Reads after a store are fine.
-        lda     mc_cp_flags,x
-        and     #$07
-        bne     cp_scan_advance
-        lda     mc_cp_flags,x
-        ora     #$20
-        sta     mc_cp_flags,x
+        inc     mc_cp_flags,x
         bne     cp_scan_advance
 cp_scan_store:
         jsr     mc_cp_store_value
@@ -282,9 +272,10 @@ cp_rewrite_read:
         lda     mc_lay_varn0,y
         jsr     mc_cp_get_varn  ; X = variable
         bcs     cp_rewrite_next
+        ; A valid read leaves CP_READ, CP_WRITTEN or CP_BAD.  The value table
+        ; is zero for CP_READ, so bit 7 alone rejects the bad state.
         lda     mc_cp_flags,x
-        cmp     #$41            ; not bad, constant, one linear store, no early read
-        bne     cp_rewrite_next
+        bmi     cp_rewrite_next
         lda     mc_w_tok
         cmp     #TOK_PUSH_VAR_LOAD
         lda     #TOK_NUM

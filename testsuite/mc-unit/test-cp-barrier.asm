@@ -74,12 +74,12 @@ mc_test_start:
 expect_barrier:
         sta     mc_w_tok
         jsr     mc_cp_is_barrier
-        bcc     barrier_fail
+        bcs     barrier_fail
         rts
 expect_not_barrier:
         sta     mc_w_tok
         jsr     mc_cp_is_barrier
-        bcs     barrier_fail
+        bcc     barrier_fail
         rts
 barrier_fail:
         jmp     mc_test_fail

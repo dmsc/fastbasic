@@ -1005,7 +1005,22 @@ static void remove_proc_call_args(parse &s)
 void do_peephole(std::vector<codew> &code, bool mc, parse *s)
 {
     if(mc)
-        mc_propagate_constants(code, s ? s->vars.size() : 0);
+    {
+        std::vector<std::string> var_names;
+        size_t var_count = s ? s->vars.size() : 0;
+        if(s)
+        {
+            var_names.resize(var_count);
+            for(auto &v : s->vars)
+                if(!v.first.empty() && v.first[0] != '-')
+                {
+                    size_t id = (size_t)(v.second >> 8);
+                    if(id < var_count)
+                        var_names[id] = v.first;
+                }
+        }
+        mc_propagate_constants(code, var_count, s ? &var_names : nullptr);
+    }
     peephole pp(code, mc);
     if(mc)
         mc_rewrite_for_loops(code);

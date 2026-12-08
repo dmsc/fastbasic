@@ -121,6 +121,39 @@ check_two_reads()
 
 check_two_reads
 
+# A variable that is only read is the initial zero and can be folded.
+check_zero_read()
+{
+    name=cp_zero_read
+    printf 'DIM V0\n? V0\n' > "$tmp/$name.bas"
+    LC_ALL=C awk '{ printf "%s%c", $0, 155 }' "$tmp/$name.bas" > "$tmp/$name.atb"
+
+    if ! FASTBASIC_MC_FULL_FOR=1 FASTBASIC_PEEPHOLE_PHASE3=1 $FB \
+            -mc-dump-ir-ops:"$tmp/$name.host" -c -o "$tmp/$name.asm" \
+            "$tmp/$name.bas" >/dev/null 2>&1; then
+        echo "check-mc-const: $name: host compile failed" >&2
+        fail=1
+        return
+    fi
+    atari=$(timeout 30s "$ATARISIM" -b -o noeditor "$FBCIMC_FULL" \
+            < "$tmp/$name.atb" 2>/dev/null | tr -d '\233' |
+            tr ' ' '\n' | grep -v '^L' | tr '\n' ' ')
+    host=$(tr -d '\n' < "$tmp/$name.host")
+    checked=$((checked + 1))
+    if [ "$atari" != "$host" ]; then
+        echo "check-mc-const: $name token stream differs" >&2
+        echo "  atari: $atari" >&2
+        echo "  host:  $host" >&2
+        fail=1
+    fi
+    if ! grep -q 'T08 T52' "$tmp/$name.host"; then
+        echo "check-mc-const: $name: CP did not fold the read-only variable" >&2
+        fail=1
+    fi
+}
+
+check_zero_read
+
 if [ "$fail" -ne 0 ]; then
     echo "check-mc-const: FAILED ($checked cases)" >&2
     exit 1

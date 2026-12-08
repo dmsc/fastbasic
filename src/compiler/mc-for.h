@@ -22,6 +22,7 @@
 #include "codew.h"
 #include "for-desc.h"
 #include <cstddef>
+#include <string>
 #include <vector>
 
 // Host-only adapter data for one loop.  The portable for_desc deliberately
@@ -57,7 +58,8 @@ for_analysis analyze_for_loops(ir_editor &ed);
 // peephole so that expressions such as `Q-1` fold into literals.  The native
 // compiler has 152 CP slots; larger variable maps skip the pass on both sides.
 constexpr size_t MC_CP_MAX_VARS = 152;
-void mc_propagate_constants(std::vector<codew> &code, size_t var_count);
+void mc_propagate_constants(std::vector<codew> &code, size_t var_count,
+                            const std::vector<std::string> *var_names = nullptr);
 
 // Rewrites FOR loops over a direct variable to a pre-tested direct loop when
 // the limit and step are constants or plain variables that the loop body does

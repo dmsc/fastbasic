@@ -1,0 +1,4 @@
+Name: MC constant propagation store after barrier
+Test: run
+Output:
+0
