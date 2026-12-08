@@ -310,9 +310,11 @@ cp_rewrite_read:
         bcc     cp_rewrite_next
         lda     mc_m_start
         adc     #2
-        tax
+        tay
         lda     mc_m_start+1
         adc     #0
+        tax
+        tya
         jsr     mc_walk_seek
         jmp     cp_rewrite_loop
 cp_rewrite_next:
