@@ -814,7 +814,7 @@ for_saddr_set_tab:
         .byte TOK_VAR_SADDR, TOK_SADDR, TOK_ADD_VAR_SADDR, $FF
 for_saddr_set_tab_off = <(for_saddr_set_tab - for_tok_tab)
 for_saddr_clear_tab:
-        .byte 0, TOK_POKE, TOK_DPOKE, TOK_INC, TOK_DEC
+        .byte TOK_POKE, TOK_DPOKE, TOK_INC, TOK_DEC
         .byte TOK_BYTE_POKE, TOK_NUM_POKE, TOK_COPY_STR
 .ifdef FASTBASIC_FP
         .byte TOK_FP_STORE
