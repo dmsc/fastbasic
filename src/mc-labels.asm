@@ -162,11 +162,11 @@ conv_counted:
         tay
         txa     ; X = mc_total_bytes+1
         adc     mem_end+1
-        bcs     conv_fail_jmp
+        bcs     conv_fail
         cpy     MEMTOP
         sbc     MEMTOP+1
         bcc     :+
-conv_fail_jmp:
+conv_fail:
         sec
         rts
 :
@@ -363,10 +363,6 @@ conv_copy:
         lda     #0
         sta     opos
         clc
-        rts
-
-conv_fail:
-        sec
         rts
 
 ;----------------------------------------------------------------------

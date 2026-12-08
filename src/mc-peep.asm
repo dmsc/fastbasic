@@ -1810,15 +1810,13 @@ apply_copy:
         lda     mc_m_start+1
         adc     mc_ir_page
         sta     move_dest+1
-        ldy     #0
-copy_new:
-        cpy     mc_m_new_len
+
+        ldy     mc_m_new_len
         beq     apply_offsets
-        lda     mc_new_ir,y
+copy_new:
+        lda     mc_new_ir-1,y
+        dey
         sta     (move_dest),y
-        iny
-        ; mc_apply_rule rejects new_len >= 32; the loop starts at Y=0 and
-        ; exits when Y == new_len, so Y is 1..31 here.
         bne     copy_new
 
 apply_offsets:
