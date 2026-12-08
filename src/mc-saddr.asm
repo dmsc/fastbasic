@@ -127,8 +127,9 @@ saddr_pop:
         bne     saddr_next
         lda     mc_saddr_sp
         beq     saddr_clear
+        ; Read the slot saved by the matching push, using the new depth.
         dec     mc_saddr_sp
-        tax
+        ldx     mc_saddr_sp
         lda     mc_saddr_live,x
         sta     mc_saddr_live_state
         bne     saddr_next
