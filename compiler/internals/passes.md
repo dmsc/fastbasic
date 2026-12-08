@@ -100,7 +100,7 @@ Reads before a write, multiple or non-constant writes, writes after a
 barrier, and address/other varn uses make a variable ineligible.  Reads
 after the single store remain eligible.  The native compiler keeps the
 state, low value and high value tables in the 768-byte `$0400` pass
-scratch and supports up to 250 variables; larger programs skip the pass.
+scratch and supports the full variable map (up to 256 slots).
 The host compiler follows the same rules and prints a warning when it
 folds a read-only variable.
 

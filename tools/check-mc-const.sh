@@ -18,7 +18,7 @@
 #
 
 # Compare native and host constant propagation at the MC_CP_MAX_VARS
-# boundary (250 slots).
+# boundary (256 slots).
 
 set -eu
 
@@ -69,20 +69,17 @@ check_vars()
         fail=1
     fi
 
-    if [ "$count" -le 250 ]; then
-        if ! grep -q 'T08 T52' "$tmp/$name.host"; then
-            echo "check-mc-const: $name: CP did not fold V0" >&2
-            fail=1
-        fi
-    elif ! grep -q 'T06:00 T52' "$tmp/$name.host"; then
-        echo "check-mc-const: $name: CP was not skipped" >&2
+    if ! grep -q 'T08 T52' "$tmp/$name.host"; then
+        echo "check-mc-const: $name: CP did not fold V0" >&2
         fail=1
     fi
 }
 
 check_vars cp249 249
 check_vars cp250 250
-check_vars cp251 251
+check_vars cp253 253
+check_vars cp254 254
+check_vars cp255 255
 
 # Every eligible read must be rewritten, not only the first one.  The host
 # pass folds both reads; catching a native/host token-stream difference here

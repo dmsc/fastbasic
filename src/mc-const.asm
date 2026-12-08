@@ -172,15 +172,15 @@ mc_cp_rts:
 ; A = current token, varn offset in A?  Note: use mc_w_tok.
 mc_const_prop:
         lda     var_count
-        cmp     #MC_CP_MAX_VARS + 1
-        bcs     mc_cp_rts
+        beq     mc_cp_rts
 
 mc_cp_run:
 ; Clear the fixed CP table before each run.  The loop clears exactly
-; MC_CP_MAX_VARS entries of each array.
+; MC_CP_MAX_VARS entries of each array.  A count of 256 is encoded as 0 in Y;
+; the do-while loop then clears all 256 entries.
 mc_cp_clear:
         lda     #0
-        ldy     #MC_CP_MAX_VARS
+        ldy     #<MC_CP_MAX_VARS
 cp_clear_loop:
         dey
         sta     mc_cp_flags,y
