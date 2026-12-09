@@ -22,6 +22,7 @@
         .exportzp       for_saddr_set_tab_off, for_saddr_clear_tab_off
         .import         mc_apply_rule, mc_label_target_ptr
         .import         mc_m_end, mc_m_new_len, mc_new_ir
+        .importzp       mc_m_op
         .importzp       end_ptr
 mc_m_start = end_ptr
         .import         mc_walk_first, mc_walk_next, mc_walk_seek
@@ -53,25 +54,30 @@ mc_m_start = end_ptr
         .include        "mc-walker.inc"
         .include        "mc-scratch.inc"
 
+; The FOR pass runs after peephole, so the matcher operand pointer is free.
+mc_for_init_end = mc_m_op
+
         .segment        "MCSCRATCH_FOR"
 mc_for_marker:  .res    2
+; Keep this per-candidate state contiguous: candidate setup clears the
+; whole cleanup_count..cleanup_end range with one loop.  Add any new
+; per-candidate byte inside this range and move the endpoint.
+mc_for_cleanup_count: .res 1
+mc_for_limit_is_var: .res 1
+mc_for_step_is_var: .res 1
+mc_for_limit:   .res    2
+mc_for_step_val: .res   2
+mc_for_cleanup_end:
 mc_for_value_tok: .res  1
 mc_for_prefix_len: .res 1
-mc_for_init_end: .res   2
 mc_for_next_off: .res   2
 mc_for_exit_off: .res   2
 mc_for_body_off: .res   2
 mc_for_test_off: .res   2
 mc_for_var:     .res    1
-mc_for_limit:   .res    2
 mc_for_limit_var: .res  1
-mc_for_limit_is_var: .res 1
-mc_for_step_val: .res   2
 mc_for_step_var: .res   1
-mc_for_step_is_var: .res 1
 mc_for_cleanup: .res    64
-mc_for_cleanup_count: .res 1
-mc_for_cleanup_idx: .res 1
 mc_for_body_label: .res 1
 mc_for_exit_label: .res 1
 
@@ -130,14 +136,15 @@ mc_for_check_store:
         beq     mfcs_varn1
         cmp     #TOK_SUB_VAR_STORE
         beq     mfcs_varn1
-mfcs_no:
-        clc
-        rts
-mfcs_yes:
-        sec
-        rts
 mfcs_varn0:
         jsr     mc_for_varn0
+        ldx     mc_for_limit_is_var
+        beq     mfcs_step
+        cmp     mc_for_limit_var
+        beq     mfcs_yes
+        bne     mfcs_step
+mfcs_varn1:
+        jsr     mc_for_varn1
         ldx     mc_for_limit_is_var
         beq     mfcs_step
         cmp     mc_for_limit_var
@@ -147,14 +154,12 @@ mfcs_step:
         beq     mfcs_no
         cmp     mc_for_step_var
         beq     mfcs_yes
-        bne     mfcs_no        ; always: the compare above did not match
-mfcs_varn1:
-        jsr     mc_for_varn1
-        ldx     mc_for_limit_is_var
-        beq     mfcs_step
-        cmp     mc_for_limit_var
-        beq     mfcs_yes
-        bne     mfcs_step      ; always: the compare above did not match
+mfcs_no:
+        clc
+        rts
+mfcs_yes:
+        sec
+        rts
 
 ; Read operand-0 word into XA.
 mc_for_word0:
@@ -164,6 +169,19 @@ mc_for_word0:
         iny
         lda     (mc_w_ptr),y
         rts
+
+; Advance to the next token, returning A = token.  A label or the end of
+; the IR abandons the current candidate and resumes the main scan.
+mc_for_next_token:
+        jsr     mc_walk_next
+        asl                     ; IR_END=0, IR_LABEL=$80 -> Z set
+        beq     mfnt_no
+        lda     mc_w_tok
+        rts
+mfnt_no:
+        pla
+        pla
+        jmp     for_next
 
 ; A = label; carry set and mc_for_body_off = target offset.
 mc_for_label_off:
@@ -390,36 +408,24 @@ for_next:
         jsr     mc_walk_next
         jmp     for_loop
 
-for_skip_nested:
-        lda     mc_for_marker
-        adc     #1
-        ldx     mc_for_marker+1
-        bcc     :+
-        inx
-:       jsr     mc_walk_seek
-        jmp     for_loop
-
 for_candidate:
+        ldx     #<(mc_for_cleanup_end - mc_for_cleanup_count)
         lda     #0
-        sta     mc_for_cleanup_count
+:       dex
+        sta     mc_for_cleanup_count,x
+        bne     :-
         lda     mc_w_off
         sta     mc_for_marker
         lda     mc_w_off+1
         sta     mc_for_marker+1
         ; VAR_ADDR v
-        jsr     mc_walk_next
-        beq     for_next
-        bmi     for_next
-        lda     mc_w_tok
+        jsr     mc_for_next_token
         cmp     #TOK_VAR_ADDR
         bne     for_next
         jsr     mc_for_varn0
         sta     mc_for_var
         ; init value token
-        jsr     mc_walk_next
-        beq     for_next
-        bmi     for_next
-        lda     mc_w_tok
+        jsr     mc_for_next_token
         cmp     #TOK_PUSH
         bne     for_val_regular
         ; Zero init is PUSH + VAR_STORE_0; removed with the prefix.
@@ -427,10 +433,7 @@ for_candidate:
         sta     mc_for_value_tok
         lda     #5
         sta     mc_for_prefix_len
-        jsr     mc_walk_next
-        beq     for_next
-        bmi     for_next
-        lda     mc_w_tok
+        jsr     mc_for_next_token
         cmp     #TOK_VAR_STORE_0
         ; Plain PUSH followed by a complex init expression: the PUSH is the
         ; FOR address marker, not a value.  Keep prefix_len=5 so it is removed
@@ -460,10 +463,7 @@ for_val_regular:
 for_val_set:
         sta     mc_for_value_tok
         ; VAR_STORE v
-        jsr     mc_walk_next
-        beq     for_not_token
-        bmi     for_not_token
-        lda     mc_w_tok
+        jsr     mc_for_next_token
         cmp     #TOK_VAR_STORE
         ; Fused push followed by a longer init expression: keep the value
         ; token and scan the rest of the expression for the final store.
@@ -533,12 +533,7 @@ for_init_complex_next:
         bmi     for_not_token   ; always: only LABEL reaches here
 for_init_done:
         ; constant or variable limit
-        lda     #0
-        sta     mc_for_limit_is_var
-        jsr     mc_walk_next
-        beq     for_not_token
-        bmi     for_not_token
-        lda     mc_w_tok
+        jsr     mc_for_next_token
         cmp     #TOK_VAR_LOAD
         beq     for_lim_var
         cmp     #TOK_0
@@ -551,22 +546,15 @@ for_init_done:
         beq     for_lim_word
         jmp     for_next
 for_lim_0:
-        lda     #0
-        sta     mc_for_limit
-        sta     mc_for_limit+1
+        ; The limit is already zero; the dispatch compare set Z.
         beq     for_lim_done
 for_lim_1:
-        lda     #1
-        sta     mc_for_limit
-        lda     #0
-        sta     mc_for_limit+1
-        beq     for_lim_done
+        inc     mc_for_limit
+        bne     for_lim_done
 for_lim_byte:
         jsr     mc_for_varn0
         sta     mc_for_limit
-        lda     #0
-        sta     mc_for_limit+1
-        beq     for_lim_done
+        jmp     for_lim_done
 for_lim_word:
         jsr     mc_for_word0
         stx     mc_for_limit
@@ -577,17 +565,12 @@ for_lim_var:
         cmp     mc_for_var
         beq     :+
         sta     mc_for_limit_var
-        lda     #1
-        sta     mc_for_limit_is_var
+        inc     mc_for_limit_is_var
         bne     for_lim_done
 :       jmp     for_next
 for_lim_done:
         ; step push: constant or variable
-        lda     #0
-        sta     mc_for_step_is_var
-        jsr     mc_walk_next
-        bmi     for_not_token_late
-        lda     mc_w_tok
+        jsr     mc_for_next_token
         cmp     #TOK_PUSH
         beq     for_step_expanded
         cmp     #TOK_PUSH_1
@@ -600,10 +583,7 @@ for_lim_done:
         beq     for_step_var
         jmp     for_next
 for_step_expanded:
-        jsr     mc_walk_next
-        beq     for_not_token_late
-        bmi     for_not_token_late
-        lda     mc_w_tok
+        jsr     mc_for_next_token
         cmp     #TOK_1
         beq     for_step_p1
         cmp     #TOK_BYTE
@@ -618,22 +598,17 @@ for_step_var:
         cmp     mc_for_var
         beq     for_not_token_late
         sta     mc_for_step_var
-        lda     #1
-        sta     mc_for_step_is_var
+        inc     mc_for_step_is_var
         bne     for_step_done
 for_step_p1:
         lda     #1
         sta     mc_for_step_val
-        lda     #0
-        sta     mc_for_step_val+1
-        beq     for_step_done
+        bne     for_step_done
 for_step_byte:
         jsr     mc_for_varn0
         beq     for_not_token_late
         sta     mc_for_step_val
-        lda     #0
-        sta     mc_for_step_val+1
-        beq     for_step_done
+        bne     for_step_done
 ; The later lookaheads share a second in-range trampoline.
 for_not_token_late:
         jmp     for_next
@@ -648,17 +623,11 @@ for_step_store:
         sta     mc_for_step_val+1
 for_step_done:
         ; FOR
-        jsr     mc_walk_next
-        beq     for_not_token_late
-        bmi     for_not_token_late
-        lda     mc_w_tok
+        jsr     mc_for_next_token
         cmp     #TOK_FOR
         bne     for_not_token_late
         ; CNJUMP exit label
-        jsr     mc_walk_next
-        beq     for_not_token_late
-        bmi     for_not_token_late
-        lda     mc_w_tok
+        jsr     mc_for_next_token
         cmp     #TOK_CNJUMP
         bne     for_not_token_late
         jsr     mc_for_word0
@@ -673,15 +642,16 @@ for_find_next:
         bmi     for_find_next
         beq     for_not_token_late
         lda     mc_w_tok
+        cmp     #TOK_FOR
+        beq     for_skip_nested
+        cmp     #TOK_FOR_EXIT
+        beq     for_find_exit
+        cmp     #TOK_FOR_NEXT
+        beq     for_have_next
         jsr     mc_for_check_store
         bcs     for_not_token_late
-        lda     mc_w_tok
-        cmp     #TOK_FOR
-        bne     for_not_for
-        jmp     for_skip_nested
-for_not_for:
-        cmp     #TOK_FOR_EXIT
-        bne     for_not_exit
+        jmp     for_find_next
+for_find_exit:
         lda     mc_for_cleanup_count
         cmp     #32
         bcs     for_not_token_late
@@ -693,18 +663,21 @@ for_not_for:
         sta     mc_for_cleanup+1,x
         inc     mc_for_cleanup_count
         jmp     for_find_next
-for_not_exit:
-        cmp     #TOK_FOR_NEXT
-        bne     for_find_next
+for_skip_nested:
+        lda     mc_for_marker
+        adc     #1
+        ldx     mc_for_marker+1
+        bcc     :+
+        inx
+:       jsr     mc_walk_seek
+        jmp     for_loop
 for_have_next:
         lda     mc_w_off
         sta     mc_for_next_off
         lda     mc_w_off+1
         sta     mc_for_next_off+1
         ; CJUMP body label
-        jsr     mc_walk_next
-        bmi     for_next_2
-        lda     mc_w_tok
+        jsr     mc_for_next_token
         cmp     #TOK_CJUMP
         bne     for_next_2
         jsr     mc_for_word0
@@ -766,28 +739,8 @@ for_next_2:
         ; 0) remove RETURN cleanup FOR_EXIT tokens
         lda     mc_for_cleanup_count
         beq     for_no_cleanup
-        sta     mc_for_cleanup_idx
-for_cleanup_del_loop:
-        dec     mc_for_cleanup_idx
-        lda     mc_for_cleanup_idx
-        asl
-        tax
-        sec
-        lda     mc_for_cleanup,x
-        sta     mc_m_start
-        adc     #0
-        sta     mc_m_end
-        lda     mc_for_cleanup+1,x
-        sta     mc_m_start+1
-        adc     #0
-        sta     mc_m_end+1
-        lda     #0
-        sta     mc_m_new_len
-        jsr     mc_apply_rule
-        lda     mc_for_cleanup_idx
-        bne     for_cleanup_del_loop
-        ; adjust offsets of the final FOR_EXIT and FOR_NEXT by the
-        ; number of bytes removed before them
+        ; Adjust the final FOR_EXIT and FOR_NEXT offsets by the number of
+        ; bytes removed before them, then reuse the count as the delete index.
         sec
         lda     mc_for_next_off
         sbc     mc_for_cleanup_count
@@ -802,6 +755,25 @@ for_cleanup_del_loop:
         lda     mc_for_exit_off+1
         sbc     #0
         sta     mc_for_exit_off+1
+for_cleanup_del_loop:
+        dec     mc_for_cleanup_count
+        lda     mc_for_cleanup_count
+        asl
+        tax
+        sec
+        lda     mc_for_cleanup,x
+        sta     mc_m_start
+        adc     #0
+        sta     mc_m_end
+        lda     mc_for_cleanup+1,x
+        sta     mc_m_start+1
+        adc     #0
+        sta     mc_m_end+1
+        lda     #0
+        sta     mc_m_new_len
+        jsr     mc_apply_rule
+        lda     mc_for_cleanup_count
+        bne     for_cleanup_del_loop
 for_no_cleanup:
         ; 1) remove FOR_EXIT
         lda     mc_for_exit_off
