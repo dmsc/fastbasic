@@ -32,9 +32,7 @@
         .export         mc_cstr_start
         .export         mc_heap_page
         .export         mc_data_len
-        .export         mc_data_map_count
         .export         mc_data_copy_len
-        .export         mc_data_orig_len
         .export         mc_reloc_idx
         .export         mc_str_addr
         .export         mc_repl_arg
@@ -88,9 +86,7 @@ mc_final_pass:  .res    1
 mc_cstr_start:  .res    2
 mc_heap_page:   .res    1
 mc_data_len:    .res    2
-mc_data_map_count: .res 1
 mc_data_copy_len: .res  2
-mc_data_orig_len: .res  2
 mc_reloc_idx:   .res    1
 ; Current CSTRING offset in the extracted data area; advanced in IR order.
 mc_str_addr:    .res    2

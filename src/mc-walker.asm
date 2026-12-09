@@ -35,7 +35,7 @@
         .export         mc_walk_first, mc_walk_next, mc_walk_seek, mc_sort_label_order
         .export         mc_order_offset
         .exportzp       mc_w_off, mc_w_ptr, mc_w_tok, mc_w_have
-        .exportzp       mc_w_next, mc_w_label, mc_w_ir_len
+        .exportzp       mc_w_next, mc_w_label, mc_w_ir_len, mc_sort_i
 
         .import         mc_ir_page
         .import         mc_ir_end, mc_target_base
