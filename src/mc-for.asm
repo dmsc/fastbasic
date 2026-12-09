@@ -30,7 +30,7 @@ mc_m_start = end_ptr
         .import         mc_sort_label_order
         .import         mc_ir_end
         .importzp       label_count
-        .importzp       tmp1
+        .importzp       tmp1,tmp3
         .import         mc_ir_page
         .importzp       TOK_0, TOK_1, TOK_BYTE, TOK_NUM
         .importzp       TOK_PUSH, TOK_PUSH_0, TOK_PUSH_1, TOK_PUSH_BYTE
@@ -72,7 +72,6 @@ mc_for_value_tok: .res  1
 mc_for_prefix_len: .res 1
 mc_for_next_off: .res   2
 mc_for_exit_off: .res   2
-mc_for_body_off: .res   2
 mc_for_test_off: .res   2
 mc_for_var:     .res    1
 mc_for_limit_var: .res  1
@@ -94,13 +93,6 @@ mc_for_exit_label: .res 1
 ; A = varn at operand 0 of the current token.
 mc_for_varn0:
         ldy     #1
-        lda     (mc_w_ptr),y
-        rts
-
-; A = varn at operand 1 of the current token (the destination of
-; ADD_VAR_STORE/SUB_VAR_STORE).
-mc_for_varn1:
-        ldy     #2
         lda     (mc_w_ptr),y
         rts
 
@@ -132,19 +124,15 @@ mc_for_check_store:
         beq     mfcs_yes
         jsr     mc_for_is_store0
         beq     mfcs_varn0
+        ldy     #2
         cmp     #TOK_ADD_VAR_STORE
-        beq     mfcs_varn1
+        beq     mfcs_varx
         cmp     #TOK_SUB_VAR_STORE
-        beq     mfcs_varn1
+        beq     mfcs_varx
 mfcs_varn0:
-        jsr     mc_for_varn0
-        ldx     mc_for_limit_is_var
-        beq     mfcs_step
-        cmp     mc_for_limit_var
-        beq     mfcs_yes
-        bne     mfcs_step
-mfcs_varn1:
-        jsr     mc_for_varn1
+        ldy     #1
+mfcs_varx:
+        lda     (mc_w_ptr),y
         ldx     mc_for_limit_is_var
         beq     mfcs_step
         cmp     mc_for_limit_var
@@ -156,9 +144,7 @@ mfcs_step:
         beq     mfcs_yes
 mfcs_no:
         clc
-        rts
 mfcs_yes:
-        sec
         rts
 
 ; Read operand-0 word into XA.
@@ -177,57 +163,49 @@ mc_for_next_token:
         asl                     ; IR_END=0, IR_LABEL=$80 -> Z set
         beq     mfnt_no
         lda     mc_w_tok
+mfnt_ret:
         rts
 mfnt_no:
         pla
         pla
         jmp     for_next
 
-; A = label; carry set and mc_for_body_off = target offset.
+; A = label; carry set and XA = target offset.
 mc_for_label_off:
         cmp     label_count
         bcs     mfl_no
         jsr     mc_label_target_ptr
         ldy     #0
         lda     (tmp1),y
-        sta     mc_for_body_off
+        tax
         iny
         lda     (tmp1),y
-        sta     mc_for_body_off+1
+        sta     tmp3
         iny
         lda     (tmp1),y
         bne     mfl_no
-        lda     mc_for_body_off
-        cmp     mc_w_ir_len
-        lda     mc_for_body_off+1
+        cpx     mc_w_ir_len
+        lda     tmp3
         sbc     mc_w_ir_len+1
-        bcc     mfcs_yes
+        bcs     mfl_no
+        lda     tmp3
+        rts
 mfl_no:
-        clc
-        rts
+        pla
+        pla
+        jmp     for_next
 
-; Set target A to offset mc_for_body_off.
-mc_for_set_label:
-        jsr     mc_label_target_ptr
-        ldy     #0
-        lda     mc_for_body_off
-        sta     (tmp1),y
-        iny
-        lda     mc_for_body_off+1
-        sta     (tmp1),y
-        rts
-
-; Build test bytes at mc_new_ir.
+; Build test bytes at mc_new_ir.  Returns the replacement length in A and
+; the byte for mc_new_ir+5 in Y; the caller stores both after the call.
 mc_for_build_test:
         lda     mc_for_step_is_var
         beq     for_test_const_step
         ; VAR_FOR_CMP_V/W step, loop, limit, exit
+        ldy     #TOK_VAR_FOR_CMP_W
         lda     mc_for_limit_is_var
         beq     :+
-        lda     #TOK_VAR_FOR_CMP_V
-        bne     :++
-:       lda     #TOK_VAR_FOR_CMP_W
-:       sta     mc_new_ir
+        ldy     #TOK_VAR_FOR_CMP_V
+:       sty     mc_new_ir
         lda     mc_for_step_var
         sta     mc_new_ir+1
         lda     mc_for_var
@@ -238,22 +216,12 @@ mc_for_build_test:
         sta     mc_new_ir+3
         lda     mc_for_exit_label
         sta     mc_new_ir+4
-        lda     #0
-        sta     mc_new_ir+5
+        ldy     #0
         lda     #6
-        sta     mc_m_new_len
         rts
 :       lda     mc_for_limit
-        sta     mc_new_ir+3
-        lda     mc_for_limit+1
-        sta     mc_new_ir+4
-        lda     mc_for_exit_label
-        sta     mc_new_ir+5
-        lda     #0
-        sta     mc_new_ir+6
-        lda     #7
-        sta     mc_m_new_len
-        rts
+        ldy     mc_for_limit+1
+        jmp     for_test_x7
 for_test_const_step:
         lda     #TOK_VAR_LOAD
         sta     mc_new_ir
@@ -270,15 +238,14 @@ for_test_const_step:
         lda     cmp_tab_v,x
         sta     mc_new_ir+2
         lda     mc_for_limit_var
+        ldy     cmp_tab_2,x
+for_test_x7:
         sta     mc_new_ir+3
-        lda     cmp_tab_2,x
-        sta     mc_new_ir+4
-        lda     mc_for_exit_label
-        sta     mc_new_ir+5
+        sty     mc_new_ir+4
+        ldy     mc_for_exit_label
         lda     #0
         sta     mc_new_ir+6
         lda     #7
-        sta     mc_m_new_len
         rts
 for_test_word:
         lda     cmp_tab_1,x
@@ -287,14 +254,12 @@ for_test_word:
         sta     mc_new_ir+3
         lda     mc_for_limit+1
         sta     mc_new_ir+4
-        lda     cmp_tab_2,x
-        sta     mc_new_ir+5
+        ldy     cmp_tab_2,x
         lda     mc_for_exit_label
         sta     mc_new_ir+6
         lda     #0
         sta     mc_new_ir+7
         lda     #8
-        sta     mc_m_new_len
         rts
 
 cmp_tab_v: .byte TOK_CMP_GT_V, TOK_CMP_LT_V
@@ -442,13 +407,8 @@ for_candidate:
         jsr     mc_for_varn0
         cmp     mc_for_var
         bne     for_next
-        lda     mc_w_off
-        adc     #1
-        sta     mc_for_init_end
-        lda     mc_w_off+1
-        adc     #0
-        sta     mc_for_init_end+1
-        jmp     for_init_done
+        lda     #1
+        bne     for_init_end_add
 for_val_regular:
         lda     #4
         sta     mc_for_prefix_len
@@ -471,14 +431,8 @@ for_val_set:
         jsr     mc_for_varn0
         cmp     mc_for_var
         bne     for_init_complex_ready
-        clc
-        lda     mc_w_off
-        adc     #2
-        sta     mc_for_init_end
-        lda     mc_w_off+1
-        adc     #0
-        sta     mc_for_init_end+1
-        jmp     for_init_done
+        lda     #1
+        bne     for_init_end_add
 
 ; Long-branch target for the early non-token lookaheads.
 for_not_token:
@@ -505,32 +459,28 @@ for_init_complex_loop:
         jsr     mc_walk_next
         bpl     for_init_complex_loop
         bmi     for_not_token   ; always: only LABEL reaches here
-for_init_store:
-        jsr     mc_for_varn0
-        cmp     mc_for_var
-        bne     for_init_complex_next
-        lda     mc_w_off
-        adc     #1
-        sta     mc_for_init_end
-        lda     mc_w_off+1
-        adc     #0
-        sta     mc_for_init_end+1
-        jmp     for_init_done
-for_init_addsub:
-        jsr     mc_for_varn1
-        cmp     mc_for_var
-        bne     for_init_complex_next
-        lda     mc_w_off
-        adc     #2
-        sta     mc_for_init_end
-        lda     mc_w_off+1
-        adc     #0
-        sta     mc_for_init_end+1
-        jmp     for_init_done
 for_init_complex_next:
         jsr     mc_walk_next
         bpl     for_init_complex_loop
         bmi     for_not_token   ; always: only LABEL reaches here
+for_init_store:
+        jsr     mc_for_varn0
+        cmp     mc_for_var
+        bne     for_init_complex_next
+        lda     #1
+        bne     for_init_end_add
+for_init_addsub:
+        ldy     #2
+        lda     (mc_w_ptr),y
+        cmp     mc_for_var
+        bne     for_init_complex_next
+        tya
+for_init_end_add:
+        adc     mc_w_off
+        sta     mc_for_init_end
+        lda     mc_w_off+1
+        adc     #0
+        sta     mc_for_init_end+1
 for_init_done:
         ; constant or variable limit
         jsr     mc_for_next_token
@@ -632,7 +582,7 @@ for_step_done:
         bne     for_not_token_late
         jsr     mc_for_word0
         stx     mc_for_exit_label
-        cmp     #0
+        ;cmp     #0     ; Z already from the call
         bne     for_not_token_late
         ; Find the matching FOR_NEXT.  Nested loops are handled inside-out:
         ; skip this outer candidate and let a later pass rewrite the inner
@@ -671,6 +621,10 @@ for_skip_nested:
         inx
 :       jsr     mc_walk_seek
         jmp     for_loop
+
+for_next_2:
+        jmp     for_next
+
 for_have_next:
         lda     mc_w_off
         sta     mc_for_next_off
@@ -682,7 +636,7 @@ for_have_next:
         bne     for_next_2
         jsr     mc_for_word0
         stx     mc_for_body_label
-        cmp     #0
+        ;cmp     #0     ; Z already from the call
         bne     for_next_2
         ; skip optional labels to the FOR_EXIT
 for_skip_exit_labels:
@@ -699,28 +653,17 @@ for_skip_exit_labels:
         ; resolve body/exit offsets
         lda     mc_for_body_label
         jsr     mc_for_label_off
-        bcc     for_next_2
-        lda     mc_for_body_off
-        sta     mc_for_test_off
-        lda     mc_for_body_off+1
+        stx     mc_for_test_off
         sta     mc_for_test_off+1
         ; body must be after init_end and before next
-        lda     mc_for_test_off
-        cmp     mc_for_init_end
-        lda     mc_for_test_off+1
+        cpx     mc_for_init_end
         sbc     mc_for_init_end+1
-        bcs     :+
-for_next_2:
-        jmp     for_next
-:
+        bcc     for_next_2
         ; exit label offset
         lda     mc_for_exit_label
         jsr     mc_for_label_off
-        bcc     for_next_2
         ; exit must be after next
-        lda     mc_for_body_off
-        cmp     mc_for_next_off
-        lda     mc_for_body_off+1
+        cpx     mc_for_next_off
         sbc     mc_for_next_off+1
         bcc     for_next_2
         ; header length = test_off - init_end, 1..31
@@ -811,14 +754,19 @@ for_no_cleanup:
         lda     mc_for_test_off+1
         sta     mc_m_end+1
         jsr     mc_for_build_test
+        sty     mc_new_ir+5
+        sta     mc_m_new_len
         jsr     mc_apply_rule
         ; 3b) body label points at the test start
-        lda     mc_for_init_end
-        sta     mc_for_body_off
-        lda     mc_for_init_end+1
-        sta     mc_for_body_off+1
         lda     mc_for_body_label
-        jsr     mc_for_set_label
+        jsr     mc_label_target_ptr
+        ldy     #0
+        lda     mc_for_init_end
+        sta     (tmp1),y
+        iny
+        lda     mc_for_init_end+1
+        sta     (tmp1),y
+
         ; 4) convert init push to value token.  The value token is always
         ; immediately after FOR_VAR and its two-byte VAR_ADDR operand.
         lda     mc_for_value_tok
