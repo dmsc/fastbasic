@@ -51,16 +51,16 @@ mc_data_scan:
         sta     tmp2
         iny
         lda     (mc_w_ptr),y
-        sta     tmp3
+        sta     tmp2+1
         ; Valid DATA lengths are below 256 pages; $FFxx is the code marker.
         cmp     #$FF
         beq     mc_data_scan_next
         ldx     mc_data_map_count
         cpx     #64
-        bcs     mc_data_overflow
+        bcs     mc_jmp_overflow
         ; Record the original source block start (relocation values use it)
         ; and its final output address.
-        clc
+        ; C is clear from the CPX #64 above.
         lda     mc_w_ptr
         adc     #3
         sta     move_source
@@ -82,7 +82,7 @@ mc_data_scan:
         ; Staging destination = CODE + mc_data_len.  The old length is no
         ; longer needed, so advance it before the copy.
         jsr     mc_data_dest_advance
-        bcs     mc_data_overflow
+        bcs     mc_jmp_overflow
 
         ; Move any DATA address words that live inside this block, then copy
         ; the block.
@@ -93,13 +93,11 @@ mc_data_scan_next:
         jmp     mc_data_scan
 mc_data_scan_done:
         rts
-mc_data_overflow:
-        jmp     mc_err_too_large
 
 ; Move relocation locations that point inside the current DATA block, then
 ; fall through to copy the block.
 ; Input: move_source/move_dest = block source/destination,
-;        tmp2/tmp3 = block length.
+;        tmp2/tmp2+1 = block length.
 mc_adjust_reloc_block:
         ldy     mc_num_reloc_labels
         beq     mc_copy_data
@@ -109,20 +107,18 @@ adj_reloc_loop:
         sec
         lda     mc_reloc_label_lo,y
         sbc     move_source
-        sta     tmp1
+        tax                     ; diff low; the map index is dead here
         lda     mc_reloc_label_hi,y
         sbc     move_source+1
         sta     tmp1+1
         bcc     adj_reloc_next
         ; diff < length means it is inside the block.
-        lda     tmp1
-        cmp     tmp2
-        lda     tmp1+1
-        sbc     tmp3
+        cpx     tmp2
+        sbc     tmp2+1
         bcs     adj_reloc_next
         ; label = destination + diff; the failed compare left carry clear.
-        lda     move_dest
-        adc     tmp1
+        txa
+        adc     move_dest
         sta     mc_reloc_label_lo,y
         lda     move_dest+1
         adc     tmp1+1
@@ -132,14 +128,17 @@ adj_reloc_next:
         bpl     adj_reloc_loop
 
 ; Copy disjoint DATA/CSTRING bytes from the IR heap to the lower BSS buffer.
-; Input: tmp2/tmp3 = length.
+; Input: tmp2/tmp2+1 = length.
 mc_copy_data:
         lda     tmp2
-        ldx     tmp3
+        ldx     tmp2+1
         jmp     move_dwn
 
+mc_jmp_overflow:
+        jmp     mc_err_too_large
+
 ; Set move_dest to the staging address for the current mc_data_len, then
-; advance mc_data_len by tmp2/tmp3.  Returns carry set when the new end reaches
+; advance mc_data_len by tmp2/tmp2+1.  Returns carry set when the new end reaches
 ; the output limit below the heap scratch tables.  The length is dead on
 ; overflow, so it is committed before the check.
 mc_data_dest_advance:
@@ -154,12 +153,11 @@ mc_data_dest_advance:
         lda     mc_data_len
         adc     tmp2
         sta     mc_data_len
+        tax                     ; new low; callers do not keep X
         lda     mc_data_len+1
-        adc     tmp3
+        adc     tmp2+1
         sta     mc_data_len+1
-        lda     mc_data_len
-        cmp     mc_out_max
-        lda     mc_data_len+1
+        cpx     mc_out_max
         sbc     mc_out_max+1
         rts
 
@@ -174,7 +172,7 @@ mc_extract_cstrings:
         sta     mc_str_addr+1
         jsr     mc_walk_first
 mc_cstr_scan:
-        beq     mc_cstr_scan_done
+        beq     mc_data_scan_done
         bmi     mc_cstr_scan_next
         lda     mc_w_tok
         cmp     #TOK_CSTRING
@@ -182,15 +180,14 @@ mc_cstr_scan:
         ; Copy [length][bytes] from the IR to the data buffer.
         ldy     #1
         lda     (mc_w_ptr),y
-        clc
-        adc     #1
         sta     tmp2
-        lda     #0
-        adc     #0
-        sta     tmp3
-        clc
+        inc     tmp2
+        beq     :+
+        dey
+:       sty     tmp2+1
+        ; C is set from the successful CMP #TOK_CSTRING above.
         lda     mc_w_ptr
-        adc     #1
+        adc     #0
         sta     move_source
         lda     mc_w_ptr+1
         adc     #0
@@ -199,15 +196,11 @@ mc_cstr_scan:
         ; Destination uses the old length.  Then advance it and check that all
         ; output stays below the heap scratch tables.
         jsr     mc_data_dest_advance
-        bcs     mc_cstr_overflow
+        bcs     mc_jmp_overflow
         jsr     mc_copy_data
 mc_cstr_scan_next:
         jsr     mc_walk_next
         jmp     mc_cstr_scan
-mc_cstr_scan_done:
-        rts
-mc_cstr_overflow:
-        jmp     mc_err_too_large
 
 ; Convert every recorded DATA address word to its final output address.
 mc_patch_data:

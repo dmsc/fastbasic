@@ -25,7 +25,7 @@
         .import         mc_final_pass
         .import         mc_cstr_start
         .import         mc_heap_page
-        .import         mc_data_len
+        .importzp       mc_data_len
         .import         mc_data_copy_len
         .import         mc_str_addr
         .import         mc_repl_arg

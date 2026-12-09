@@ -22,7 +22,7 @@
         .export         mc_patch
         .export         mc_label_order_count
         .export         mc_global_labels
-        .exportzp       mc_code_ptr
+        .exportzp       mc_code_ptr, mc_data_len
         .export         mc_code_base
         .export         mc_code_end
         .export         mc_out_max
@@ -31,7 +31,6 @@
         .export         mc_final_pass
         .export         mc_cstr_start
         .export         mc_heap_page
-        .export         mc_data_len
         .export         mc_data_copy_len
         .export         mc_str_addr
         .export         mc_repl_arg
@@ -84,7 +83,6 @@ mc_ir_delta_pages: .res 1
 mc_final_pass:  .res    1
 mc_cstr_start:  .res    2
 mc_heap_page:   .res    1
-mc_data_len:    .res    2
 mc_data_copy_len: .res  2
 ; Current CSTRING offset in the extracted data area; advanced in IR order.
 mc_str_addr:    .res    2
@@ -94,5 +92,7 @@ mc_usr_fix_lo:  .res    1
 mc_usr_fix_hi:  .res    1
 
 ; mc_code_ptr is the staging pointer; mc_code_base is the final load address.
-        .importzp       saddr
+        .importzp       saddr, mem_end
 mc_code_ptr = saddr
+; DATA length is live only after label conversion, when mem_end is dead.
+mc_data_len = mem_end
