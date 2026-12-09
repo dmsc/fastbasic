@@ -27,7 +27,6 @@
         .import         mc_heap_page
         .import         mc_data_len
         .import         mc_data_copy_len
-        .import         mc_reloc_idx
         .import         mc_str_addr
         .import         mc_repl_arg
         .import         mc_err_kind
