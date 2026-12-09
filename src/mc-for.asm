@@ -56,6 +56,8 @@ mc_m_start = end_ptr
 
 ; The FOR pass runs after peephole, so the matcher operand pointer is free.
 mc_for_init_end = mc_m_op
+; The label helper uses tmp3, but its high half is free here.
+mc_for_var = tmp3+1
 
         .segment        "MCSCRATCH_FOR"
 mc_for_marker:  .res    2
@@ -73,7 +75,6 @@ mc_for_prefix_len: .res 1
 mc_for_next_off: .res   2
 mc_for_exit_off: .res   2
 mc_for_test_off: .res   2
-mc_for_var:     .res    1
 mc_for_limit_var: .res  1
 mc_for_step_var: .res   1
 mc_for_cleanup: .res    64
@@ -232,13 +233,13 @@ for_test_const_step:
         lda     #0
         rol                     ; carry -> 1/0
         tax
+        ldy     cmp_tab_2,x
         lda     mc_for_limit_is_var
         beq     for_test_word
         ; CMP_xx_V limitvar
         lda     cmp_tab_v,x
         sta     mc_new_ir+2
         lda     mc_for_limit_var
-        ldy     cmp_tab_2,x
 for_test_x7:
         sta     mc_new_ir+3
         sty     mc_new_ir+4
@@ -254,7 +255,6 @@ for_test_word:
         sta     mc_new_ir+3
         lda     mc_for_limit+1
         sta     mc_new_ir+4
-        ldy     cmp_tab_2,x
         lda     mc_for_exit_label
         sta     mc_new_ir+6
         lda     #0
@@ -279,32 +279,21 @@ mc_for_build_next:
         lda     mc_for_var
         sta     mc_new_ir+3
         sta     mc_new_ir+4
-        lda     #5
-        bne     for_next_jump   ; always: A != 0
+        ldx     #5
+        bne     for_next_jump   ; always: X != 0
 for_next_const_step:
         lda     mc_for_step_val
         cmp     #1
         bne     :+
+        ldy     #TOK_INCVAR
         lda     mc_for_step_val+1
-        bne     :+
-        lda     #TOK_INCVAR
-        sta     mc_new_ir
-        lda     mc_for_var
-        sta     mc_new_ir+1
-        lda     #2
-        bne     for_next_jump   ; always: A != 0
+        beq     for_next_incdec
 :       lda     mc_for_step_val
         cmp     #$FF
         bne     :+
         lda     mc_for_step_val+1
         cmp     #$FF
-        bne     :+
-        lda     #TOK_DECVAR
-        sta     mc_new_ir
-        lda     mc_for_var
-        sta     mc_new_ir+1
-        lda     #2
-        bne     for_next_jump   ; always: A != 0
+        beq     for_next_dec
 :       lda     #TOK_NUM
         sta     mc_new_ir
         lda     mc_for_step_val
@@ -316,9 +305,16 @@ for_next_const_step:
         lda     mc_for_var
         sta     mc_new_ir+4
         sta     mc_new_ir+5
-        lda     #6
+        ldx     #6
+        bne     for_next_jump
+for_next_dec:
+        ldy     #TOK_DECVAR
+for_next_incdec:
+        sty     mc_new_ir
+        lda     mc_for_var
+        sta     mc_new_ir+1
+        ldx     #2
 for_next_jump:
-        tax
         lda     #TOK_JUMP
         sta     mc_new_ir,x
         inx
@@ -552,11 +548,11 @@ for_step_var:
         bne     for_step_done
 for_step_p1:
         lda     #1
-        sta     mc_for_step_val
-        bne     for_step_done
+        bne     for_step_store_low
 for_step_byte:
         jsr     mc_for_varn0
         beq     for_not_token_late
+for_step_store_low:
         sta     mc_for_step_val
         bne     for_step_done
 ; The later lookaheads share a second in-range trampoline.
