@@ -1,11 +1,12 @@
 ; Verify the generated MC rule table structure.
 ;
-; Each token points to a bucket of length-prefixed rules ending in a zero
-; sentinel.  Walking every bucket must visit exactly mc_rule_count rules.
-; This catches broken bucket pointers, lengths and missing sentinels.
+; Each token bucket is a three-byte entry: token, rule pointer low, rule
+; pointer high.  The following bucket entry (or the final sentinel) gives the
+; end of the current bucket's rules.  Walking every bucket must visit exactly
+; mc_rule_count rules.  This catches broken bucket pointers and lengths.
 
-        .import         mc_rules_by_tok_lo, mc_rules_by_tok_hi
-        .importzp       mc_rule_count, mc_first_limit, tmp1
+        .import         mc_rule_buckets
+        .importzp       mc_rule_count, mc_rule_bucket_count, tmp1, tmp2
         .include        "mc-unit.inc"
 
         .segment "BSS"
@@ -19,18 +20,25 @@ mc_test_start:
         sta     rule_count
 
         ldx     #0
-token_loop:
-        cpx     #mc_first_limit
+bucket_loop:
+        cpx     #mc_rule_bucket_count * 3
         bcs     done
-        lda     mc_rules_by_tok_hi,x
-        beq     next_token
-        sta     tmp1+1
-        lda     mc_rules_by_tok_lo,x
+        lda     mc_rule_buckets+1,x
         sta     tmp1
+        lda     mc_rule_buckets+2,x
+        sta     tmp1+1
+        lda     mc_rule_buckets+4,x
+        sta     tmp2
+        lda     mc_rule_buckets+5,x
+        sta     tmp2+1
 rule_loop:
+        lda     tmp1
+        cmp     tmp2
+        lda     tmp1+1
+        sbc     tmp2+1
+        bcs     next_bucket
         ldy     #0
         lda     (tmp1),y
-        beq     next_token
         inc     rule_count
         and     #$1F
         clc
@@ -42,9 +50,11 @@ rule_loop:
         bne     rule_loop
         inc     tmp1+1
         jmp     rule_loop
-next_token:
+next_bucket:
         inx
-        jmp     token_loop
+        inx
+        inx
+        jmp     bucket_loop
 done:
         lda     rule_count
         cmp     #mc_rule_count

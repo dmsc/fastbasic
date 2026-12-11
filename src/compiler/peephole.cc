@@ -1174,6 +1174,40 @@ std::string hex_bytes(const std::vector<int> &bytes)
     return out.str();
 }
 
+// Native pattern opcodes.  Capture operators with a compact group encode
+// their slot in the low three bits; the groups are eight bytes apart.
+enum
+{
+    MC_MATCH_END = 192,
+    MC_MATCH_C,
+    MC_MATCH_B,
+    MC_MATCH_B_ANY,
+    MC_MATCH_L,
+    MC_MATCH_L_MARK,
+    MC_MATCH_S,
+    MC_MATCH_SPAN,
+    MC_MATCH_V0,
+    MC_MATCH_W0 = MC_MATCH_V0 + 8,
+    MC_MATCH_L0 = MC_MATCH_W0 + 8
+};
+
+// Append a capture operator and its slot.  MATCH_V/MATCH_W always have
+// slots below eight; MATCH_L only compacts the slots used by the rules.
+static void mc_append_capture_op(std::vector<int> &out, char kind, int slot)
+{
+    if(kind == 'v')
+        out.push_back(MC_MATCH_V0 + slot);
+    else if(kind == 'w')
+        out.push_back(MC_MATCH_W0 + slot);
+    else if(slot < 3)
+        out.push_back(MC_MATCH_L0 + slot);
+    else
+    {
+        out.push_back(MC_MATCH_L);
+        out.push_back(slot);
+    }
+}
+
 bool capture_is_operand(char kind, char cap)
 {
     if(cap == 'a')
@@ -1316,18 +1350,23 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
                 case 't':
                     pattern_bytes.push_back(token_ids[i.value]);
                     break;
-                case 'w': pattern_bytes.push_back(193); break;
-                case 'W': pattern_bytes.push_back(194); break;
-                case 'c': pattern_bytes.push_back(195); break;
-                case 'b': pattern_bytes.push_back(196); break;
-                case 'B': pattern_bytes.push_back(197); break;
-                case 'v': pattern_bytes.push_back(198); break;
-                case 'l': pattern_bytes.push_back(199); break;
-                case 'L': pattern_bytes.push_back(200); break;
-                case 's': pattern_bytes.push_back(201); break;
-                case 'a': pattern_bytes.push_back(202); break;
+                case 'w':
+                case 'W':
+                    mc_append_capture_op(pattern_bytes, 'w', slots[i.name]);
+                    continue;
+                case 'c': pattern_bytes.push_back(MC_MATCH_C); break;
+                case 'b': pattern_bytes.push_back(MC_MATCH_B); break;
+                case 'B': pattern_bytes.push_back(MC_MATCH_B_ANY); break;
+                case 'v':
+                    mc_append_capture_op(pattern_bytes, 'v', slots[i.name]);
+                    continue;
+                case 'l':
+                    mc_append_capture_op(pattern_bytes, 'l', slots[i.name]);
+                    continue;
+                case 'L': pattern_bytes.push_back(MC_MATCH_L_MARK); break;
+                case 's': pattern_bytes.push_back(MC_MATCH_S); break;
                 case 'e':
-                    pattern_bytes.push_back(203);
+                    pattern_bytes.push_back(MC_MATCH_SPAN);
                     pattern_bytes.push_back(token_ids[i.value]);
                     break;
                 default:
@@ -1336,7 +1375,7 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
                 if(i.type != 't')
                     pattern_bytes.push_back(slots[i.name]);
             }
-            pattern_bytes.push_back(192); // MATCH_END
+            pattern_bytes.push_back(MC_MATCH_END);
 
             std::vector<int> replacement_bytes;
             if(!has_action)
@@ -1494,40 +1533,39 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
         for(auto label : imported)
             out << ".import " << label << "\n";
     }
+    std::vector<std::pair<int, int>> buckets;
+    for(int t = 0; t < token_count; t++)
+        if(first_rule[t] >= 0)
+            buckets.push_back({t, first_rule[t]});
+
     out << "mc_rule_count = " << rules.size() << "\n"
         << "mc_phase_count = " << phases.size() << "\n"
-        << "mc_first_limit = " << token_count << "\n";
+        << "mc_rule_bucket_count = " << buckets.size() << "\n";
 
-    out << "mc_rules_by_tok_lo:\n\t.byte ";
-    for(int t = 0; t < token_count; t++)
+    out << "mc_rule_buckets:\n";
+    for(auto &b : buckets)
+        out << "\t.byte " << b.first << ", <mc_rule_" << b.second
+            << ", >mc_rule_" << b.second << "\n";
+    out << "\t.byte 0, <mc_rule_end, >mc_rule_end\n";
+
+    // Page starts into the sorted bucket table, three bytes per entry.
+    int pages = (token_count + 15) / 16;
+    out << "mc_rule_page_start:\n\t.byte ";
+    size_t bucket_pos = 0;
+    for(int p = 0; p <= pages; p++)
     {
-        if(t)
+        while(bucket_pos < buckets.size() &&
+              (buckets[bucket_pos].first >> 4) < p)
+            bucket_pos++;
+        if(p)
             out << ", ";
-        if(first_rule[t] >= 0)
-            out << "<mc_rule_" << first_rule[t];
-        else
-            out << "0";
-    }
-    out << "\nmc_rules_by_tok_hi:\n\t.byte ";
-    for(int t = 0; t < token_count; t++)
-    {
-        if(t)
-            out << ", ";
-        if(first_rule[t] >= 0)
-            out << ">mc_rule_" << first_rule[t];
-        else
-            out << "0";
+        out << (bucket_pos * 3);
     }
     out << "\n";
 
-    int previous_first = -1;
     for(size_t pos = 0; pos < rule_order.size(); pos++)
     {
         auto &r = rules[rule_order[pos]];
-        if(previous_first >= 0 && r.first != previous_first)
-            out << "\t.byte 0\n";
-        previous_first = r.first;
-
         int data_len = (int)r.pattern.size() - 1 +
                        (int)r.replacement.size();
         int total_len = data_len + (r.main ? 0 : 1) +
@@ -1563,11 +1601,10 @@ int dump_mc_rules(const std::string &outfile, const syntax::sm_list &sl)
             out << "\n";
         }
     }
-    if(previous_first >= 0)
-        out << "\t.byte 0\n";
+    out << "mc_rule_end:\n";
 
-    out << ".export mc_rules_by_tok_lo, mc_rules_by_tok_hi\n";
-    out << ".exportzp mc_rule_count, mc_phase_count, mc_first_limit\n";
+    out << ".export mc_rule_buckets, mc_rule_page_start\n";
+    out << ".exportzp mc_rule_count, mc_phase_count, mc_rule_bucket_count\n";
     return 0;
 }
 
@@ -1728,18 +1765,23 @@ int dump_mc_peephole(const std::string &outfile, const syntax::sm_list &sl)
                 case 't':
                     pattern_bytes.push_back(token_ids[i.value]);
                     break;
-                case 'w': pattern_bytes.push_back(193); break;
-                case 'W': pattern_bytes.push_back(194); break;
-                case 'c': pattern_bytes.push_back(195); break;
-                case 'b': pattern_bytes.push_back(196); break;
-                case 'B': pattern_bytes.push_back(197); break;
-                case 'v': pattern_bytes.push_back(198); break;
-                case 'l': pattern_bytes.push_back(199); break;
-                case 'L': pattern_bytes.push_back(200); break;
-                case 's': pattern_bytes.push_back(201); break;
-                case 'a': pattern_bytes.push_back(202); break;
+                case 'w':
+                case 'W':
+                    mc_append_capture_op(pattern_bytes, 'w', slots[i.name]);
+                    continue;
+                case 'c': pattern_bytes.push_back(MC_MATCH_C); break;
+                case 'b': pattern_bytes.push_back(MC_MATCH_B); break;
+                case 'B': pattern_bytes.push_back(MC_MATCH_B_ANY); break;
+                case 'v':
+                    mc_append_capture_op(pattern_bytes, 'v', slots[i.name]);
+                    continue;
+                case 'l':
+                    mc_append_capture_op(pattern_bytes, 'l', slots[i.name]);
+                    continue;
+                case 'L': pattern_bytes.push_back(MC_MATCH_L_MARK); break;
+                case 's': pattern_bytes.push_back(MC_MATCH_S); break;
                 case 'e':
-                    pattern_bytes.push_back(203);
+                    pattern_bytes.push_back(MC_MATCH_SPAN);
                     pattern_bytes.push_back(token_ids[i.value]);
                     break;
                 default:
@@ -1753,7 +1795,7 @@ int dump_mc_peephole(const std::string &outfile, const syntax::sm_list &sl)
                 else if(i.type == 'e')
                     pattern_bytes.push_back(slots[i.name]);
             }
-            pattern_bytes.push_back(192); // MATCH_END
+            pattern_bytes.push_back(MC_MATCH_END);
 
             std::vector<int> replacement_bytes;
             std::ostringstream replacement_text;

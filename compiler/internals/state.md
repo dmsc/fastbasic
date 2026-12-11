@@ -39,6 +39,7 @@ Current native-compiler layout:
 | `RTZP` | `$008A-$009F` | runtime state and aliases |
 | `MCZP` | `$00A0-$00BB` | walker and shared pass state |
 | `IDEZP` | `$00BC-$00D2` | parser state |
+| `MCZP_FOR` | `$00D3` | FOR-pass value token |
 | `ZPEXT` (`MCZP_EXT`) | `$00D4-$00F1` | post-parse state |
 | `ZPEXT2` (`MCZP_EXT2`) | `$00F5-$00FF` | post-parse state |
 
@@ -103,18 +104,20 @@ Only state whose lifetime starts after the parse is safe there.
 | `mc_total_bytes` as `mc_ret_label`, `mc_ret_new` | `MCZP_EXT2` | `H` | Conversion size reused by retarget helpers. |
 | `mc_scan_target` as `mc_main_phase`, `mc_phase` | `MCZP_EXT` | `H` | Conversion scan pointer reused for phase state. |
 | `mc_patch` as `mc_m_span_term`, `mc_m_span_pending`, `mc_group_changed` | `MCZP_EXT` | `H` | Patch cursor reused for span/group state. |
+| `mc_ref_count` as `mc_bucket_end` | MCZP | `H` | Current rule-bucket end pointer during peephole; rebuild-refs reinitializes the word. |
 | `mc_m_end`, `mc_m_new_len` | parser scratch | `C..F` | Replacement span bounds. |
 | `mc_new_ir` | `mc-peep` BSS | `C..F` | Replacement byte buffer. |
 | `mc_m_pat`, `mc_m_rule`, `mc_m_flags`, `mc_m_tmp` | parser scratch | `H` | Matcher state. |
 | `mc_m_last`, `mc_sv_next` | parser scratch | `H` | Walker save/restore state. |
-| `mc_state_color*`, `mc_state_ioch*` | parser scratch | `H` | Statement-local COLOR/IOCH tracking. |
+| `mc_state_color*`, `mc_state_ioch*` | parser scratch | `H` | Statement-local COLOR/IOCH tracking; IOCH is four bytes above COLOR and shares update tails. |
 | Peephole arrays | `mc-peep` BSS | `H` | Capture kind/length and the rewrite buffer. |
 | FOR pass aliases | MCZP/RTZP | `F` | `marker`=`mc_scan_target`, `next_off`=`mc_patch`, `test_off`=`mc_ref_count`, `exit_off`=`mc_sort_i/j`, `exit_label`=`mc_final_pass`. |
 | `mc_cap_lo`, `mc_cap_hi` | `MCZP_EXT` | `H` | Captured operand low/high bytes. |
 | `mc_m_span_start`, `mc_m_span_end`, `mc_m_delta` | `MCZP_EXT2` | `H` | Captured span bounds and rewrite delta. |
 | CP flags/values | `MCSCRATCH_CP` | `C` | 3 x 256 bytes. |
 | SADDR deletion/live stacks | `MCSCRATCH_SADDR` | `S` | 256 + 128 bytes. |
-| FOR cleanup/rewrite state | `MCSCRATCH_FOR` | `F` | 85 bytes. |
+| FOR cleanup/rewrite state | `MCSCRATCH_FOR` | `F` | 71 bytes; `mc_for_value_tok` is in `MCZP_FOR` (`$D3`). |
+| `mc_for_value_tok` | `MCZP_FOR` (`$D3`) | `F` | Init value token saved before the rewrite. |
 
 ## Code generation and output
 
@@ -151,7 +154,7 @@ segments overlapping and rejects a segment that exceeds its area.
 | `MCZP_EXT` `mc_scan_target` | `L` | `mc_main_phase`, `mc_phase` in `H`; FOR `marker` in `F` |
 | `MCZP_EXT` `mc_patch` | `L` | `mc_m_span_term`, `mc_m_span_pending`, `mc_group_changed` in `H`; FOR `next_off` in `F` |
 | MCZP `mc_ref_count` | `H..B` | FOR `test_off` in `F` |
-| `$D4-$F1` (`MCZP_EXT`) | post-parse passes | capture arrays, conversion/layout limits, `mc_scan_target` |
+| `$D4-$F1` (`MCZP_EXT`) | post-parse passes | `mc_mul3_tmp`, capture arrays, conversion/layout limits, `mc_scan_target` |
 | `$F5-$FF` (`MCZP_EXT2`) | post-parse passes | span/delta, conversion size, CSTRING offset, output limit |
 | RTZP `mem_end` | parser memory end in `P`, `L` | `mc_data_len` in `D..G` |
 | RTZP `saddr` | runtime scratch | `mc_code_ptr` in `G`, `X` |

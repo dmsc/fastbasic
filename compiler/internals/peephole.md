@@ -29,8 +29,12 @@ restarts the `mc-pre`..`main` group when it changed.
 ## Rule table format
 
 `build/gen/atari-*/mc-rules.asm` is generated from the host rules.  Rules are
-sorted by their first token.  `mc_rules_by_tok_lo`/`hi` point to one bucket per
-first token; a bucket is a sequence of rules ending in a zero byte.
+sorted by their first token.  `mc_rule_buckets` is a sparse, token-sorted
+table of three-byte entries (token, bucket low, bucket high).  The generated
+`mc_rule_page_start` table maps `token >> 4` to the byte offset of the first
+bucket for that page; the native matcher scans the short per-page list.  A
+bucket's rules end where the next bucket starts; the final sentinel entry
+points at `mc_rule_end`.
 
 Each rule starts with a header byte:
 
@@ -50,8 +54,8 @@ The header is followed by:
 - the replacement bytes, when the rule has no action.
 
 The first pattern token is implicit in the bucket, so it is not repeated in
-the rule body.  `mc_rule_count`, `mc_phase_count`, and `mc_first_limit` are
-generated next to the tables.
+the rule body.  `mc_rule_count`, `mc_phase_count`, and
+`mc_rule_bucket_count` are generated next to the table.
 
 ## Pattern opcodes
 
@@ -59,18 +63,25 @@ Pattern bytes below 192 are literal token IDs.  The rest are:
 
 ```text
 192  MATCH_END
-193  MATCH_W       + slot
-194  MATCH_W_ANY   + slot
-195  MATCH_C       + slot
-196  MATCH_B       + slot
-197  MATCH_B_ANY   + slot
-198  MATCH_V       + slot
-199  MATCH_L       + slot
-200  MATCH_L_MARK  + slot
-201  MATCH_S       + slot
-202  MATCH_ANY     + slot
-203  MATCH_SPAN    + terminator token + slot
+193  MATCH_C       + slot
+194  MATCH_B       + slot
+195  MATCH_B_ANY   + slot
+196  MATCH_L       + slot
+197  MATCH_L_MARK  + slot
+198  MATCH_S       + slot
+199  MATCH_SPAN    + terminator token + slot
+200..207  MATCH_V slot 0..7   (no slot byte)
+208..215  MATCH_W slot 0..7   (no slot byte)
+216..218  MATCH_L slot 0..2   (no slot byte)
 ```
+
+`MATCH_V` and `MATCH_W` are the hottest capture operators, and all their
+slots fit in 0..7, so the generator always emits one compact opcode instead
+of the operator plus slot pair.  `MATCH_L` compacts slots 0..2; other slots
+keep the `MATCH_L` plus slot encoding.  The matcher derives the compact slot
+from the low three table-index bits.  The native generator encodes `%W`
+captures like `%w`.  Rules using `%a` are host-only, so there is no
+`MATCH_ANY` opcode in the native table.
 
 The native matcher has eight capture slots.  `MATCH_SPAN` scans forward to the
 terminator token and rejects a span that is empty or contains a label, END,

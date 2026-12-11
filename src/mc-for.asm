@@ -20,7 +20,7 @@
 
         .export         mc_for_rewrite, mc_for_is_store0, mc_check_tok
         .exportzp       for_saddr_set_tab_off, for_saddr_clear_tab_off
-        .import         mc_apply_rule, mc_label_target_ptr
+        .import         mc_apply_empty, mc_apply_rule, mc_label_target_ptr
         .importzp       mc_m_end, mc_m_new_len
         .import         mc_new_ir
         .importzp       mc_m_op
@@ -67,6 +67,9 @@ mc_for_limit =     mc_code_end
 mc_for_step_val =  mc_label_code
 mc_for_exit_label = mc_final_pass
 
+        .segment        "MCZP_FOR": zeropage
+mc_for_value_tok: .res  1
+
         .segment        "MCSCRATCH_FOR"
 ; Keep this per-candidate state contiguous: candidate setup clears the
 ; whole cleanup_count..cleanup_end range with one loop.  Add any new
@@ -75,7 +78,6 @@ mc_for_cleanup_count: .res 1
 mc_for_limit_is_var: .res 1
 mc_for_step_is_var: .res 1
 mc_for_cleanup_end:
-mc_for_value_tok: .res  1
 mc_for_prefix_len: .res 1
 mc_for_limit_var: .res  1
 mc_for_step_var: .res   1
@@ -188,10 +190,7 @@ mc_for_label_off:
         bcs     mfl_no
         lda     tmp3
         rts
-mfl_no:
-        pla
-        pla
-        jmp     for_next
+mfl_no = mfnt_no
 
 ; Build test bytes at mc_new_ir.  Returns the replacement length in A and
 ; the byte for mc_new_ir+5 in Y; the caller stores both after the call.
@@ -343,15 +342,13 @@ for_cleanup_loop:
         sta     mc_m_start+1
         adc     #0
         sta     mc_m_end+1
-        lda     #0
-        sta     mc_m_new_len
-        jsr     mc_apply_rule
+        jsr     mc_apply_empty
         jmp     for_cleanup_markers
-for_cleanup_done:
-        jmp     mc_sort_label_order
 for_cleanup_next:
         jsr     mc_walk_next
-        jmp     for_cleanup_loop
+        bne     for_cleanup_loop   ; END falls through to the sort
+for_cleanup_done:
+        jmp     mc_sort_label_order
 
 mc_for_rewrite:
 for_scan:
@@ -498,15 +495,6 @@ for_lim_0:
 for_lim_1:
         inc     mc_for_limit
         bne     for_lim_done
-for_lim_byte:
-        jsr     mc_for_varn0
-        sta     mc_for_limit
-        jmp     for_lim_done
-for_lim_word:
-        jsr     mc_for_word0
-        stx     mc_for_limit
-        sta     mc_for_limit+1
-        jmp     for_lim_done
 for_lim_var:
         jsr     mc_for_varn0
         cmp     mc_for_var
@@ -515,6 +503,14 @@ for_lim_var:
         inc     mc_for_limit_is_var
         bne     for_lim_done
 :       jmp     for_next
+for_lim_word:
+        jsr     mc_for_word0
+        stx     mc_for_limit
+        sta     mc_for_limit+1
+        jmp     for_lim_done
+for_lim_byte:
+        jsr     mc_for_varn0
+        sta     mc_for_limit
 for_lim_done:
         ; step push: constant or variable
         jsr     mc_for_next_token
@@ -597,7 +593,7 @@ for_find_next:
         beq     for_have_next
         jsr     mc_for_check_store
         bcs     for_not_token_late
-        jmp     for_find_next
+        bcc     for_find_next   ; carry is clear after the not-taken BCS
 for_find_exit:
         lda     mc_for_cleanup_count
         cmp     #32
@@ -609,7 +605,7 @@ for_find_exit:
         lda     mc_w_off+1
         sta     mc_for_cleanup+1,x
         inc     mc_for_cleanup_count
-        jmp     for_find_next
+        bne     for_find_next   ; the count is at most 32
 for_skip_nested:
         lda     mc_for_marker
         adc     #1
@@ -709,9 +705,7 @@ for_cleanup_del_loop:
         sta     mc_m_start+1
         adc     #0
         sta     mc_m_end+1
-        lda     #0
-        sta     mc_m_new_len
-        jsr     mc_apply_rule
+        jsr     mc_apply_empty
         lda     mc_for_cleanup_count
         bne     for_cleanup_del_loop
 for_no_cleanup:
@@ -725,9 +719,7 @@ for_no_cleanup:
         sta     mc_m_start+1
         adc     #0
         sta     mc_m_end+1
-        lda     #0
-        sta     mc_m_new_len
-        jsr     mc_apply_rule
+        jsr     mc_apply_empty
         ; 2) replace FOR_NEXT+CJUMP+label with update+JUMP
         lda     mc_for_next_off
         sta     mc_m_start
@@ -788,9 +780,7 @@ for_no_value:
         sta     mc_m_start+1
         adc     #0
         sta     mc_m_end+1
-        lda     #0
-        sta     mc_m_new_len
-        jsr     mc_apply_rule
+        jsr     mc_apply_empty
         jsr     mc_sort_label_order
         jmp     for_scan
 .export mc_for_rewrite

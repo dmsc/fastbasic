@@ -19,7 +19,7 @@
 ; MC SADDR save removal.
 
         .export         mc_remove_saddr_saves, mc_saddr_del
-        .import         mc_apply_rule, mc_check_tok
+        .import         mc_apply_empty, mc_check_tok
         .importzp       for_saddr_set_tab_off, for_saddr_clear_tab_off
         .importzp       mc_m_end, mc_m_new_len
         .importzp       end_ptr
@@ -149,9 +149,7 @@ saddr_del_loop:
         sta     mc_m_start+1
         adc     #0
         sta     mc_m_end+1
-        lda     #0
-        sta     mc_m_new_len
-        jsr     mc_apply_rule
+        jsr     mc_apply_empty
         lda     mc_saddr_count
         bne     saddr_del_loop
 saddr_return:

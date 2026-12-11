@@ -18,7 +18,7 @@
         .import         __HEAP_RUN__
         .include        "atari.inc"
         .import         mc_tok_class_get, mc_lay_label, mc_lay_size
-        .import         mc_label_target_ptr
+        .import         mc_label_target_ptr, mc_label_mul3
         .importzp       label_count, var_count, prog_ptr, opos, mem_end
         .importzp       var_buf, label_buf, laddr_buf, bpos, bmax, linenum
         .importzp       TOK_DATA, TOK_CSTRING
@@ -267,25 +267,13 @@ conv_scan:
         bcs     conv_next
 
 conv_target:
-        ; target_ptr = target_base + label * 3
-        lda     #0
-        sta     tmp2+1
+        ; target_ptr = mc_scan_target + label * 3
         lda     tmp3
-
-        asl
-        rol     tmp2+1
+        jsr     mc_label_mul3
         clc
-        adc     tmp3
-        tax
-
-        lda     tmp2+1
-        adc     #0
-        sta     tmp2+1
-        ;clc
-        txa
         adc     mc_scan_target
         sta     tmp2
-        lda     tmp2+1
+        txa
         adc     mc_scan_target+1
         sta     tmp2+1
 
@@ -313,7 +301,7 @@ conv_scan_end:
         lda     move_source+1
         sbc     mem_end+1
         bcs     :+
-        jmp     conv_scan
+        bcc     conv_scan       ; carry is clear after the not-taken BCS
 :
 conv_copy:
         ; Move the converted tables down over the now-unused name tables.
@@ -384,6 +372,8 @@ conv_copy:
 ; tmp2 = target table pointer for label X.  The shared helper uses tmp1,
 ; but callers of this wrapper keep an operand pointer there, so preserve it.
 mc_target_ptr_label:
+        txa
+        pha
         lda     tmp1
         pha
         lda     tmp1+1
@@ -398,6 +388,8 @@ mc_target_ptr_label:
         sta     tmp1+1
         pla
         sta     tmp1
+        pla
+        tax
         rts
 
 ; Advance tmp3 over the IR item at that address.
@@ -469,8 +461,7 @@ find_target_loop:
         cmp     mc_scan_target+1
         bne     find_target_next
         iny
-        lda     (tmp2),y
-        cmp     #0
+        lda     (tmp2),y        ; kind 0 marks a defined target
         bne     find_target_next
         txa
         sec
@@ -505,7 +496,7 @@ rebuild_order_loop:
         inc     mc_label_order_count
 rebuild_order_next:
         inx
-        jmp     rebuild_order_loop
+        bne     rebuild_order_loop ; the label count is below 256
 rebuild_order_done:
         ; The walker consumes targets in offset order, so keep the order
         ; list sorted after every rebuild.  Label numbers themselves stay
