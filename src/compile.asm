@@ -49,9 +49,9 @@ LINENUM=linenum
 RELOC_OFFSET = reloc_addr
 BUF_PTR = buf_ptr
 
-        ; Our BREAK key handler, placed in DATA segment, as it is modified
-        ; during runtime.
-        .data
+        ; Our BREAK key handler, only used by the IDE while compiling.  Keep it
+        ; out of DATA so it is not copied into compiled programs.
+        .code
 break_irq:
         ; Force exit from interpreter - stop at next JUMP
         lda     #$2C    ; BIT abs (skips)
@@ -61,7 +61,6 @@ brkky_save = *+1
         jmp     break_irq
 
         ; Compile current buffer, called from the editor
-        .code
 COMPILE_BUFFER:
 
         ; Buffer end pointer
