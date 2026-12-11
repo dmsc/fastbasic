@@ -239,6 +239,14 @@ an `:` or an `=` to separate the option from the argument.
   The default path is the same as the target path with `syntax` folder at the
   end.
 
+- **-peephole-path**:*path*  
+  Sets the list of paths where the peephole rule files are searched, as a list
+  of folder names separated by `:`.  The selected target file names the rule
+  files, normally `peephole.def`.
+
+  The default path is the same as the target path with `peephole` folder at
+  the end.
+
 - **-keep**  
   Do not remove the intermediate files on compilation.
 

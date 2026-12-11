@@ -110,8 +110,11 @@ these limits:
 4. Run `make` to regenerate the Atari rule tables for `fbc`/`fbci`.
 5. Run `make test`.
 
-The current host handlers are named after the original rule lambdas while the
-DSL is migrated.  Some handlers still assume the capture names used by the
-original rules (for example, `action_neg` expects `%w:x`).  They can be
-consolidated into generic, slot-based handlers later, and a small
-guard-expression language can be added on top of the same loader.
+Most handlers are slot-based, so capture names are local to a rule.  Complex
+handlers still cover span rewrites, POKE address forms, FOR setup, color and
+I/O channel state, string printing, and label retargeting.  New simple
+actions or guards should use the shared slot-based helpers; add a dedicated
+native label only when the transformation needs state or a special rewrite.
+
+Run `make peephole-coverage` to check that every rule is still reached by the
+test suite.
