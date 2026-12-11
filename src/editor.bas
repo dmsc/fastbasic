@@ -725,7 +725,7 @@ PROC InsertNormalKey
       exec InsertChar
       inc column
       inc scrColumn
-      if linLen = column and scrColumn < peek(@@RMARGN)
+      if scrColumn < peek(@@RMARGN) and linLen = column
         poke @DSPFLG, 1
         put key
         poke @DSPFLG, 0

@@ -99,6 +99,9 @@ class asm_emit
     {
         for(auto &ch : str)
         {
+            if((unsigned char)ch >= 0x7A)
+                os << "\t.error \"literal character in reserved parser opcode "
+                      "range\"\n";
             if(ch >= ' ' && ch < 127 && ch != '\'')
                 os << "\t.byte \'" << ch << "\'\n";
             else
@@ -106,12 +109,28 @@ class asm_emit
         }
     }
     void print_return() { os << "\t.byte SM_RET\n"; }
+    void print_return_end() { os << "\t.byte SM_RET_END\n"; }
+    void print_return_ret() { os << "\t.byte SM_RET_RET\n"; }
+    void print_bytes_ret_end(const std::vector<dcode> &data)
+    {
+        auto x = transform_bytes(data);
+        if(!x.size())
+            print_return_end();
+        else
+        {
+            print_bytes_n(x.begin(), x.size() - 1);
+            os << "\t.byte SM_ERET_END, " << x.back() << "\n";
+        }
+    }
     void print_call(std::string sub) { os << "\t.byte SMB_" << sub << "\n"; }
-    void print_line(const std::vector<statemachine::pcode> &pc, int lnum)
+    void print_line(const std::vector<statemachine::pcode> &pc, int lnum,
+                    bool fold_end = false, bool fold_ret_ret = false)
     {
         // os << "\t; " << lnum << "\n";
-        for(const auto &c : pc)
+        for(size_t i = 0; i < pc.size(); i++)
         {
+            const auto &c = pc[i];
+            bool last = fold_end && i + 1 == pc.size();
             switch(c.type)
             {
             case statemachine::pcode::c_literal:
@@ -121,14 +140,22 @@ class asm_emit
                 print_bytes(c.data);
                 break;
             case statemachine::pcode::c_emit_return:
-                print_bytes_ret(c.data);
+                if(last)
+                    print_bytes_ret_end(c.data);
+                else
+                    print_bytes_ret(c.data);
                 break;
             case statemachine::pcode::c_call_ext:
             case statemachine::pcode::c_call_table:
                 print_call(c.str);
                 break;
             case statemachine::pcode::c_return:
-                print_return();
+                if(last)
+                    print_return_end();
+                else if(fold_ret_ret && i + 1 == pc.size())
+                    print_return_ret();
+                else
+                    print_return();
                 break;
             }
         }
@@ -139,9 +166,27 @@ class asm_emit
     void print()
     {
         os << sm.name() << ":\t; " << sm.line_num() << "\n";
-        for(const auto &line : sm.get_code())
-            print_line(line.pc, line.lnum);
-        if(!sm.is_complete())
+        auto &code = sm.get_code();
+        bool fold_end = false;
+        if(!sm.is_complete() && !code.empty() && !code.back().pc.empty())
+        {
+            auto type = code.back().pc.back().type;
+            fold_end = type == statemachine::pcode::c_return ||
+                       type == statemachine::pcode::c_emit_return;
+        }
+        for(size_t i = 0; i < code.size(); i++)
+        {
+            bool ret_ret =
+                i + 1 < code.size() && !code[i].pc.empty() &&
+                code[i].pc.back().type == statemachine::pcode::c_return &&
+                code[i + 1].pc.size() == 1 &&
+                code[i + 1].pc[0].type == statemachine::pcode::c_return;
+            print_line(code[i].pc, code[i].lnum,
+                       fold_end && i + 1 == code.size(), ret_ret);
+            if(ret_ret)
+                i++;
+        }
+        if(!sm.is_complete() && !fold_end)
             os << "\t.byte SM_EXIT\n";
         os << "\n";
     }

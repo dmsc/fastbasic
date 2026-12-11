@@ -129,6 +129,14 @@ SM_EMIT_27=     29
 SM_EMIT_28=     30
 SM_EMIT_N=      SM_EMIT_28 + 1
 
+; Combined terminators: "RET + EXIT", "RET + RET" and "EMIT one byte +
+; RET + EXIT".  These replace common trailing pairs in the generated state
+; tables, saving one byte each.  Values above the largest literal character
+; used in the syntax files.
+SM_RET_END =    $7A
+SM_RET_RET =    $7B
+SM_ERET_END =   $7C
+
         .include "basic.inc"
         .include "basic.asm"
 
@@ -318,6 +326,13 @@ ploop:
         jsr     parser_fetch
 ploop_nofetch:
         bmi     pcall
+        ; Combined RET+EXIT / RET+RET / EMIT+RET+EXIT terminators
+        cmp     #SM_RET_END
+        bcc     ploop_normal
+        cmp     #SM_ERET_END
+        bcc     pexit_ok
+        beq     pemit_ret
+ploop_normal:
         cmp     #SM_EMIT_N
 ploop_tax:
         tax
@@ -384,7 +399,9 @@ pexit_ok:
         inc     bpos
         lda     (bptr), y
         eor     #':'            ; Colon: continue parsing line
-        beq     parse_start
+        bne     :+
+        jmp     parse_start
+:
 
         ; Current syntax file always checks for EOL at the end of parsing,
         ; no need to check here
@@ -408,6 +425,8 @@ matched_dot:
 skip_chars:
         jsr     parser_fetch
         bmi     ploop_nofetch
+        cmp     #SM_RET_END
+        bcs     ploop_nofetch
         cmp     #SM_EMIT_N
         bcs     skip_chars
         bcc     ploop_tax
@@ -447,6 +466,22 @@ ploop_nextline:
 skip_nextline:
         iny
         lda     (pptr),y
+        cmp     #SM_RET_END
+        bcc     skip_normal
+        cmp     #SM_RET_RET
+        beq     skip_ok
+        cmp     #SM_ERET_END+1
+        bcs     skip_normal
+        ; RET_END or ERET_END: no more alternatives, fail this machine.
+skip_fail:
+        pha
+        pha
+        jmp     pexit_err
+skip_ok:
+        pha
+        pha
+        jmp     pexit_ok
+skip_normal:
         cmp     #SM_EMIT_N      ; Note: comparisons sorted for faster skip
         bcs     skip_nextline
         tax
