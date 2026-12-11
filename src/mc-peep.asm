@@ -94,7 +94,7 @@
 
 ; Matcher state.  mc_m_pat is an offset into the current rule block at m_ptr;
 ; mc_m_op is still a full pointer into the IR for operand reads.
-        .zeropage
+        .segment        "MCZP": zeropage
 mc_m_op:        .res    1
 mc_m_op_hi:     .res    1
 

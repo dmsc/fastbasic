@@ -68,7 +68,7 @@
         .import         move_dwn, err_nomem
         .importzp       move_source, move_dest
 
-.zeropage
+        .segment "IDEZP": zeropage
 save_x:  .res 1
 
 mem_start = prog_ptr

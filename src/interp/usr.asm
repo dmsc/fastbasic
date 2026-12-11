@@ -29,14 +29,6 @@
 
         .importzp       next_instruction
 
-.ifdef FB_MC
-        .exportzp       usr_vec
-
-        ; Address of the USR routine, called with JMP (usr_vec).
-        .zeropage
-usr_vec: .res   2
-.endif
-
         .segment        "RUNTIME"
 
 .ifndef FB_MC

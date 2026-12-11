@@ -27,7 +27,8 @@
 ; INPUT string
 ; ------------
 
-        .importzp       next_instruction, COLCRS
+        .importzp       COLCRS
+        .import         next_instruction
         .import         get_key, putc, line_buf
         .export         INPUT_WIDTH
 
@@ -36,6 +37,7 @@
 INPUT_WIDTH:
         .byte   30
 
+        .include "mc.inc"
         .segment        "RUNTIME"
 
 .proc   EXE_INPUT_STR   ; INPUT to string buffer
@@ -79,7 +81,7 @@ ret:
 
         lda     #<line_buf
         ldx     #>line_buf
-        jmp     next_instruction
+        NEXT
 .endproc
 
 trans:

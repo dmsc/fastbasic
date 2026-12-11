@@ -29,11 +29,7 @@
 
 .include "mc.inc"
         .import         get_op_var
-        .importzp       next_instruction
-        .exportzp       saddr
-
-        .zeropage
-saddr:  .res 2
+        .importzp       next_instruction, saddr
 
         .segment        "RUNTIME"
 

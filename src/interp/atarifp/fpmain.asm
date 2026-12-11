@@ -28,21 +28,10 @@
 ; ----------------------------------
 
         .export         fpstk_0, fpstk_1, fpstk_2, fpstk_3, fpstk_4, fpstk_5
-        .exportzp       DEGFLAG, FPSTK_SIZE, fptr
+        .exportzp       FPSTK_SIZE
         .import         stack_end
 
-        ; MC builds use the dedicated MC zero-page gap; normal bytecode FP
-        ; builds retain the default zero-page allocation.
-.ifdef FB_MC
-        .segment "MCZP": zeropage
-.else
-        .zeropage
-.endif
-
-        ; FP stack pointer
-fptr:   .res    1
-        ; DEG/RAD flag
-DEGFLAG:        .res    1
+        ; fptr and DEGFLAG are allocated in the runtime ZP tail (runtime.asm).
 
         ; Floating point stack, 8 * 6 = 48 bytes.
         ; Total stack = 128 bytes

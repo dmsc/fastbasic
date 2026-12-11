@@ -28,9 +28,11 @@
 ; ----------------
 
         .importzp       DINDEX, COLOR, IOERROR, COLCRS, ROWCRS, tmp4
-        .importzp       next_instruction, plot_mask
+        .importzp       plot_mask
+        .import         next_instruction
         .import         plot_rcount, get_pixel_addr, get_text_addr
 
+        .include "mc.inc"
         .segment        "RUNTIME"
 
 .proc   EXE_LOCATE      ; Get's color of pixel at current position
@@ -48,7 +50,7 @@ rol_pix:
         bne     rol_pix
 ok_ret:
         ; X already 0 from loop above
-        jmp     next_instruction
+        NEXT
 .endproc
 
 .proc   locate_text
@@ -66,7 +68,7 @@ conv_ok:
         adc     #$40
         plp
         ror
-        jmp     next_instruction
+        NEXT
 .endproc
 
         .include "deftok.inc"

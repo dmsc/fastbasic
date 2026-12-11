@@ -28,13 +28,14 @@
 ; ------------
 
         .importzp       DINDEX, COLOR, IOERROR, COLCRS, ROWCRS, tmp4
-        .importzp       SAVMSC, next_instruction, tmp1, tmp2, tmp3
+        .importzp       SAVMSC, tmp1, tmp2, tmp3
+        .import         next_instruction
         .import         gr_mask_p, gr_shift_x, gr_mask_s, EXE_PUT
 
         .export         get_pixel_addr, plot_rcount
         .exportzp       plot_mask
 
-        .zeropage
+        .segment        "RTZP": zeropage
 plot_mask:      .res 1
 color_s:.res 1
 colpos = tmp1
@@ -57,6 +58,7 @@ old_err = tmp1 + 1
 
 
 ; TODO: implement line drawing for all graphic modes
+        .include "mc.inc"
         .segment        "RUNTIME"
 
 .proc   EXE_PLOT        ; Plot a point into current position
@@ -73,7 +75,7 @@ do_plot:
         and     (tmp4), y
         ora     color_s
         sta     (tmp4), y
-        jmp     next_instruction
+        NEXT
 .endproc
 
 .proc   EXE_DRAWTO      ; Draw line from last position to current
@@ -246,7 +248,7 @@ no_eol:
         jmp     no_inc_x
 
 end_line:
-        jmp     next_instruction
+        NEXT
 .endproc
 
 
@@ -346,7 +348,7 @@ ret_error:
         pla
         lda     #18
         sta     IOERROR
-        jmp     next_instruction
+        NEXT
 
         .include "deftok.inc"
         deftoken_mc "DRAWTO"

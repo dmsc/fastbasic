@@ -28,17 +28,19 @@
 ; -----------------------------
 
         .export         set_grmode, gr_mask_p, gr_shift_x
-        .importzp       tmp1, move_dest, next_instruction
+        .importzp       tmp1, move_dest
+        .import         next_instruction
         .importzp       DINDEX, COLCRS, ROWCRS, SAVMSC, COLOR
         .import         mem_set_0, MEMTOP, GPRIOR
 
+        .include "mc.inc"
         .segment        "RUNTIME"
         .include        "atari5200.inc"
 
 
 .proc   EXE_GRAPHICS
         jsr     set_grmode
-        jmp     next_instruction
+        NEXT
 .endproc
 
         ; Modes supported:

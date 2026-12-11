@@ -40,10 +40,6 @@
 
 .include "mc.inc"
 
-        .exportzp       saddr
-        .zeropage
-saddr:  .res    2
-
         .segment        "RUNTIME"
 
 ; clear_data stores the variable page here.  MC code reads variables through

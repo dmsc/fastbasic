@@ -308,6 +308,21 @@ The ASM file must export the `ADD_10` (always uppercase) symbol, for example:
 
 You can also export ZP symbols, to import them use `@@name`.
 
+### Free zero-page area
+
+Compiled programs leave the ZP area after the runtime variables free for
+assembly/USR code.  The linker exports `__RTZP_RUN__`/`__RTZP_SIZE__` and
+`__ZP_START__`/`__ZP_SIZE__`, so the first free byte is
+`__RTZP_RUN__ + __RTZP_SIZE__` and the last is
+`__ZP_START__ + __ZP_SIZE__ - 1`.
+
+For the Atari 8-bit targets, the runtime ZP is placed immediately after the
+`INTERP` area.  MC-compiled programs currently leave about 52 bytes;
+bytecode programs leave about 34 bytes, because the interpreter needs more
+runtime ZP.  The exact bounds vary by target and variant; use the linker
+symbols rather than fixed addresses.  Do not use this area in programs that
+also link the IDE/parser.
+
 
 Extending the language
 ----------------------

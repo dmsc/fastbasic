@@ -27,30 +27,34 @@
 ; Parser Memory Areas
 ; -------------------
 
-        .exportzp       prog_ptr, array_ptr, var_buf, var_ptr, mem_end
+        .exportzp       prog_ptr, var_buf, var_ptr, mem_end
         .exportzp       label_buf, label_ptr, laddr_buf, laddr_ptr, end_ptr
 
-        .segment "IDEZP": zeropage
+        ; The parser reuses the runtime ZP tail; these pointers are dead before
+        ; the corresponding runtime variables become live.
+        .importzp       COLOR, array_ptr
 
         ; End of program to parse
-end_ptr:        .res    2
+end_ptr =       COLOR
         ; Pointer to end of program buffer
-prog_ptr:       .res    2
+prog_ptr =      COLOR+2
         ; Pointers to start / end of variable name table
-var_buf:        .res    2
-var_ptr=        label_buf
+var_buf =       COLOR+4
+var_ptr =       label_buf
         ; Pointers to start / end of labels name table
-label_buf:      .res    2
-label_ptr=      laddr_buf
+label_buf =     COLOR+6
+label_ptr =     laddr_buf
         ; Pointers to start / end of labels address table
-laddr_buf:      .res    2
-laddr_ptr=      mem_end
+laddr_buf =     COLOR+8
+laddr_ptr =     mem_end
         ; End of parser memory
-mem_end:        .res    2
+mem_end =       array_ptr
 
-        ; Share this to BASIC runtime, to use less ZP memory
-        .exportzp       BASIC_TOP
-array_ptr=      laddr_buf
-BASIC_TOP= array_ptr
+; Assert that our variable are properly aligned
+.assert prog_ptr  = end_ptr + 2,   lderror, "runtime ZP tail order"
+.assert var_buf   = prog_ptr + 2,  lderror, "runtime ZP tail order"
+.assert label_buf = var_buf + 2,   lderror, "runtime ZP tail order"
+.assert laddr_buf = label_buf + 2, lderror, "runtime ZP tail order"
+.assert mem_end   = laddr_buf + 2, lderror, "runtime ZP tail order"
 
 ; vi:syntax=asm_ca65

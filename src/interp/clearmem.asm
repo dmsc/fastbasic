@@ -29,10 +29,9 @@
 
         .export         clear_data, alloc_array, mem_set, err_nomem, mem_set_0
         .export         compiled_num_vars, compiled_var_page, CLEAR_DATA
-        .exportzp       saved_cpu_stack
 
         .import         putc, var_page, __HEAP_RUN__, __HEAP_SIZE__
-        .importzp       tmp1, array_ptr, move_dest
+        .importzp       tmp1, array_ptr, move_dest, saved_cpu_stack
 
         .include        "target.inc"
 
@@ -44,11 +43,6 @@ alloc_size=     tmp1
 
         ; Uppercase to export as FastBasic symbol
 CLEAR_DATA = clear_data
-
-        ; ZP location to save the old CPU stack
-        .zeropage
-saved_cpu_stack:
-        .res    1
 
 ;----------------------------------------------------------
 ; Following routines are part of the runtime

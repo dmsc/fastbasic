@@ -32,46 +32,62 @@
         .export         stack_l, stack_h, stack_end
 
         .exportzp       IOCHN, IOERROR, tmp1, tmp2, tmp3, divmod_sign
-        .exportzp       PRINT_COLOR
+        .exportzp       PRINT_COLOR, COLOR, saddr, array_ptr, BASIC_TOP
+        .exportzp       usr_vec, saved_cpu_stack
         .exportzp       move_source, move_dest, move_ins, move_loop
 .ifdef FB_MC
-        .exportzp       sptr, cptr, next_ins_incsp, next_instruction
+        .exportzp       sptr
         .export         compiled_entry_lo, compiled_entry_hi
 .else
         .importzp       sptr, cptr, next_instruction
 .endif
+        .exportzp       fptr, DEGFLAG
 
         ; From clearmem.asm
         .import         clear_data
-        .importzp       saved_cpu_stack
 
         ; From soundoff.asm
         .import         SOUND_OFF
 
         .include        "target.inc"
 
-        .zeropage
-tmp1:   .res    2
-tmp2:   .res    2
-tmp3:   .res    2
+        ; Here we have all the ZP usage for the runtime
+        .segment        "RTZP": zeropage
+
+tmp1:           .res    2
+tmp2:           .res    2
+tmp3:           .res    2
+saved_cpu_stack:.res    1
+IOCHN:          .res    1
+IOERROR:        .res    1
+PRINT_COLOR:    .res    1
+
+        ; Runtime tail used by the compiler parser overlays.  Keep this order:
+        ; the 2-byte pairs are aliased as the parser pointer block.
+COLOR:          .res    1       ; First two should be preserved over parser + MC optimizer
+DEGFLAG:        .res    1
+divmod_sign:    .res    1
+saddr:          .res    2
+usr_vec:        .res    2
+fptr:           .res    1
+rtzp_pad:       .res    2       ; Padding, we need 2 extra ZP locations for the parser
+array_ptr:      .res    2
+BASIC_TOP = array_ptr
+
+        ; With no self-modifying code, we need 2 more ZP locations
 .ifdef NO_SMCODE
         .exportzp       tmp4
-tmp4:   .res    2
-.endif
-divmod_sign:
-        .res    1
-IOCHN:  .res    1
-IOERROR:
-        .res    1
-PRINT_COLOR:
-        .res    1
-.ifdef FB_MC
-        ; MC runtime zero-page state
-sptr:   .res    1
-cptr:   .res    2
+tmp4 = rtzp_pad
 .endif
 
-interpreter_cptr = cptr
+        ; MC needs the stack pointer
+.ifdef FB_MC
+ .ifdef NO_SMCODE
+sptr:           .res    1
+ .else
+sptr = rtzp_pad
+ .endif
+.endif
 
         ; Integer stack, 40 * 2 = 80 bytes
 .define STACK_SIZE      40
@@ -90,15 +106,6 @@ stack_end =     stack_h + STACK_SIZE
 
         ; Code in zero page!
         .segment "INTERP": zeropage
-.ifdef FB_MC
-        ; Compatibility dispatch trampolines for runtime objects that still
-        ; import these names.  Current MC tokens return directly via NEXT.
-next_ins_incsp:
-        inc     sptr
-next_instruction:
-        ldy     sptr
-        rts
-.endif
 
         ; MOVE routine - in ZP to make code smaller at preparing pointers
 .proc   move_loop
@@ -128,6 +135,8 @@ start:
         .export         interpreter_run
         .exportzp       interpreter_cptr
         .export         compiled_code_lo, compiled_code_hi
+interpreter_cptr = cptr
+
         lda     #<bytecode_start
 ::compiled_code_lo = * - 1
         ldx     #>bytecode_start
@@ -169,7 +178,6 @@ interpreter_run:
         sta     0
 
 .ifdef FASTBASIC_FP
-        .importzp       DEGFLAG
         sta     DEGFLAG
 .endif
 
@@ -185,7 +193,7 @@ interpreter_run:
         sty     sptr
 
 .ifdef FASTBASIC_FP
-        .importzp       fptr, FPSTK_SIZE
+        .importzp       FPSTK_SIZE
         lda     #FPSTK_SIZE
         sta     fptr
 .endif
@@ -210,5 +218,15 @@ interpreter_run:
         dec     sptr            ; Note: PUSH_0 depends on return with Z flag not set!
         rts
 .endproc
+
+.ifdef FB_MC
+        ; Compatibility helper for MC runtime objects.  Generated MC code
+        ; returns directly with RTS macros, so this does not belong in ZP.
+        .export         next_ins_incsp
+next_ins_incsp:
+        inc     sptr
+        ldy     sptr
+        rts
+.endif
 
 ; vi:syntax=asm_ca65

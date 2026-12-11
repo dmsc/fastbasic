@@ -28,9 +28,11 @@
 ; ------------------
 
         .import         neg_AX, line_buf
-        .importzp       next_instruction, tmp1
+        .importzp       tmp1
+        .import         next_instruction
 
 
+        .include "mc.inc"
         .segment        "RUNTIME"
 
 
@@ -86,7 +88,7 @@ ok:
         bcc     ret
         inx
 ret:
-        jmp     next_instruction
+        NEXT
 .endproc
 
         .include "deftok.inc"

@@ -28,8 +28,10 @@
 ; ------------------------
 
         .import         neg_AX
-        .importzp       IOERROR, tmp1, tmp2, tmp3, tmp4, next_instruction
+        .importzp       IOERROR, tmp1, tmp2, tmp3, tmp4
+        .import         next_instruction
 
+        .include "mc.inc"
         .segment        "RUNTIME"
 
 .proc   EXE_VAL
@@ -133,7 +135,7 @@ xit_n:  cpy     tmp2+1
         bcc     end
         jsr     neg_AX
 end:
-        jmp     next_instruction
+        NEXT
 .endproc
 
         .include "deftok.inc"
