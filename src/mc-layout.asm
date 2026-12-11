@@ -36,12 +36,9 @@ mc_out_max:     .res    2
 ; between CODE and the moved IR becomes the DATA/CSTRING/code output buffer.
 ; The two pages below the IR hold the label code-offset table.
 mc_move_ir_to_top:
-        lda     mc_tables_end
-        sta     mc_data_copy_len
-        sec
-        lda     mc_tables_end+1
-        sbc     #>__HEAP_RUN__
-        sta     mc_data_copy_len+1
+        lda     #>__HEAP_RUN__
+        sta     mc_ir_page
+        jsr     mc_set_copy_len
         sec
         lda     MEMTOP
         sbc     mc_data_copy_len
@@ -88,6 +85,23 @@ adj_ir_reloc_loop:
 adj_ir_reloc_done:
         ; Adjust:
         ; mc_ir_end, mc_ref_base, mc_label_order_base, mc_tables_end
+        jsr     mc_adjust_ir_high
+        clc
+        rts
+
+; mc_data_copy_len = tables_end - the current IR page.
+mc_set_copy_len:
+        lda     mc_tables_end
+        sta     mc_data_copy_len
+        sec
+        lda     mc_tables_end+1
+        sbc     mc_ir_page
+        sta     mc_data_copy_len+1
+        rts
+
+; Add X to the high byte of each 16-bit word starting at mc_ir_end.  The
+; words are contiguous, so Y steps down by two from the last high byte.
+mc_adjust_ir_high:
         ldy     #6
 :
         clc
@@ -97,7 +111,6 @@ adj_ir_reloc_done:
         dey
         dey
         bpl     :-
-        clc
         rts
 
 ; Configure the label scratch below the current IR page and the maximum
@@ -130,15 +143,9 @@ mc_setup_fail:
 
 ; Move the IR and tables to page A.  Only page-aligned high bytes change.
 ; The relocation list is already consumed by P2, so it is not adjusted.
+; Both callers set mc_data_copy_len to the table block length first.
 mc_move_ir_to_page:
         sta     mc_ir_delta_pages
-
-        lda     mc_tables_end
-        sta     mc_data_copy_len
-        sec
-        lda     mc_tables_end+1
-        sbc     mc_ir_page
-        sta     mc_data_copy_len+1
 
         lda     #0
         sta     move_source
@@ -168,15 +175,7 @@ move_page_cont:
         sec
         sbc     mc_ir_page
         tax
-        ldy     #6
-move_page_up_loop:
-        clc
-        txa
-        adc     mc_ir_end+1,y
-        sta     mc_ir_end+1,y
-        dey
-        dey
-        bpl     move_page_up_loop
+        jsr     mc_adjust_ir_high
         lda     mc_ir_delta_pages
         sta     mc_ir_page
 move_page_done:
@@ -201,12 +200,7 @@ mc_move_ir_to_data_end:
         inc     tmp2
 :
         ; Reject a block that would reach or exceed MEMTOP.
-        lda     mc_tables_end
-        sta     mc_data_copy_len
-        sec
-        lda     mc_tables_end+1
-        sbc     mc_ir_page
-        sta     mc_data_copy_len+1
+        jsr     mc_set_copy_len
         lda     tmp2
         clc
         adc     mc_data_copy_len+1
@@ -221,12 +215,7 @@ mc_move_ir_to_data_end:
 ; Move the IR and tables to the real top of RAM and re-create the scratch
 ; layout used by CSTRING extraction and code generation.
 mc_move_ir_to_top_final:
-        lda     mc_tables_end
-        sta     mc_data_copy_len
-        sec
-        lda     mc_tables_end+1
-        sbc     mc_ir_page
-        sta     mc_data_copy_len+1
+        jsr     mc_set_copy_len
         sec
         lda     MEMTOP
         sbc     mc_data_copy_len

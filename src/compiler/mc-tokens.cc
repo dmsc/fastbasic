@@ -541,6 +541,11 @@ int dump_mc_tokens(const std::string &outfile, const syntax::sm_list &sl)
             classes.push_back(l);
         tok_class[i] = (int)c;
     }
+    if(classes.size() > 16)
+    {
+        std::cerr << "mc-dump-tokens: too many operand layout classes\n";
+        return 1;
+    }
     auto emit_list = [&](const char *name, const std::vector<int> &v) {
         out << "\n" << name << ":\n";
         for(size_t i = 0; i < v.size(); i++)
@@ -554,7 +559,13 @@ int dump_mc_tokens(const std::string &outfile, const syntax::sm_list &sl)
         out << "\n.export " << name << "\n";
     };
     out << "\n.segment \"MCTOK\"";
-    emit_list("mc_tok_class", tok_class);
+    std::vector<int> packed_class;
+    for(size_t i = 0; i < tok_class.size(); i += 2)
+        packed_class.push_back(tok_class[i] |
+                               (i + 1 < tok_class.size()
+                                    ? tok_class[i + 1] << 4
+                                    : 0));
+    emit_list("mc_tok_class_packed", packed_class);
     std::vector<int> col;
     for(int f = 0; f < 5; f++)
     {

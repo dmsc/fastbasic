@@ -17,7 +17,7 @@
 
         .import         __HEAP_RUN__
         .include        "atari.inc"
-        .import         mc_tok_class, mc_lay_label, mc_lay_size
+        .import         mc_tok_class_get, mc_lay_label, mc_lay_size
         .import         mc_label_target_ptr
         .importzp       label_count, var_count, prog_ptr, opos, mem_end
         .importzp       var_buf, label_buf, laddr_buf, bpos, bmax, linenum
@@ -409,7 +409,7 @@ mc_next_item:
         cmp     #TOK_CSTRING
         beq     next_item_string
         tax
-        ldy     mc_tok_class,x
+        jsr     mc_tok_class_get
         lda     mc_lay_size,y
         sta     tmp2
         lda     #0
@@ -534,7 +534,7 @@ add_local_loop:
         ldy     #0
         lda     (tmp3),y
         tax
-        ldy     mc_tok_class,x
+        jsr     mc_tok_class_get
         lda     mc_lay_label,y
         cmp     #$FF
         beq     add_local_next

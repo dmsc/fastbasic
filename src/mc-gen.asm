@@ -86,7 +86,7 @@ mc_gen_init_done:
 ; TOKEN falls through; LABEL takes the long jump to its handler.
 mc_gen_loop:
         bne     :+
-        jmp     mc_gen_done
+        rts                     ; END
 :       bpl     :+
         jmp     mc_gen_label
 :
@@ -205,7 +205,7 @@ mc_gen_float_loop:
         inx
         cpx     #7
         bne     mc_gen_float_loop
-        jmp     mc_gen_next
+        beq     mc_gen_next     ; Z is set after the not-taken BNE
 .endif
 
 ; Emit a 2-byte label address.  Input: A = label number.  Pass 1 writes
@@ -230,9 +230,7 @@ add_fix_final:
         and     tmp2
         cmp     #$FF
         bne     :+
-        lda     #MC_ERR_INTERNAL
-        sta     mc_err_kind
-        rts
+        jmp     mc_gen_bad_token
 :       lda     tmp2
         jmp     mc_emit_code_2
 

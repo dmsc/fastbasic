@@ -101,7 +101,7 @@ mc_data_scan:
         inc     mc_data_map_count
 mc_data_scan_next:
         jsr     mc_walk_next
-        jmp     mc_data_scan
+        bne     mc_data_scan     ; END falls through to the shared return
 mc_data_scan_done:
         rts
 

@@ -85,7 +85,7 @@
         .import         mul_fixup, divmod_fixup
         .importzp       sptr
         .importzp       PRINT_COLOR
-        .import         mc_tok_class, mc_lay_label
+        .import         mc_tok_class_get, mc_lay_label
         .import         mc_rules_by_tok_lo, mc_rules_by_tok_hi
         .import         mc_check_tok
         .importzp       label_count
@@ -314,7 +314,7 @@ mc_rebuild_refs:
         jmp     rebuild_ref_loop
 rebuild_ref_token:
         ldx     mc_w_tok
-        ldy     mc_tok_class,x
+        jsr     mc_tok_class_get
         lda     mc_lay_label,y
         cmp     #$FF
         beq     rebuild_ref_next

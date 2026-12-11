@@ -42,7 +42,8 @@
         .importzp       mc_label_order_base
         .importzp       mc_label_order_count
         .import         mc_label_target_ptr
-        .import         mc_tok_class, mc_lay_size
+        .import         mc_tok_class_packed, mc_lay_size
+        .export         mc_tok_class_get
         .importzp       TOK_DATA, TOK_CSTRING
         .importzp       tmp1, tmp2, tmp3, move_source
 
@@ -73,6 +74,13 @@ mc_walk_first:
         lda     #0
         sta     mc_w_off
         sta     mc_w_off+1
+        jsr     mc_reset_walk
+        jsr     mc_update_ptr
+        jmp     mc_check_labels
+
+; Reset the per-walk cursor fields and cache the current IR length.
+mc_reset_walk:
+        lda     #0
         sta     mc_w_next
         sta     mc_w_have
         lda     mc_ir_end
@@ -81,8 +89,7 @@ mc_walk_first:
         lda     mc_ir_end+1
         sbc     mc_ir_page
         sta     mc_w_ir_len+1
-        jsr     mc_update_ptr
-        jmp     mc_check_labels
+        rts
 
 ;----------------------------------------------------------------------
 ; Sort the label-order list by target offset (insertion sort).
@@ -164,14 +171,7 @@ mc_walk_seek:
         sta     mc_w_off
         stx     mc_w_off+1
         ; Refresh the IR length after a rewrite.  The heap is page aligned.
-        lda     mc_ir_end
-        sta     mc_w_ir_len
-        lda     mc_ir_end+1
-        sec
-        sbc     mc_ir_page
-        sta     mc_w_ir_len+1
-        lda     #0
-        sta     mc_w_next
+        jsr     mc_reset_walk
         lda     mc_label_order_base
         sta     tmp2
         lda     mc_label_order_base+1
@@ -191,12 +191,10 @@ seek_loop:
         sbc     mc_w_off+1
         bcs     seek_ptr
         inc     mc_w_next
-        jmp     seek_loop
+        bne     seek_loop       ; the order count is below 256
 seek_ptr:
         jsr     mc_update_ptr
-        lda     #0
-        sta     mc_w_have
-        beq     mc_check_labels
+        jmp     mc_check_labels
 
 ;----------------------------------------------------------------------
 ; Return the next item.
@@ -213,7 +211,7 @@ mc_walk_next:
         beq     walk_string
 
         tax
-        ldy     mc_tok_class,x
+        jsr     mc_tok_class_get
         lda     mc_lay_size,y
         sta     tmp2
         lda     #0
@@ -304,7 +302,7 @@ mc_label_stale:
         ; Should not happen with an offset-sorted order list; skip it rather
         ; than looping forever.
         inc     mc_w_next
-        jmp     mc_check_labels
+        bne     mc_check_labels ; the order count is below 256
 
 mc_check_end:
         lda     mc_w_off
@@ -327,6 +325,21 @@ walk_end:
 ;----------------------------------------------------------------------
 ; Helpers.  tmp1..tmp3 are scratch.
 ;----------------------------------------------------------------------
+
+; X = token; Y = class.  Classes are packed two per byte in token order.
+mc_tok_class_get:
+        txa
+        lsr
+        tay
+        lda     mc_tok_class_packed,y
+        bcc     :+
+        lsr
+        lsr
+        lsr
+        lsr
+:       and     #$0F
+        tay
+        rts
 
 ; mc_w_ptr = (mc_ir_page << 8) + mc_w_off.
 mc_update_ptr:

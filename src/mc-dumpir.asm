@@ -25,7 +25,7 @@
         .import         mc_dump_i, mc_dump_size, mc_dump_lab
         .include        "mc-walker.inc"
 .ifdef MC_DUMP_IR
-        .import         mc_tok_class, mc_lay_size, mc_lay_label
+        .import         mc_tok_class_get, mc_lay_size, mc_lay_label
 .endif
 .ifdef MC_LABEL_DEBUG
         .import         __HEAP_RUN__
@@ -73,7 +73,7 @@ mc_dump_operands:
         lda     mc_w_ptr+1
         sta     move_source+1
         ldx     mc_w_tok
-        ldy     mc_tok_class,x
+        jsr     mc_tok_class_get
         lda     mc_lay_size,y
         cmp     #$FF
         beq     dump_ops_string

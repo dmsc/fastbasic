@@ -20,7 +20,7 @@
 
         .export         mc_const_prop, mc_cp_is_barrier
         .importzp       mc_ir_end
-        .import         mc_tok_class, mc_lay_label
+        .import         mc_tok_class_get, mc_lay_label
         .import         mc_lay_varn0, mc_lay_varn1, mc_lay_varn2
         .import         mc_apply_rule
         .importzp       mc_m_op, mc_m_op_hi
@@ -147,7 +147,7 @@ mc_cp_is_barrier:
         ; Returns X = token, Y = token class (except for END).
         ldx     mc_w_tok
         beq     cpb_yes             ; END
-        ldy     mc_tok_class,x
+        jsr     mc_tok_class_get
         cpx     #TOK_RET
         bcc     cpb_label
         cpx     #TOK_FOR_EXIT + 1
@@ -225,7 +225,7 @@ cp_scan_token:
         inx
         beq     cp_scan_advance
         jsr     mc_cp_note_bad
-        jmp     cp_scan_advance
+        bne     cp_scan_advance ; the class has a varn0 operand, so Y != 0
 cp_scan_read:
 ; A = varn0 offset; remember read-only variables so they can fold to zero.
         jsr     mc_cp_get_varn
@@ -264,7 +264,7 @@ cp_rewrite_loop:
         cpx     #TOK_PUSH_VAR_LOAD
         bne     cp_rewrite_next
 cp_rewrite_read:
-        ldy     mc_tok_class,x
+        jsr     mc_tok_class_get
         lda     mc_lay_varn0,y
         jsr     mc_cp_get_varn  ; X = variable
         bcs     cp_rewrite_next
@@ -303,7 +303,7 @@ cp_rewrite_read:
         tax
         tya
         jsr     mc_walk_seek
-        jmp     cp_rewrite_loop
+        bne     cp_rewrite_loop ; END falls through to the walk/return tail
 cp_rewrite_next:
         jsr     mc_walk_next
         bne     cp_rewrite_loop ; END falls through to cp_rewrite_done

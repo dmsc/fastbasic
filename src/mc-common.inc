@@ -81,7 +81,7 @@
         .import         move_up, move_dwn
 .endif
         .include        "mc-walker.inc"
-        .import         mc_tok_class, mc_lay_size, mc_lay_label
+        .import         mc_lay_size, mc_lay_label
         .import         mc_peep_run, mc_rebuild_refs, mc_remove_unused_labels
         .import         mc_const_prop, mc_remove_saddr_saves
         .import         mc_for_rewrite
