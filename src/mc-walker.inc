@@ -25,7 +25,7 @@
         .global         mc_walk_first, mc_walk_next, mc_walk_seek
         .global         mc_sort_label_order, mc_order_offset
         .globalzp       mc_w_off, mc_w_ptr, mc_w_tok, mc_w_have
-        .globalzp       mc_w_next, mc_w_label, mc_w_ir_len, mc_sort_i
+        .globalzp       mc_w_next, mc_w_label, mc_w_ir_len, mc_sort_i, mc_sort_j
 
 MC_WALKER_INC = 1
 

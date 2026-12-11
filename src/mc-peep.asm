@@ -37,7 +37,7 @@
         .exportzp       mc_cap_lo, mc_cap_hi
         .export         mc_cap_kind
         .export         mc_new_ir
-        .export         mc_label_target_ptr, mc_ret_off
+        .export         mc_label_target_ptr
         .export         mc_add_delta
         .exportzp       mc_m_delta
         .export         match_fail, action_shorten_byte, action_add_num, action_sub_neg, action_poke_byte_const, action_poke_num, action_for_var, action_neg
@@ -54,7 +54,8 @@
         .importzp       mc_label_order_base
         .import         mc_label_order_count
         .import         mc_rebuild_label_order
-        .importzp       mc_tables_end, mc_ref_count
+        .importzp       mc_tables_end, mc_ref_count, mc_code_ptr, mc_final_pass
+        .importzp       mc_total_bytes, mc_scan_target, mc_patch
         .importzp       mc_ref_limit
         .importzp       mc_first_limit
         .importzp       mc_phase_count
@@ -100,11 +101,36 @@
 mc_m_op:        .res    1
 mc_m_op_hi:     .res    1
 
-; The matcher operand pointer is dead once the passes finish.  Code generation
-; reuses the two bytes for the variable heap page and the USR nesting depth.
+; The matcher operand pointer is dead once the passes finish.  Rebuild-refs
+; reuses it as the patch offset; code generation later reuses it for the
+; variable heap page and the USR nesting depth.
         .exportzp       mc_heap_page, mc_usr_depth
+mc_ref_patch =  mc_m_op
 mc_heap_page =  mc_m_op
 mc_usr_depth =  mc_m_op_hi
+
+; The label-order sort scratch is dead between DATA extraction and label
+; cleanup; reuse it for peephole-only counters.
+mc_m_caps =     mc_sort_i
+mc_m_rep_left = mc_sort_j
+; The code-generation staging pointer and pass selector are dead during the
+; analysis passes; peephole reuses them for its own state.
+mc_m_old_end =  mc_code_ptr
+mc_phase_changed = mc_final_pass
+; The label-conversion size is dead after parsing; reuse its word for the
+; retarget helpers during the peephole pass.
+mc_ret_label =  mc_total_bytes
+mc_ret_new =    mc_total_bytes+1
+; The label-conversion scan pointer is dead after parsing; reuse its word for
+; the peephole phase state.
+mc_main_phase = mc_scan_target
+mc_phase =      mc_scan_target+1
+; The label-conversion patch cursor is dead after parsing.  The span
+; terminator and pending flag are phase-disjoint, so they share its low byte;
+; the high byte holds the peephole group-changed flag.
+mc_m_span_term =    mc_patch
+mc_m_span_pending = mc_patch
+mc_group_changed =  mc_patch+1
 
 ; The source reader is finished before matching starts, so its parser buffer
 ; pointer is free to hold the current rule-block base.
@@ -129,24 +155,11 @@ mc_state_ioch_pending = mc_parser_reloc + 1
 mc_sv_next =    mc_parser_laddr
 
         .segment "BSS"
-mc_main_phase:  .res    1
-mc_m_caps:      .res    1
-mc_m_span_term: .res    1
-mc_m_span_pending: .res 1
-mc_m_old_end:   .res    2
-mc_m_rep_left:  .res    1
-mc_ref_patch:   .res    2
-mc_ret_label:   .res    1
-mc_ret_new:     .res    1
-mc_ret_off:     .res    2
 mc_cap_kind:    .res    8
 mc_cap_len:     .res    8
 ; The rewrite contract rejects lengths >= 32; a 31-byte span plus the
 ; three-byte NUM_POKE suffix is the largest temporary replacement.
 mc_new_ir:      .res    34
-mc_phase:       .res    1
-mc_phase_changed: .res  1
-mc_group_changed: .res  1
 
         .segment "MCZP_EXT": zeropage
 mc_cap_lo:      .res    8
@@ -323,13 +336,12 @@ rebuild_ref_token:
         adc     #0
         sta     mc_ref_patch+1
 
-        ; label number = word at mc_w_ptr + 1 + offset
-        sec
-        lda     mc_w_ptr
-        adc     tmp2
+        ; label number = word at the patch offset + IR page
+        clc
+        lda     mc_ref_patch
         sta     tmp1
-        lda     mc_w_ptr+1
-        adc     #0
+        lda     mc_ref_patch+1
+        adc     mc_ir_page
         sta     tmp1+1
 
         ldy     #0
@@ -341,11 +353,11 @@ rebuild_ref_token:
 
         ; destination = ref_base + count * 3
         lda     mc_ref_count
+        asl
         sta     tmp1
         lda     mc_ref_count+1
+        rol
         sta     tmp1+1
-        asl     tmp1
-        rol     tmp1+1
         clc
         lda     tmp1
         adc     mc_ref_count
@@ -411,7 +423,6 @@ unused_ref_loop:
         sta     move_source+1
         lda     (tmp1),y
         jsr     mc_label_target_ptr
-        ldy     #2
         lda     (tmp1),y
         ora     #$80
         sta     (tmp1),y
@@ -489,10 +500,7 @@ action_sub_neg:
         sta     mc_new_ir
         lda     #22
         sta     mc_new_ir+3
-        lda     #4
-        sta     mc_m_new_len
-        sec
-        rts
+        jmp     action_len4_done
 
 ; Append the captured %e span to mc_new_ir.
 action_append_span:
@@ -528,22 +536,21 @@ action_append_span:
         lda     #>mc_new_ir
         adc     #0
         sta     move_dest+1
-        ldy     #0
-action_span_copy:
-        cpy     tmp1
+        ldy     tmp1
         beq     action_span_done
+        dey
+action_span_copy:
         lda     (move_source),y
         sta     (move_dest),y
-        iny
-        ; The accepted span is below 32 bytes, so Y cannot wrap.
-        bne     action_span_copy
-action_span_fail:
-        clc
-        rts
+        dey
+        bpl     action_span_copy
 action_span_done:
         lda     tmp2
         sta     mc_m_new_len
         sec
+        rts
+action_span_fail:
+        clc
         rts
 
 ; NUM x NEG -> NUM -x
@@ -617,8 +624,6 @@ action_comp0:
         ora     mc_cap_hi
         beq     :+
         lda     #1
-        bne     :++
-:       lda     #0
 :       tay
         lda     #0
         jmp     action_num_done
@@ -662,10 +667,7 @@ action_lt_not:
 action_num_cmp:
         lda     #1
         sta     mc_new_ir
-        lda     #4
-        sta     mc_m_new_len
-        sec
-        rts
+        jmp     action_len4_done
 
 action_overflow_bool:
         lda     #1
@@ -798,14 +800,14 @@ action_keep:
         lda     mc_m_start+1
         adc     mc_ir_page
         sta     tmp1+1
-        ldy     #0
-action_keep_loop:
-        cpy     mc_m_new_len
+        ldy     mc_m_new_len
         beq     action_keep_done
+        dey
+action_keep_loop:
         lda     (tmp1),y
         sta     mc_new_ir,y
-        iny
-        bne     action_keep_loop
+        dey
+        bpl     action_keep_loop
 action_keep_done:
         sec
         rts
@@ -815,21 +817,18 @@ action_iochn_call:
         lda     #0
         sta     mc_state_ioch
         sta     mc_state_ioch_pending
-        jmp     action_keep
+        beq     action_keep
 
 ; TOK_NUM x TOK_IOCHN: remember constant channel changes.
 action_iochn_num:
         lda     mc_cap_lo
         cmp     mc_state_ioch
         bne     :+
-        lda     #0
-        sta     mc_m_new_len
-        sec
-        rts
+        jmp     action_zero_len
 :       sta     mc_state_ioch
         lda     #1
         sta     mc_state_ioch_pending
-        jmp     action_keep
+        bne     action_keep
 
 ; TOK_IOCHN: an expression channel change is unknown unless it was just
 ; consumed with a preceding NUM.
@@ -838,10 +837,10 @@ action_iochn:
         beq     :+
         lda     #0
         sta     mc_state_ioch_pending
-        jmp     action_keep
+        beq     action_keep
 :       lda     #$FF
         sta     mc_state_ioch
-        jmp     action_keep
+        bne     action_keep
 
 ; TOK_NUM x TOK_BYTE_POKE PRINT_COLOR in the main phase: drop a redundant
 ; constant color change, otherwise remember it.
@@ -849,6 +848,8 @@ action_main_color_num:
         lda     mc_cap_lo
         cmp     mc_state_color
         bne     :+
+        ; fall through to shared zero-length return
+action_zero_len:
         lda     #0
         sta     mc_m_new_len
         sec
@@ -856,7 +857,7 @@ action_main_color_num:
 :       sta     mc_state_color
         lda     #1
         sta     mc_state_color_pending
-        jmp     action_keep
+        bne     action_keep
 
 ; TOK_BYTE_POKE PRINT_COLOR in the main phase: pending color value is
 ; consumed, otherwise the color becomes unknown.
@@ -865,10 +866,10 @@ action_main_color:
         beq     :+
         lda     #0
         sta     mc_state_color_pending
-        jmp     action_keep
+        beq     action_keep
 :       lda     #$FF
         sta     mc_state_color
-        jmp     action_keep
+        bne     action_keep
 
 ; TOK_NUM x TOK_BYTE_POKE PRINT_COLOR in the print-char phase: remember the
 ; color for following short strings.
@@ -877,7 +878,7 @@ action_print_color_num:
         sta     mc_state_color
         lda     #1
         sta     mc_state_color_pending
-        jmp     action_keep
+        bne     action_keep
 
 ;;; NUM x NUM_POKE a NUM y NUM_POKE b, with equal low bytes: drop NUM y.
 action_num_poke_dedup:
@@ -887,14 +888,12 @@ action_num_poke_dedup:
         lda     mc_m_start+1
         adc     mc_ir_page
         sta     tmp1+1
-        ldy     #0
-:       cpy     #6
-        beq     :+
-        lda     (tmp1),y
+        ldy     #5
+:       lda     (tmp1),y
         sta     mc_new_ir,y
-        iny
-        bne     :-
-:       lda     #TOK_NUM_POKE
+        dey
+        bpl     :-
+        lda     #TOK_NUM_POKE
         sta     mc_new_ir+6
         ldy     #10
         lda     (tmp1),y
@@ -917,6 +916,7 @@ action_str_idx:
         sta     mc_new_ir+2
         lda     #TOK_STR_IDX
         sta     mc_new_ir+3
+action_len4_done:
         lda     #4
         sta     mc_m_new_len
         sec
@@ -968,17 +968,17 @@ mc_retarget_info:
         jsr     mc_label_target_ptr
         ldy     #0
         lda     (tmp1),y
-        sta     mc_ret_off
+        sta     tmp2
         iny
         lda     (tmp1),y
-        sta     mc_ret_off+1
+        sta     tmp2+1
         iny
         lda     (tmp1),y
         bne     retarget_no
         ; Convert the target offset to an absolute pointer, then bound it.
-        lda     mc_ret_off
+        lda     tmp2
         sta     tmp1
-        lda     mc_ret_off+1
+        lda     tmp2+1
         clc
         adc     mc_ir_page
         sta     tmp1+1
@@ -1019,10 +1019,9 @@ action_retarget_emit:
         lda     mc_ret_new
         cmp     #$FF
         beq     :+
+        sta     mc_new_ir+1
         lda     tmp2
         sta     mc_new_ir
-        lda     mc_ret_new
-        sta     mc_new_ir+1
         lda     #0
         sta     mc_new_ir+2
         jmp     action_len3_done
@@ -1061,10 +1060,7 @@ action_num_cnjump:
         ora     mc_cap_hi
         bne     action_emit_jump
 retarget_remove:
-        lda     #0
-        sta     mc_m_new_len
-        sec
-        rts
+        jmp     action_zero_len
 
 ; NUM x CJUMP target: zero -> JUMP, nonzero -> remove.
 action_num_cjump:
@@ -1092,12 +1088,12 @@ action_print_char_string:
         lda     #0
         sta     mc_m_new_len
         tay
+        tax
         lda     (tmp1),y
         sta     tmp2
         beq     apcs_done
         iny
 apcs_loop:
-        ldx     mc_m_new_len
         lda     #TOK_BYTE_PUT
         sta     mc_new_ir,x
         inx
@@ -1105,10 +1101,10 @@ apcs_loop:
         eor     mc_state_color
         sta     mc_new_ir,x
         inx
-        stx     mc_m_new_len
         iny
         dec     tmp2
         bne     apcs_loop
+        stx     mc_m_new_len
 apcs_done:
         sec
 action_ret_2:
@@ -1121,9 +1117,8 @@ action_poke_byte_const:
         lda     #TOK_BYTE_POKE
         jsr     mc_emit_byte
         lda     mc_cap_lo
-        jsr     mc_emit_byte
         sec
-        rts
+        jmp     mc_emit_byte
 
 ; NUM x SADDR <span> POKE -> <span> NUM_POKE x
 action_poke_num:
@@ -1134,9 +1129,8 @@ action_poke_num:
         lda     mc_cap_lo
         jsr     mc_emit_byte
         lda     mc_cap_hi
-        jsr     mc_emit_byte
         sec
-        rts
+        jmp     mc_emit_byte
 
 ; VAR_ADDR v SADDR PUSH <span> DPOKE DPOKE -> FOR_VAR v ... VAR_STORE v
 action_for_var:
@@ -1196,22 +1190,17 @@ guard_w0_eq_1:
         lda     mc_cap_lo
         cmp     #1
         bne     guard_fail
-        lda     mc_cap_hi
-        bne     guard_fail
-        sec
-        rts
+        jmp     guard_w0_hi_zero
 guard_w0_eq_2:
         lda     mc_cap_lo
         cmp     #2
         bne     guard_fail
-        lda     mc_cap_hi
-        bne     guard_fail
-        sec
-        rts
+        jmp     guard_w0_hi_zero
 guard_w0_eq_4:
         lda     mc_cap_lo
         cmp     #4
         bne     guard_fail
+guard_w0_hi_zero:
         lda     mc_cap_hi
         bne     guard_fail
         sec
@@ -1295,11 +1284,8 @@ guard_w0_w2_low_eq:
 ; capture 0 is a positive word greater than 255
 guard_w0_gt_255:
         lda     mc_cap_hi
-        beq     clc_ret2
+        beq     guard_fail
         bpl     sec_ret
-clc_ret2:
-        clc
-        rts
 
 ; label target can be retargeted
 guard_can_retarget = mc_retarget_info
@@ -1316,10 +1302,10 @@ guard_l0_eq_l1:
 guard_v1_zero_l0_eq_l2:
         lda     mc_cap_lo+1
         ora     mc_cap_hi+1
-        bne     clc_ret2
+        bne     guard_fail
         lda     mc_cap_lo
         cmp     mc_cap_lo+2
-        bne     clc_ret2
+        bne     guard_fail
         sec
         rts
 
@@ -1327,10 +1313,10 @@ guard_v1_zero_l0_eq_l2:
 guard_str0_short_color:
         lda     mc_cap_len
         cmp     #3
-        bcs     clc_ret2
+        bcs     guard_fail
         lda     mc_state_color
         cmp     #$FF
-        beq     clc_ret2
+        beq     guard_fail
         sec
         rts
 
@@ -1415,21 +1401,22 @@ mc_match_literal_state:
 match_literal:
         sta     mc_m_tmp
         lda     mc_m_span_pending
-        beq     :+
+        beq     match_literal_walk
         lda     #0
         sta     mc_m_span_pending
         lda     mc_m_tmp
         cmp     mc_w_tok
-        beq     :++
         bne     match_not_item
-:       jsr     mc_walk_next
+        beq     match_literal_ok ; always taken
+match_literal_walk:
+        jsr     mc_walk_next
         ; Valid IR ends with a TOK_END token, so literal matching can fail on
         ; that token but cannot advance to IR_END here.
         bmi     match_not_item
         lda     mc_m_tmp
         cmp     mc_w_tok
         bne     match_not_item
-:
+match_literal_ok:
         jsr     mc_match_literal_state
         jmp     match_loop
 
@@ -1461,7 +1448,6 @@ match_not_item:
 match_L:
         jsr     mc_pat_slot
         jsr     mc_walk_next
-        beq     match_not_item
         bpl     match_not_item
         ldx     mc_m_tmp
         lda     #5
@@ -1484,11 +1470,7 @@ match_s:
         lda     (tmp1),y
         cmp     #TOK_CSTRING
         bne     match_not_item
-        inc     tmp1
-        bne     :+
-        inc     tmp1+1
-:
-        ldy     #0
+        iny
         lda     (tmp1),y
         ldx     mc_m_tmp
         sta     mc_cap_len,x
@@ -1523,7 +1505,6 @@ span_loop:
 span_not_put:
         jsr     mc_walk_next
         bpl     span_loop
-        bmi     match_fail_3
 match_fail_3:
         clc
         rts
@@ -1541,7 +1522,6 @@ span_found:
 :
         lda     #1
         sta     mc_m_span_pending
-        lda     #1
         sta     mc_m_caps
         jmp     match_loop
 
@@ -1678,11 +1658,8 @@ mc_operand_byte:
         ldy     #0
         lda     (mc_m_op),y
         sta     tmp2
-        clc
-        lda     mc_m_op
-        adc     #1
-        sta     mc_m_op
-        bcc     :+
+        inc     mc_m_op
+        bne     :+
         inc     mc_m_op_hi
 :       rts
 
@@ -1945,7 +1922,7 @@ target_loop:
         lda     tmp2
         ldx     tmp2+1
         jsr     mc_add_delta
-        ldy     #0
+        dey
         sta     (tmp1),y
         iny
         txa

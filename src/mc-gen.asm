@@ -80,7 +80,7 @@ mc_gen_init_loop:
         iny
         sta     (tmp1),y
         inx
-        jmp     mc_gen_init_loop
+        bne     mc_gen_init_loop
 mc_gen_init_done:
         jsr     mc_walk_first
 ; TOKEN falls through; LABEL takes the long jump to its handler.

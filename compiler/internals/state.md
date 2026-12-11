@@ -95,13 +95,21 @@ Only state whose lifetime starts after the parse is safe there.
 | State | Storage | Live | Notes |
 |:--|:--|:--|:--|
 | `mc_m_op`, `mc_m_op_hi` | MCZP | `C`, `H` | Constant-propagation prefix/previous token and peephole matcher pointer. |
+| `mc_m_op`, `mc_m_op_hi` as `mc_ref_patch` | MCZP | `B` | Rebuild-refs patch offset. |
 | `mc_m_op`, `mc_m_op_hi` as `mc_heap_page`, `mc_usr_depth` | MCZP | `G` (`mc_heap_page` also `X`) | Reused for code generation after the peephole pass. |
+| `mc_sort_i`, `mc_sort_j` as `mc_m_caps`, `mc_m_rep_left` | MCZP | `H` | Label-order sort scratch, dead after DATA extraction. |
+| `mc_code_ptr` as `mc_m_old_end` | RTZP | `H` | Code-generation pointer reused by apply-rule. |
+| `mc_final_pass` as `mc_phase_changed` | MCZP | `H` | Pass selector reused during peephole. |
+| `mc_total_bytes` as `mc_ret_label`, `mc_ret_new` | `MCZP_EXT2` | `H` | Conversion size reused by retarget helpers. |
+| `mc_scan_target` as `mc_main_phase`, `mc_phase` | `MCZP_EXT` | `H` | Conversion scan pointer reused for phase state. |
+| `mc_patch` as `mc_m_span_term`, `mc_m_span_pending`, `mc_group_changed` | `MCZP_EXT` | `H` | Patch cursor reused for span/group state. |
 | `mc_m_end`, `mc_m_new_len` | parser scratch | `C..F` | Replacement span bounds. |
 | `mc_new_ir` | `mc-peep` BSS | `C..F` | Replacement byte buffer. |
 | `mc_m_pat`, `mc_m_rule`, `mc_m_flags`, `mc_m_tmp` | parser scratch | `H` | Matcher state. |
 | `mc_m_last`, `mc_sv_next` | parser scratch | `H` | Walker save/restore state. |
 | `mc_state_color*`, `mc_state_ioch*` | parser scratch | `H` | Statement-local COLOR/IOCH tracking. |
-| Peephole working set | `mc-peep` BSS | `H` | Remaining phase flags, retarget and capability state. |
+| Peephole arrays | `mc-peep` BSS | `H` | Capture kind/length and the rewrite buffer. |
+| FOR pass aliases | MCZP/RTZP | `F` | `marker`=`mc_scan_target`, `next_off`=`mc_patch`, `test_off`=`mc_ref_count`, `exit_off`=`mc_sort_i/j`, `exit_label`=`mc_final_pass`. |
 | `mc_cap_lo`, `mc_cap_hi` | `MCZP_EXT` | `H` | Captured operand low/high bytes. |
 | `mc_m_span_start`, `mc_m_span_end`, `mc_m_delta` | `MCZP_EXT2` | `H` | Captured span bounds and rewrite delta. |
 | CP flags/values | `MCSCRATCH_CP` | `C` | 3 x 256 bytes. |
@@ -136,7 +144,14 @@ segments overlapping and rejects a segment that exceeds its area.
 | `IDEZP` `reloc_addr`, `laddr_search_num` | parser state in `P` | IOCH/`mc_sv_next` state in `H` |
 | `IDEZP` `buf_ptr` | source reader in `P` | `m_ptr` in `H`, SADDR state in `S` |
 | `IDEZP` `bmax`, `parse_err` | parser state in `P` | SADDR overflow/live state in `S` |
-| MCZP `mc_m_op`, `mc_m_op_hi` | `C`, `H` | `mc_heap_page`, `mc_usr_depth` in `G` |
+| MCZP `mc_m_op`, `mc_m_op_hi` | `C`, `H` | `mc_ref_patch` in `B`; `mc_heap_page`, `mc_usr_depth` in `G` |
+| MCZP `mc_sort_i`, `mc_sort_j` | `L`, `D`, `B` | `mc_m_caps`, `mc_m_rep_left` in `H`; FOR `exit_off` in `F` |
+| RTZP `mc_code_ptr` | `G`, `X` | `mc_m_old_end` in `H` |
+| MCZP `mc_final_pass` | `G` | `mc_phase_changed` in `H`; FOR `exit_label` in `F` |
+| `MCZP_EXT2` `mc_total_bytes` | `L` | `mc_ret_label`, `mc_ret_new` in `H` |
+| `MCZP_EXT` `mc_scan_target` | `L` | `mc_main_phase`, `mc_phase` in `H`; FOR `marker` in `F` |
+| `MCZP_EXT` `mc_patch` | `L` | `mc_m_span_term`, `mc_m_span_pending`, `mc_group_changed` in `H`; FOR `next_off` in `F` |
+| MCZP `mc_ref_count` | `H..B` | FOR `test_off` in `F` |
 | `$D4-$F1` (`MCZP_EXT`) | post-parse passes | capture arrays, conversion/layout limits, `mc_scan_target`, `mc_repl_arg` |
 | `$F5-$FF` (`MCZP_EXT2`) | post-parse passes | span/delta, conversion size, CSTRING offset, output limit |
 | RTZP `mem_end` | parser memory end in `P`, `L` | `mc_data_len` in `D..G` |

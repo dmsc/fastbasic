@@ -19,12 +19,11 @@
 
         .export         mc_move_ir_to_top, mc_move_ir_to_data_end
         .export         mc_move_ir_to_top_final
-        .exportzp       mc_code_end, mc_label_code, mc_ir_delta_pages
+        .importzp       mc_code_end, mc_label_code
+        .exportzp       mc_ir_delta_pages
         .exportzp       mc_out_max
 
         .segment "MCZP_EXT": zeropage
-mc_code_end:    .res    2
-mc_label_code:  .res    2
 mc_ir_delta_pages: .res 1
 mc_data_copy_len: .res  2
 
@@ -53,8 +52,7 @@ mc_move_ir_to_top:
         cmp     #>(__HEAP_RUN__ + 1)
         bcc     mc_ir_fail
         jsr     mc_setup_scratch
-        bcs     mc_ir_fail
-        jmp     mc_ir_ready
+        bcc     mc_ir_ready
 mc_ir_fail:
         jmp     mc_ir_no_room
 mc_ir_ready:
@@ -111,16 +109,14 @@ mc_setup_scratch:
         lda     mc_ir_page
         sec
         sbc     #>MC_LABEL_SIZE
-        cmp     #>bytecode_start
+        cmp     #>(bytecode_start + 1)
         bcc     mc_setup_fail
-        beq     mc_setup_fail
         sta     mc_label_code+1
         sta     mc_code_end+1
         lda     #0
         sta     mc_label_code
         sta     mc_code_end
         sec
-        lda     #0
         sbc     #<bytecode_start
         sta     mc_out_max
         lda     mc_label_code+1
@@ -214,15 +210,12 @@ mc_move_ir_to_data_end:
         lda     tmp2
         clc
         adc     mc_data_copy_len+1
-        bcs     mc_data_end_fail
+        bcs     mc_ir_no_room
         cmp     MEMTOP+1
-        bcs     mc_data_end_fail
+        bcs     mc_ir_no_room
         lda     tmp2
         jsr     mc_move_ir_to_page
         clc
-        rts
-mc_data_end_fail:
-        sec
         rts
 
 ; Move the IR and tables to the real top of RAM and re-create the scratch
@@ -239,14 +232,10 @@ mc_move_ir_to_top_final:
         sbc     mc_data_copy_len
         lda     MEMTOP+1
         sbc     mc_data_copy_len+1
-        bcc     mc_top_final_fail
+        bcc     mc_ir_no_room
         jsr     mc_move_ir_to_page
         jsr     mc_setup_scratch
-        bcc     mc_top_final_ok
-mc_top_final_fail:
-        sec
-        rts
-mc_top_final_ok:
+        bcs     mc_ir_no_room
         clc
         rts
 

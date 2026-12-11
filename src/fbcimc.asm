@@ -86,21 +86,19 @@ mc_compiler_start:
         jmp     mc_exit
 
 mc_data_error:
-        lda     mc_err_kind
-        cmp     #MC_ERR_INTERNAL
-        beq     error_internal
-        cmp     #MC_ERR_NESTED_USR
-        beq     error_nested_usr
-        lda     #<xex_too_large
-        ldx     #>xex_too_large
+        ldy     mc_err_kind
+        lda     err_tab_lo,y
+        ldx     err_tab_hi,y
         bne     error_msg
-error_internal:
-        lda     #<xex_internal
-        ldx     #>xex_internal
-        bne     error_msg
-error_nested_usr:
-        lda     #<xex_nested_usr
-        ldx     #>xex_nested_usr
+
+; Error kind to message pointer.  All messages live in CODE, so the high
+; byte is non-zero and the BNE above is unconditional.
+err_tab_lo:
+        .byte   <xex_internal, <xex_internal, <xex_internal
+        .byte   <xex_too_large, <xex_internal, <xex_internal, <xex_nested_usr
+err_tab_hi:
+        .byte   >xex_internal, >xex_internal, >xex_internal
+        .byte   >xex_too_large, >xex_internal, >xex_internal, >xex_nested_usr
 
         .include        "mc-errors.inc"
 

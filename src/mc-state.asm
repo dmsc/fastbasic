@@ -22,6 +22,7 @@
         .export         mc_global_labels
         .exportzp       mc_code_ptr, mc_data_len
         .exportzp       mc_err_kind, mc_final_pass
+        .exportzp       mc_code_end, mc_label_code
 
         .segment "BSS"
 ; Number of DATA address words recorded by E_LABEL, the list base while
@@ -41,6 +42,9 @@ mc_global_labels: .res 1
 
 ; Label conversion state, in the extended zero page.
         .segment "MCZP_EXT": zeropage
+; Layout pointers, recomputed after the analysis passes.
+mc_code_end:    .res    2
+mc_label_code:  .res    2
 ; Converted label tables, laid out directly after the IR:
 ;   targets: 3 bytes per label, indexed by label number
 ;            [offset lo, offset hi, kind]

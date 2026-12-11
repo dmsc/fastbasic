@@ -24,6 +24,8 @@
         .importzp       mc_m_end, mc_m_new_len
         .import         mc_new_ir
         .importzp       mc_m_op
+        .importzp       mc_scan_target, mc_patch, mc_ref_count, mc_final_pass
+        .importzp       mc_code_end, mc_label_code
         .importzp       end_ptr
 mc_m_start = end_ptr
         .importzp       mc_ir_end
@@ -55,28 +57,30 @@ mc_m_start = end_ptr
 mc_for_init_end = mc_m_op
 ; The label helper uses tmp3, but its high half is free here.
 mc_for_var = tmp3+1
+; The FOR pass runs after the peephole and label-conversion passes; reuse
+; zero-page state that is dead until code generation or label cleanup.
+mc_for_marker =    mc_scan_target
+mc_for_next_off =  mc_patch
+mc_for_test_off =  mc_ref_count
+mc_for_exit_off =  mc_sort_i
+mc_for_limit =     mc_code_end
+mc_for_step_val =  mc_label_code
+mc_for_exit_label = mc_final_pass
 
         .segment        "MCSCRATCH_FOR"
-mc_for_marker:  .res    2
 ; Keep this per-candidate state contiguous: candidate setup clears the
 ; whole cleanup_count..cleanup_end range with one loop.  Add any new
 ; per-candidate byte inside this range and move the endpoint.
 mc_for_cleanup_count: .res 1
 mc_for_limit_is_var: .res 1
 mc_for_step_is_var: .res 1
-mc_for_limit:   .res    2
-mc_for_step_val: .res   2
 mc_for_cleanup_end:
 mc_for_value_tok: .res  1
 mc_for_prefix_len: .res 1
-mc_for_next_off: .res   2
-mc_for_exit_off: .res   2
-mc_for_test_off: .res   2
 mc_for_limit_var: .res  1
 mc_for_step_var: .res   1
 mc_for_cleanup: .res    64
 mc_for_body_label: .res 1
-mc_for_exit_label: .res 1
 
         .segment        "MCGEN"
 ;----------------------------------------------------------------------
@@ -368,6 +372,10 @@ for_candidate:
 :       dex
         sta     mc_for_cleanup_count,x
         bne     :-
+        sta     mc_for_limit
+        sta     mc_for_limit+1
+        sta     mc_for_step_val
+        sta     mc_for_step_val+1
         lda     mc_w_off
         sta     mc_for_marker
         lda     mc_w_off+1

@@ -18,6 +18,7 @@
         .import         __HEAP_RUN__
         .include        "atari.inc"
         .import         mc_tok_class, mc_lay_label, mc_lay_size
+        .import         mc_label_target_ptr
         .importzp       label_count, var_count, prog_ptr, opos, mem_end
         .importzp       var_buf, label_buf, laddr_buf, bpos, bmax, linenum
         .importzp       TOK_DATA, TOK_CSTRING
@@ -29,9 +30,11 @@
         .export         mc_reloc_copy
 
         .segment "MCZP_EXT": zeropage
+        .exportzp       mc_scan_target
 mc_scan_target: .res    2
 
         .segment "MCZP_EXT2": zeropage
+        .exportzp       mc_total_bytes
 mc_total_bytes: .res    2
 
         .segment "MCGEN"
@@ -378,25 +381,23 @@ conv_copy:
 ; Helpers for local (parser-patched) control-flow labels.
 ;----------------------------------------------------------------------
 
-; tmp2 = target table pointer for label X.
+; tmp2 = target table pointer for label X.  The shared helper uses tmp1,
+; but callers of this wrapper keep an operand pointer there, so preserve it.
 mc_target_ptr_label:
-        stx     tmp2
-        lda     #0
-        sta     tmp2+1
+        lda     tmp1
+        pha
+        lda     tmp1+1
+        pha
         txa
-        asl
-        rol     tmp2+1
-        adc     tmp2
+        jsr     mc_label_target_ptr
+        lda     tmp1
         sta     tmp2
-        bcc     :+
-        inc     tmp2+1
-:       clc
-        lda     mc_target_base
-        adc     tmp2
-        sta     tmp2
-        lda     mc_target_base+1
-        adc     tmp2+1
+        lda     tmp1+1
         sta     tmp2+1
+        pla
+        sta     tmp1+1
+        pla
+        sta     tmp1
         rts
 
 ; Advance tmp3 over the IR item at that address.

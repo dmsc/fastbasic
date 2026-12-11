@@ -63,6 +63,7 @@ mc_emit_store:
         inc     mc_code_ptr+1
 :       rts
 mc_emit_full:
+mc_err_too_large:
         lda     #MC_ERR_TOO_LARGE
         sta     mc_err_kind
 mc_emit_full_done:
@@ -217,10 +218,5 @@ mc_emit_var_hi:
         rol     a
         adc     mc_heap_page
         jmp     mc_emit_code
-        .export         mc_err_too_large
-mc_err_too_large:
-        lda     #MC_ERR_TOO_LARGE
-        sta     mc_err_kind
-        rts
 
 .endif
