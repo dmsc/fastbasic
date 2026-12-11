@@ -7,13 +7,16 @@
 ; the label-order list used by the walker.
 
 .include "mc-defs.inc"
-.include "mc-state.inc"
+.include "mc-walker.inc"
+
+        .import         mc_reloc_base, mc_reloc_old_top, mc_laddr_start
+        .import         mc_global_labels
+        .importzp       mc_ref_limit, mc_patch
+        .importzp       mc_ir_end, mc_target_base, mc_ref_base
+        .importzp       mc_label_order_base, mc_tables_end, mc_label_order_count
 
         .import         __HEAP_RUN__
         .include        "atari.inc"
-        .import         mc_sort_label_order
-        .import         mc_walk_first, mc_walk_next
-        .importzp       mc_w_tok, mc_w_ptr
         .import         mc_tok_class, mc_lay_label, mc_lay_size
         .importzp       label_count, var_count, prog_ptr, opos, mem_end
         .importzp       var_buf, label_buf, laddr_buf, bpos, bmax, linenum
@@ -25,14 +28,20 @@
         .export         mc_rebuild_label_order, mc_add_local_labels
         .export         mc_reloc_copy
 
+        .segment "MCZP_EXT": zeropage
+mc_scan_target: .res    2
+
+        .segment "MCZP_EXT2": zeropage
+mc_total_bytes: .res    2
+
         .segment "MCGEN"
 
 ; Copy the 512-byte parse-time relocation list to the low scratch area and
 ; restore the memory top.
 mc_reloc_copy:
-        lda     #<MC_SCRATCH_BASE
+        lda     #<mc_reloc_label_lo
         sta     move_dest
-        lda     #>MC_SCRATCH_BASE
+        lda     #>mc_reloc_label_lo
         sta     move_dest+1
         lda     mc_reloc_base
         sta     move_source

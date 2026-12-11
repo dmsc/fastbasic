@@ -21,16 +21,13 @@
         .export         mc_remove_saddr_saves, mc_saddr_del
         .import         mc_apply_rule, mc_check_tok
         .importzp       for_saddr_set_tab_off, for_saddr_clear_tab_off
-        .import         mc_m_end, mc_m_new_len
+        .importzp       mc_m_end, mc_m_new_len
         .importzp       end_ptr
 mc_m_start = end_ptr
-        .import         mc_walk_first, mc_walk_next
-        .importzp       mc_w_off, mc_w_tok
         .importzp       TOK_PUSH_SADDR, TOK_POP_SADDR
         .importzp       tmp1, buf_ptr, bmax, parse_err
 
         .include        "mc-walker.inc"
-        .include        "mc-scratch.inc"
 
 ; The four scalar SADDR state bytes live in parser-only zero page, which is
 ; dead after parsing.  They are contiguous: buf_ptr (2 bytes), bmax and
@@ -45,10 +42,6 @@ mc_saddr_live_state = parse_err
         ; The deletion list and live stack use the SADDR scratch overlay.
 mc_saddr_del:   .res    256
 mc_saddr_live:  .res    128
-
-.assert mc_saddr_del = MC_SCRATCH_BASE, lderror, "SADDR scratch must start at $0400"
-.assert mc_saddr_live + MC_SADDR_LIVE_SIZE = MC_SCRATCH_BASE + MC_SADDR_SIZE, lderror, "SADDR scratch size mismatch"
-.assert MC_SADDR_SIZE <= MC_SCRATCH_SIZE, lderror, "SADDR scratch exceeds overlay"
 
         .segment        "MCGEN"
 ;----------------------------------------------------------------------

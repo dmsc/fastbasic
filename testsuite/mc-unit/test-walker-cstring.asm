@@ -1,9 +1,7 @@
 ; Direct tests for CSTRING item lengths that cross a 256-byte IR page.
 
-        .import         mc_walk_first, mc_walk_next
-        .import         mc_ir_end, mc_ir_page
-        .import         mc_label_order_count
-        .importzp       mc_w_tok, mc_w_off, mc_w_ir_len
+        .importzp       mc_ir_end, mc_ir_page
+        .importzp       mc_label_order_count
         .importzp       TOK_CSTRING, TOK_END
         .import         __HEAP_RUN__
         .include        "mc-unit.inc"

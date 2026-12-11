@@ -21,17 +21,15 @@
         .export         mc_for_rewrite, mc_for_is_store0, mc_check_tok
         .exportzp       for_saddr_set_tab_off, for_saddr_clear_tab_off
         .import         mc_apply_rule, mc_label_target_ptr
-        .import         mc_m_end, mc_m_new_len, mc_new_ir
+        .importzp       mc_m_end, mc_m_new_len
+        .import         mc_new_ir
         .importzp       mc_m_op
         .importzp       end_ptr
 mc_m_start = end_ptr
-        .import         mc_walk_first, mc_walk_next, mc_walk_seek
-        .importzp       mc_w_off, mc_w_ptr, mc_w_tok, mc_w_ir_len
-        .import         mc_sort_label_order
-        .import         mc_ir_end
+        .importzp       mc_ir_end
         .importzp       label_count
         .importzp       tmp1,tmp3
-        .import         mc_ir_page
+        .importzp       mc_ir_page
         .importzp       TOK_0, TOK_1, TOK_BYTE, TOK_NUM
         .importzp       TOK_PUSH, TOK_PUSH_0, TOK_PUSH_1, TOK_PUSH_BYTE
         .importzp       TOK_PUSH_NUM, TOK_PUSH_VAR_LOAD, TOK_VAR_LOAD
@@ -52,7 +50,6 @@ mc_m_start = end_ptr
         .importzp       TOK_VAR_FOR_CMP_V, TOK_VAR_FOR_CMP_W
 
         .include        "mc-walker.inc"
-        .include        "mc-scratch.inc"
 
 ; The FOR pass runs after peephole, so the matcher operand pointer is free.
 mc_for_init_end = mc_m_op
@@ -80,10 +77,6 @@ mc_for_step_var: .res   1
 mc_for_cleanup: .res    64
 mc_for_body_label: .res 1
 mc_for_exit_label: .res 1
-
-.assert mc_for_marker = MC_SCRATCH_BASE, lderror, "FOR scratch must start at $0400"
-.assert mc_for_exit_label + 1 = MC_SCRATCH_BASE + MC_FOR_SIZE, lderror, "FOR scratch size mismatch"
-.assert MC_FOR_SIZE <= MC_SCRATCH_SIZE, lderror, "FOR scratch exceeds overlay"
 
         .segment        "MCGEN"
 ;----------------------------------------------------------------------

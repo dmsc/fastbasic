@@ -6,7 +6,8 @@
 
 .ifdef MC_WRITE_XEX
 .include "mc-defs.inc"
-.include "mc-state.inc"
+
+        .importzp       mc_code_ptr
 
         .import         putc
         .import         EXE_PRINT_STR
@@ -18,6 +19,8 @@
         .import         __CODE_RUN__, __CODE_SIZE__
         .import         mc_open_output, mc_close_output
         .importzp       tmp1, tmp2, tmp3
+        .importzp       mc_heap_page
+        .import         mc_code_base
 
         .export         mc_write_xex
 

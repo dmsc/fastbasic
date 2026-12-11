@@ -1,6 +1,7 @@
 ; Direct tests for the signed 16-bit MC delta helper.
 
-        .import         mc_add_delta, mc_m_delta
+        .import         mc_add_delta
+        .importzp       mc_m_delta
         .importzp       tmp1, tmp3
         .include        "mc-unit.inc"
 

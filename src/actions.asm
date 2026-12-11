@@ -34,6 +34,7 @@
         .exportzp       LT_PROC_DATA, LT_PROC_2, LT_DO_LOOP, LT_REPEAT, LT_WHILE_1, LT_WHILE_2, LT_FOR_1, LT_FOR_2, LT_EXIT, LT_IF, LT_ELSE, LT_ELIF
         .importzp       var_sp, loop_sp, bpos, bptr, tmp1, tmp2, tmp3, opos
         .exportzp       reloc_addr
+        .exportzp       mc_parser_reloc, mc_parser_laddr
         ; From runtime.asm
         .import         read_word
         ; From vars.asm
@@ -126,6 +127,11 @@ var_stk         =       $480
 reloc_addr:     .res    2
 laddr_search_num: .res  1
 loop_exit_comp = laddr_search_num
+
+; Parser-only scratch, dead after parse.
+mc_parser_reloc = reloc_addr
+mc_parser_laddr = laddr_search_num
+.assert laddr_search_num = reloc_addr + 2, lderror, "parser scratch layout"
 
 
         .code

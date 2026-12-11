@@ -1,7 +1,7 @@
 ; Direct test for local-label table overflow in mc_add_local_labels.
 
         .import         mc_add_local_labels
-        .import         mc_ir_end
+        .importzp       mc_ir_end
         .import         __HEAP_RUN__
         .importzp       label_count, TOK_JUMP
         .include        "mc-unit.inc"

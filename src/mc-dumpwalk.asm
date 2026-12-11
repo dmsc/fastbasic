@@ -22,10 +22,10 @@
 .ifdef MC_LABEL_DEBUG
         .export         mc_dump_walk
         .import         putc
-        .importzp       tmp1, mc_w_tok, mc_w_label
+        .importzp       tmp1
         .import         dbg_print_hex8
-        .import         mc_walk_first, mc_walk_next
-        .import         mc_label_order_base, mc_label_order_count
+        .importzp       mc_label_order_base
+        .import         mc_label_order_count
         .include        "mc-walker.inc"
 
         .segment "MCGEN"

@@ -38,13 +38,23 @@
 CIX     = $F2
 INBUFF  = $F3
 
-; Our internal pointers:
+; Our internal pointers.  The block starting at name is parser-only scratch;
+; mc-peep overlays compiler pass state on it once parsing is finished.
+        .exportzp       mc_parser_zp, save_x
+
         .segment "IDEZP": zeropage
+mc_parser_zp = name
 name:   .res 2
 var:    .res 2
 len:    .res 1
 search_count:
         .res 1
+save_x: .res 1
+
+.assert var = mc_parser_zp + 2, lderror, "parser scratch layout"
+.assert len = mc_parser_zp + 4, lderror, "parser scratch layout"
+.assert search_count = mc_parser_zp + 5, lderror, "parser scratch layout"
+.assert save_x = mc_parser_zp + 6, lderror, "parser scratch layout"
 
 ;----------------------------------------------------------
         .code

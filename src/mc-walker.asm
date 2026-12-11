@@ -37,14 +37,18 @@
         .exportzp       mc_w_off, mc_w_ptr, mc_w_tok, mc_w_have
         .exportzp       mc_w_next, mc_w_label, mc_w_ir_len, mc_sort_i
 
-        .import         mc_ir_page
-        .import         mc_ir_end, mc_target_base
-        .import         mc_label_order_base, mc_label_order_count
+        .importzp       mc_ir_page
+        .importzp       mc_ir_end, mc_target_base
+        .importzp       mc_label_order_base
+        .importzp       mc_label_order_count
         .import         mc_label_target_ptr
         .import         mc_tok_class, mc_lay_size
         .importzp       TOK_DATA, TOK_CSTRING
         .importzp       tmp1, tmp2, tmp3, move_source
 
+; This module defines the walker entry points; the include imports them for
+; the other users.
+MC_WALKER_IMPL = 1
         .include        "mc-walker.inc"
 
         .segment "MCZP": zeropage
@@ -56,18 +60,10 @@ mc_w_next:      .res    1
 mc_w_label:     .res    1
 mc_w_ir_len:    .res    2
 mc_sort_i:      .res    1
-; FP MC builds lend two bytes of this segment to fptr/DEGFLAG.
-.ifndef FASTBASIC_FP
 mc_sort_j:      .res    1
-.endif
 
         .segment "BSS"
-.ifdef FASTBASIC_FP
-mc_sort_off:    .res    3
-mc_sort_j =     mc_sort_off + 2
-.else
 mc_sort_off:    .res    2
-.endif
 
         .segment "MCGEN"
 ;----------------------------------------------------------------------

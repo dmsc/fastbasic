@@ -6,8 +6,10 @@
 
 .ifdef MC_WRITE_XEX
 .include "mc-defs.inc"
-.include "mc-state.inc"
 .include "mc-walker.inc"
+
+        .importzp       mc_code_ptr, mc_data_len, mc_err_kind, mc_final_pass
+        .importzp       mc_heap_page, mc_usr_depth
 
         .import         mc_tok_tab_l, mc_tok_tab_h
         .import         bytecode_start
@@ -18,9 +20,6 @@
         .import         mc_fp_const
 .endif
         .importzp       TOK_CSTRING, label_count
-        .import         mc_walk_first, mc_walk_next
-        .importzp       mc_w_tok, mc_w_ptr
-        .importzp       mc_w_label
         .importzp       tmp1, tmp2, move_source, move_dest
         .import         mc_emit_code, mc_emit_code_2, mc_emit_template
         .import         mc_label_code_ptr
@@ -31,9 +30,14 @@
         .export         mc_gen_float
 .endif
         .export         mc_gen_usr_addr, mc_gen_usr_call, mc_add_fix
+        .export         mc_code_base
+        .import         mc_cstr_start
+        .importzp       mc_str_addr
 
         .segment "BSS"
-mc_usr_depth:   .res    1
+mc_code_base:   .res    2
+mc_usr_fix_lo:  .res    1
+mc_usr_fix_hi:  .res    1
         .segment "MCGEN"
 
 mc_gen_code:

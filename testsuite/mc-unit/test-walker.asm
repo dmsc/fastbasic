@@ -1,10 +1,8 @@
 ; Direct tests for the MC IR walker.
 
-        .import         mc_walk_first, mc_walk_next, mc_walk_seek
-        .import         mc_ir_end, mc_target_base
-        .import         mc_ir_page
-        .import         mc_label_order_base, mc_label_order_count
-        .importzp       mc_w_tok, mc_w_label, mc_w_off, mc_w_ir_len
+        .importzp       mc_ir_end, mc_target_base
+        .importzp       mc_ir_page
+        .importzp       mc_label_order_base, mc_label_order_count
         .importzp       TOK_NUM, TOK_0, TOK_CSTRING, TOK_DATA, TOK_END
         .import         __HEAP_RUN__
         .include        "mc-unit.inc"

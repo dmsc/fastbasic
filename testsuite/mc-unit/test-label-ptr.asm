@@ -1,6 +1,7 @@
 ; Direct tests for MC label-target pointer arithmetic.
 
-        .import         mc_label_target_ptr, mc_target_base
+        .import         mc_label_target_ptr
+        .importzp       mc_target_base
         .importzp       tmp1
         .include        "mc-unit.inc"
 

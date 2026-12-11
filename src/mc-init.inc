@@ -20,6 +20,9 @@
 ; mc-init.inc: common compiler setup
 ; ----------------------------------
 
+        .import         mc_num_reloc_labels, mc_reloc_base, mc_reloc_old_top
+        .importzp       mc_ir_page
+
         lda     #0
         sta     mc_num_reloc_labels
         ldx     #5

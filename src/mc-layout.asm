@@ -7,7 +7,10 @@
 
 .ifdef MC_WRITE_XEX
 .include "mc-defs.inc"
-.include "mc-state.inc"
+
+        .import         mc_num_reloc_labels
+        .importzp       mc_ir_page, mc_ir_end, mc_ref_base, mc_label_order_base
+        .importzp       mc_tables_end, mc_data_len
 
         .import         __HEAP_RUN__
         .include        "atari.inc"
@@ -16,6 +19,17 @@
 
         .export         mc_move_ir_to_top, mc_move_ir_to_data_end
         .export         mc_move_ir_to_top_final
+        .exportzp       mc_code_end, mc_label_code, mc_ir_delta_pages
+        .exportzp       mc_out_max
+
+        .segment "MCZP_EXT": zeropage
+mc_code_end:    .res    2
+mc_label_code:  .res    2
+mc_ir_delta_pages: .res 1
+mc_data_copy_len: .res  2
+
+        .segment "MCZP_EXT2": zeropage
+mc_out_max:     .res    2
 
         .segment "MCGEN"
 

@@ -19,6 +19,14 @@
 ; MC walker item values.
 
 .ifndef MC_WALKER_INC
+
+; Exported from mc-walker.asm.  .global/.globalzp act as imports in the
+; modules that include this file, and as exports in mc-walker.asm itself.
+        .global         mc_walk_first, mc_walk_next, mc_walk_seek
+        .global         mc_sort_label_order, mc_order_offset
+        .globalzp       mc_w_off, mc_w_ptr, mc_w_tok, mc_w_have
+        .globalzp       mc_w_next, mc_w_label, mc_w_ir_len, mc_sort_i
+
 MC_WALKER_INC = 1
 
 IR_TOKEN = 1

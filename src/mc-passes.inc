@@ -20,6 +20,8 @@
 ; mc-passes.inc: shared analysis passes
 ; -----------------------------------------
 
+        .importzp       mc_err_kind
+
         ; Keep the DATA relocation list below the IR.
 .ifdef MC_WRITE_XEX
         jsr     mc_reloc_copy

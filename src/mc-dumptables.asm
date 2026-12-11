@@ -24,9 +24,11 @@
         .import         putc
         .importzp       move_source, tmp2, label_count
         .import         dbg_print_str, dbg_print_hex8, dbg_print_hex16
-        .import         mc_ir_end, mc_target_base, mc_ref_base
-        .import         mc_label_order_base, mc_tables_end
-        .import         mc_ref_count, mc_patch, mc_m_rule
+        .importzp       mc_ir_end, mc_target_base, mc_ref_base
+        .importzp       mc_label_order_base, mc_tables_end
+        .importzp       mc_ref_count
+        .importzp       mc_patch
+        .importzp       mc_m_rule
 
         .segment "MCGEN"
 

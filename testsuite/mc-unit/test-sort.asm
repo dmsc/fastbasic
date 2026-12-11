@@ -1,7 +1,7 @@
 ; Direct tests for MC label-order sorting.
 
-        .import         mc_sort_label_order, mc_order_offset
-        .import         mc_target_base, mc_label_order_base, mc_label_order_count
+        .include        "mc-walker.inc"
+        .importzp       mc_target_base, mc_label_order_base, mc_label_order_count
         .importzp       tmp1, tmp2, tmp3
         .include        "mc-unit.inc"
 

@@ -31,7 +31,6 @@
         .importzp       opos, var_count, label_count, linenum, bpos, bmax, prog_ptr
         .importzp       var_buf, var_ptr, label_buf, laddr_buf, mem_end, reloc_addr
         .importzp       TOK_DATA, TOK_CSTRING
-        .import         mc_sort_label_order
         .import         mc_convert_labels, mc_add_local_labels, mc_reloc_copy
 .ifdef MC_WRITE_XEX
         .import         bytecode_start
@@ -80,12 +79,8 @@
         .import         mc_repl_tab_l, mc_repl_tab_h
         .importzp       sptr, saddr, move_dest
         .import         move_up, move_dwn
-        .import         mc_walk_first, mc_walk_next
-        .importzp       mc_w_tok, mc_w_ptr
-        .importzp       mc_w_label
-        .importzp       mc_w_off
-        .include        "mc-walker.inc"
 .endif
+        .include        "mc-walker.inc"
         .import         mc_tok_class, mc_lay_size, mc_lay_label
         .import         mc_peep_run, mc_rebuild_refs, mc_remove_unused_labels
         .import         mc_const_prop, mc_remove_saddr_saves
@@ -96,17 +91,15 @@
         .importzp       tmp1, tmp2, tmp3, move_source, move_dest
 
         .include        "atari.inc"
-        .include        "mc-scratch.inc"
         .include        "mc-defs.inc"
-        .include        "mc-state.inc"
 ; The streaming source buffer overlaps the pass-private scratch overlay.
 ; Filename input finishes before source reading starts, and parsing finishes
 ; before any pass reuses this area.  This keeps 256 bytes out of persistent BSS
 ; and leaves LBUFF available for runtime string formatting on error paths.
-mc_buf = MC_SCRATCH_BASE + $200
+        .import         __MCSCRATCH_CP_START__
+mc_buf = __MCSCRATCH_CP_START__ + $200
 .assert mc_buf >= LBUFF + 128, lderror, "source buffer overlaps parser LBUFF"
 .assert mc_buf >= $480 + 80, lderror, "source buffer overlaps runtime stack"
-.assert mc_buf + 256 <= MC_SCRATCH_BASE + MC_SCRATCH_SIZE, lderror, "source buffer exceeds scratch"
 
         .segment "BSS"
 mc_len:         .res    2

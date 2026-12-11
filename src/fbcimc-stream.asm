@@ -24,6 +24,8 @@
 ; result is reported on the console.  The common compiler core is included
 ; directly so the front end can fall through into it.
 
+        .importzp       mc_ir_end, mc_ref_count
+        .import         mc_global_labels
         .include        "mc-common.inc"
 
 ; Entry point from the MC runtime startup.

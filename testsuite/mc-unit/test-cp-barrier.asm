@@ -1,7 +1,7 @@
 ; Tests for constant-propagation barrier token classification.
 
         .import         mc_cp_is_barrier
-        .importzp       mc_w_tok
+        .include        "mc-walker.inc"
         .importzp       TOK_END, TOK_RET, TOK_CRET, TOK_CNRET
         .importzp       TOK_FOR, TOK_FOR_NEXT, TOK_FOR_EXIT
         .importzp       TOK_CNRET_Z, TOK_CRET_Z, TOK_CJUMP

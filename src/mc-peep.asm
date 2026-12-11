@@ -31,11 +31,15 @@
         .export         mc_peep_run
         .export         mc_apply_rule
         .exportzp       mc_m_op, mc_m_op_hi
-        .export         action_append_span, mc_m_span_start, mc_m_span_end
-        .export         mc_m_rule, mc_cap_lo, mc_cap_hi, mc_cap_kind
-        .export         mc_m_end, mc_m_new_len, mc_new_ir
+        .export         action_append_span
+        .exportzp       mc_m_span_start, mc_m_span_end
+        .exportzp       mc_m_rule, mc_m_end, mc_m_new_len
+        .exportzp       mc_cap_lo, mc_cap_hi
+        .export         mc_cap_kind
+        .export         mc_new_ir
         .export         mc_label_target_ptr, mc_ret_off
-        .export         mc_add_delta, mc_m_delta
+        .export         mc_add_delta
+        .exportzp       mc_m_delta
         .export         match_fail, action_shorten_byte, action_add_num, action_sub_neg, action_poke_byte_const, action_poke_num, action_for_var, action_neg
         .export         action_ushl, action_shl8, action_sub, action_put, action_and, action_or, action_xor, action_comp0
         .export         action_gt_not, action_lt_not, action_mul, action_div, action_mod, action_iochn_call, action_iochn_num, action_iochn
@@ -45,17 +49,15 @@
         .export         guard_w0_ne_0, guard_b1_print_color, guard_b0_print_color, guard_w0_w2_low_eq, guard_w0_gt_255, guard_can_retarget, guard_l0_eq_l1, guard_v1_zero_l0_eq_l2
         .export         guard_str0_short_color
 
-        .import         mc_walk_first, mc_walk_next, mc_walk_seek
-        .importzp       mc_w_off, mc_w_ptr, mc_w_tok, mc_w_have
-        .importzp       mc_w_next, mc_w_label, mc_w_ir_len
-        .import         mc_ir_end, mc_ir_page, mc_target_base, mc_ref_base
+        .importzp       mc_ir_end, mc_ir_page, mc_target_base, mc_ref_base
         .importzp       end_ptr, buf_ptr
-        .import         mc_label_order_base, mc_label_order_count
-        .import         mc_rebuild_label_order, mc_sort_label_order
-        .import         mc_tables_end, mc_ref_count, mc_ref_limit
+        .importzp       mc_label_order_base
+        .import         mc_label_order_count
+        .import         mc_rebuild_label_order
+        .importzp       mc_tables_end, mc_ref_count
+        .importzp       mc_ref_limit
         .importzp       mc_first_limit
         .importzp       mc_phase_count
-        .import         mc_label_order_base, mc_label_order_count
         .importzp       TOK_BYTE_POKE, TOK_NUM_POKE, TOK_FOR_VAR
         .importzp       TOK_VAR_ADDR, TOK_PUSH, TOK_VAR_STORE
         .importzp       TOK_BYTE_PUT, TOK_BIT_OR, TOK_COMP_0
@@ -98,40 +100,46 @@
 mc_m_op:        .res    1
 mc_m_op_hi:     .res    1
 
+; The matcher operand pointer is dead once the passes finish.  Code generation
+; reuses the two bytes for the variable heap page and the USR nesting depth.
+        .exportzp       mc_heap_page, mc_usr_depth
+mc_heap_page =  mc_m_op
+mc_usr_depth =  mc_m_op_hi
+
 ; The source reader is finished before matching starts, so its parser buffer
 ; pointer is free to hold the current rule-block base.
 m_ptr = buf_ptr
 mc_m_start = end_ptr
 
+; The parser's variable-name scratch is dead after the parse.  Reuse its seven
+; contiguous bytes for the hottest pass state.
+        .importzp       mc_parser_zp, mc_parser_tail, mc_parser_loop
+        .importzp       mc_parser_reloc, mc_parser_laddr
+mc_m_end =      mc_parser_zp
+mc_m_new_len =  mc_parser_zp + 2
+mc_m_tmp =      mc_parser_zp + 3
+mc_m_pat =      mc_parser_zp + 4
+mc_m_rule =     mc_parser_zp + 5
+mc_m_flags =    mc_parser_zp + 6
+mc_m_last =     mc_parser_tail
+mc_state_color = mc_parser_loop
+mc_state_color_pending = mc_parser_loop + 1
+mc_state_ioch = mc_parser_reloc
+mc_state_ioch_pending = mc_parser_reloc + 1
+mc_sv_next =    mc_parser_laddr
+
         .segment "BSS"
-mc_m_pat:       .res    1
-mc_m_rule:      .res    1
-mc_m_flags:     .res    1
 mc_main_phase:  .res    1
-mc_m_end:       .res    2
-mc_m_last:      .res    2
 mc_m_caps:      .res    1
-mc_m_span_start: .res   2
-mc_m_span_end:  .res    2
 mc_m_span_term: .res    1
 mc_m_span_pending: .res 1
 mc_m_old_end:   .res    2
-mc_m_delta:     .res    1
-mc_m_new_len:   .res    1
 mc_m_rep_left:  .res    1
-mc_m_tmp:       .res    1
 mc_ref_patch:   .res    2
 mc_ret_label:   .res    1
 mc_ret_new:     .res    1
 mc_ret_off:     .res    2
-mc_state_color: .res    1
-mc_state_color_pending: .res 1
-mc_state_ioch:  .res    1
-mc_state_ioch_pending: .res 1
-mc_sv_next:     .res    1
 mc_cap_kind:    .res    8
-mc_cap_lo:      .res    8
-mc_cap_hi:      .res    8
 mc_cap_len:     .res    8
 ; The rewrite contract rejects lengths >= 32; a 31-byte span plus the
 ; three-byte NUM_POKE suffix is the largest temporary replacement.
@@ -139,6 +147,15 @@ mc_new_ir:      .res    34
 mc_phase:       .res    1
 mc_phase_changed: .res  1
 mc_group_changed: .res  1
+
+        .segment "MCZP_EXT": zeropage
+mc_cap_lo:      .res    8
+mc_cap_hi:      .res    8
+
+        .segment "MCZP_EXT2": zeropage
+mc_m_span_start: .res   2
+mc_m_span_end:  .res   2
+mc_m_delta:     .res    1
 
         .segment "MCGEN"
 ;----------------------------------------------------------------------

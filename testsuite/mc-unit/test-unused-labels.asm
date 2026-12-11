@@ -1,8 +1,8 @@
 ; Direct tests for unused-label removal and undefined-slot preservation.
 
         .import         mc_remove_unused_labels
-        .import         mc_target_base, mc_ref_base, mc_ref_count
-        .import         mc_label_order_base, mc_label_order_count
+        .importzp       mc_target_base, mc_ref_base, mc_ref_count
+        .importzp       mc_label_order_base, mc_label_order_count
         .importzp       label_count
         .include        "mc-unit.inc"
 

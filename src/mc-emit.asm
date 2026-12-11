@@ -7,7 +7,9 @@
 
 .ifdef MC_WRITE_XEX
 .include "mc-defs.inc"
-.include "mc-state.inc"
+.include "mc-walker.inc"
+
+        .importzp       mc_code_ptr, mc_err_kind
 
         .import         mc_tok_tab_l, mc_tok_tab_h
         .import         mc_repl_tab_l, mc_repl_tab_h
@@ -19,9 +21,6 @@
 .endif
         .importzp       sptr, saddr
         .import         move_up, move_dwn
-        .import         mc_walk_first, mc_walk_next
-        .importzp       mc_w_tok, mc_w_ptr
-        .importzp       mc_w_label
         .importzp       tmp1, tmp2, tmp3, move_source, move_dest
 
         .export         mc_emit_code, mc_emit_code_2, mc_emit_template
@@ -32,7 +31,12 @@
         .export         mc_repl_var_lo, mc_repl_var_hi, mc_repl_var_lo_p1
         .export         mc_repl_var_addr, mc_repl_var_addr_p1
         .import         mc_add_fix
+        .importzp       mc_code_end, mc_label_code
+        .importzp       mc_heap_page
         .export         mc_err_too_large
+
+        .segment "MCZP_EXT": zeropage
+mc_repl_arg:    .res    1
 
         .segment "MCGEN"
 

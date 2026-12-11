@@ -7,11 +7,11 @@
 
 .ifdef MC_WRITE_XEX
 .include "mc-defs.inc"
-.include "mc-state.inc"
 .include "mc-walker.inc"
 
-        .import         mc_walk_first, mc_walk_next
-        .importzp       mc_w_tok, mc_w_ptr, mc_w_off, mc_sort_i
+        .import         mc_num_reloc_labels
+        .importzp       mc_data_len
+
         .importzp       TOK_DATA, TOK_CSTRING
         .import         bytecode_start
         .import         move_dwn
@@ -19,6 +19,10 @@
         .importzp       tmp1, tmp2, tmp3, move_source, move_dest
 
         .export         mc_extract_data, mc_patch_data, mc_extract_cstrings
+        .export         mc_cstr_start
+        .exportzp       mc_str_addr
+        .importzp       mc_ir_delta_pages
+        .importzp       mc_out_max
 
 ; The DATA map count is live only from extraction through patching, after the
 ; label order has been sorted and before the next sort.  Reuse the sorter's
@@ -27,6 +31,13 @@ mc_data_map_count = mc_sort_i
 ; The patcher runs immediately after extraction and does not use the walker;
 ; the next mc_walk_first resets this offset.
 mc_reloc_idx = mc_w_off
+
+        .segment "BSS"
+mc_cstr_start:  .res    2
+
+        .segment "MCZP_EXT2": zeropage
+; Current CSTRING offset in the extracted data area; advanced in IR order.
+mc_str_addr:    .res    2
 
         .segment "MCGEN"
 

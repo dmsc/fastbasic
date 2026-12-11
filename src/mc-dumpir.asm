@@ -25,8 +25,6 @@
         .import         mc_dump_i, mc_dump_size, mc_dump_lab
         .include        "mc-walker.inc"
 .ifdef MC_DUMP_IR
-        .import         mc_walk_first, mc_walk_next
-        .importzp       mc_w_tok, mc_w_label, mc_w_ptr
         .import         mc_tok_class, mc_lay_size, mc_lay_label
 .endif
 .ifdef MC_LABEL_DEBUG

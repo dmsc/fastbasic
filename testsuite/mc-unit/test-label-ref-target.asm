@@ -1,7 +1,8 @@
 ; Verify that a forward reference does not overwrite an earlier target.
 
         .import         mc_convert_labels
-        .import         mc_laddr_start, mc_ir_end
+        .import         mc_laddr_start
+        .importzp       mc_ir_end
         .import         __HEAP_RUN__
         .importzp       mem_end, prog_ptr, opos, label_count, tmp1
         .include        "mc-unit.inc"

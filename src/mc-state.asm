@@ -9,89 +9,64 @@
         .export         mc_reloc_base
         .export         mc_reloc_old_top
         .export         mc_laddr_start
-        .export         mc_ref_count
-        .export         mc_ref_limit
-        .export         mc_scan_target
-        .export         mc_ir_page
-        .export         mc_ir_end
-        .export         mc_target_base
-        .export         mc_ref_base
-        .export         mc_label_order_base
-        .export         mc_tables_end
-        .export         mc_total_bytes
-        .export         mc_patch
-        .export         mc_label_order_count
+        .exportzp       mc_ref_count
+        .exportzp       mc_ref_limit
+        .exportzp       mc_ir_page
+        .exportzp       mc_ir_end
+        .exportzp       mc_target_base
+        .exportzp       mc_ref_base
+        .exportzp       mc_label_order_base
+        .exportzp       mc_tables_end
+        .exportzp       mc_patch
+        .exportzp       mc_label_order_count
         .export         mc_global_labels
         .exportzp       mc_code_ptr, mc_data_len
-        .export         mc_code_base
-        .export         mc_code_end
-        .export         mc_out_max
-        .export         mc_label_code
-        .export         mc_ir_delta_pages
-        .export         mc_final_pass
-        .export         mc_cstr_start
-        .export         mc_heap_page
-        .export         mc_data_copy_len
-        .export         mc_str_addr
-        .export         mc_repl_arg
-        .export         mc_err_kind
-        .export         mc_usr_fix_lo
-        .export         mc_usr_fix_hi
+        .exportzp       mc_err_kind, mc_final_pass
 
         .segment "BSS"
-.ifdef FB_MC
 ; Number of DATA address words recorded by E_LABEL, the list base while
 ; parsing, and the saved memory top.
 mc_num_reloc_labels: .res 1
 mc_reloc_base: .res 2
 mc_reloc_old_top: .res 2
-.endif
+
 ; Saved start of the parser label-address table.  parse_eof advances
 ; laddr_buf to the end of the table, so the reader saves the start at EOF.
 mc_laddr_start: .res    2
+.ifndef MC_WRITE_XEX
+mc_global_labels: .res 1
+.endif
+; Code generation state is defined by the codegen modules, so parse-only
+; builds do not reserve it.
+
+; Label conversion state, in the extended zero page.
+        .segment "MCZP_EXT": zeropage
 ; Converted label tables, laid out directly after the IR:
 ;   targets: 3 bytes per label, indexed by label number
 ;            [offset lo, offset hi, kind]
 ;   refs:    3 bytes per reference, sorted by patch offset
 ;            [patch lo, patch hi, target label]
-mc_ref_count:   .res    2
 mc_ref_limit:   .res    2
-mc_scan_target: .res    2
-; Page of the current IR base.  The IR starts page-aligned and may be moved
-; to the top of RAM before code generation.
-mc_ir_page:     .res    1
-; Contiguous heap-table boundaries.  The target table starts at the IR end.
+mc_patch:       .res    2
+
+; Compiler-only hot state, in the free ZP area after the runtime block and
+; before the parser block.  It follows the walker state in MCZP.
+        .segment "MCZP": zeropage
+; Keep the four heap-table boundary words contiguous and in this order.
 mc_ir_end:      .res    2
 mc_ref_base:    .res    2
 mc_label_order_base: .res 2
 mc_tables_end:  .res    2
 mc_target_base = mc_ir_end
-mc_total_bytes: .res    2
-mc_patch:       .res    2
-mc_label_order_count: .res 1
-.ifndef MC_WRITE_XEX
-mc_global_labels: .res 1
-.endif
-; XEX generation state.  Kept unconditionally here; parse/dump builds simply
-; do not use it.
-mc_code_base:   .res    2
-mc_code_end:    .res    2
-mc_out_max:     .res    2
-mc_label_code:  .res    2
-
-mc_ir_delta_pages: .res 1
-mc_final_pass:  .res    1
-mc_cstr_start:  .res    2
-mc_heap_page:   .res    1
-mc_data_copy_len: .res  2
-; Current CSTRING offset in the extracted data area; advanced in IR order.
-mc_str_addr:    .res    2
-mc_repl_arg:    .res    1
+; Page of the current IR base.  The IR starts page-aligned and may be moved
+; to the top of RAM before code generation.
+mc_ir_page:     .res    1
+mc_ref_count:   .res    2
 mc_err_kind:    .res    1
-mc_usr_fix_lo:  .res    1
-mc_usr_fix_hi:  .res    1
+mc_final_pass:  .res    1
+mc_label_order_count: .res 1
 
-; mc_code_ptr is the staging pointer; mc_code_base is the final load address.
+; mc_code_ptr is the staging pointer; mc_code_base is defined by mc-gen.
         .importzp       saddr, mem_end
 mc_code_ptr = saddr
 ; DATA length is live only after label conversion, when mem_end is dead.

@@ -23,6 +23,7 @@
         ; Parser state
         .exportzp       bptr, bpos, bmax, linenum, buf_ptr
         .exportzp       loop_sp, var_sp, parse_err
+        .exportzp       mc_parser_tail, mc_parser_loop
         ; Output state
         .exportzp       opos
         ; From actions.asm
@@ -64,7 +65,7 @@ pptr:   .res 1
 
 ; This variables are cleared in one loop:
 zp_clear_start:
-        .res 1          ; pptr+1
+pptr_hi:.res 1
 opos:           .res 1
 linenum:        .res 2
 loop_sp:        .res 1
@@ -72,6 +73,13 @@ var_sp:         .res 1
 label_count:    .res 1
 var_count:      .res 1
 zp_clear_end:
+
+; Parser-only scratch, dead after parse.  Exported as blocks so later
+; compiler passes can overlay their own zero-page state.
+mc_parser_tail = pptr
+mc_parser_loop = loop_sp
+.assert pptr_hi = pptr + 1, lderror, "parser scratch layout"
+.assert var_sp = loop_sp + 1, lderror, "parser scratch layout"
 
         .code
         .include "atari.inc"

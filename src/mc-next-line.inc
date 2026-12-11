@@ -20,6 +20,8 @@
 ; mc-next-line.inc: source buffering for the parser
 ; -------------------------------------------------
 
+        .import         mc_laddr_start
+
 ;----------------------------------------------------------------------
 ; mc_next_line: present the next source line to the parser.
 ;

@@ -19,14 +19,13 @@
 ; MC constant propagation and helpers.
 
         .export         mc_const_prop, mc_cp_is_barrier
-        .import         mc_walk_first, mc_walk_next, mc_walk_seek
-        .importzp       mc_w_off, mc_w_ptr, mc_w_tok
-        .import         mc_ir_end
+        .importzp       mc_ir_end
         .import         mc_tok_class, mc_lay_label
         .import         mc_lay_varn0, mc_lay_varn1, mc_lay_varn2
         .import         mc_apply_rule
         .importzp       mc_m_op, mc_m_op_hi
-        .import         mc_m_end, mc_m_new_len, mc_new_ir
+        .importzp       mc_m_end, mc_m_new_len
+        .import         mc_new_ir
         .importzp       end_ptr
 mc_m_start = end_ptr
         .importzp       TOK_END, TOK_RET, TOK_CRET, TOK_CNRET
@@ -36,11 +35,11 @@ mc_m_start = end_ptr
         .importzp       TOK_FOR_VAR, TOK_0, TOK_1, TOK_BYTE, TOK_NUM, TOK_PUSH_NUM
         .importzp       var_count
         .importzp       tmp1, tmp2, tmp3
-        .import         mc_ir_page
+        .importzp       mc_ir_page
 
         .include        "mc-walker.inc"
-        .include        "mc-scratch.inc"
 
+MC_CP_MAX_VARS = 256
 CP_READ = 1
 CP_WRITTEN = 2
 CP_BAD = $80
@@ -55,9 +54,6 @@ mc_cp_val_lo:   .res    MC_CP_MAX_VARS
 mc_cp_val_hi:   .res    MC_CP_MAX_VARS
 
 .assert TOK_END = 0, lderror, "CP scan uses 0 as the 'no previous token' value"
-.assert mc_cp_flags = MC_SCRATCH_BASE, lderror, "CP scratch must start at $0400"
-.assert mc_cp_val_hi + MC_CP_MAX_VARS = MC_SCRATCH_BASE + MC_CP_SIZE, lderror, "CP scratch size mismatch"
-.assert MC_CP_SIZE <= MC_SCRATCH_SIZE, lderror, "CP scratch exceeds overlay"
 
 ; The peephole matcher has not run yet, so its zero-page operand pointer is
 ; free during constant propagation.  The walker, barrier test, and scan

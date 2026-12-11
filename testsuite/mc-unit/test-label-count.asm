@@ -1,7 +1,8 @@
 ; Direct test for the target count in mc_convert_labels.
 
         .import         mc_convert_labels
-        .import         mc_laddr_start, mc_ir_end, mc_ref_limit
+        .import         mc_laddr_start
+        .importzp       mc_ir_end, mc_ref_limit
         .import         __HEAP_RUN__
         .importzp       mem_end, prog_ptr, opos, label_count, tmp1
         .include        "mc-unit.inc"

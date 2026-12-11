@@ -24,7 +24,7 @@
 ; compiler core is included directly so the front end can fall through into it.
 
         .export         mc_open_output, mc_close_output
-        .importzp       IOCHN, IOERROR
+        .importzp       IOCHN, IOERROR, mc_data_len, mc_err_kind, mc_final_pass
         .include        "mc-common.inc"
 
 ; Filenames are needed only before parsing or after code generation, when the

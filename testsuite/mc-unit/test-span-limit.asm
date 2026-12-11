@@ -1,7 +1,8 @@
 ; Direct tests for the peephole span buffer limit.
 
         .import         action_append_span
-        .import         mc_m_span_start, mc_m_span_end, mc_m_new_len
+        .importzp       mc_m_span_start, mc_m_span_end
+        .importzp       mc_m_new_len
         .import         mc_new_ir, __HEAP_RUN__
         .include        "mc-unit.inc"
 

@@ -66,10 +66,7 @@
 
         .importzp       prog_ptr, laddr_ptr, mem_end, var_buf, tmp1, end_ptr
         .import         move_dwn, err_nomem
-        .importzp       move_source, move_dest
-
-        .segment "IDEZP": zeropage
-save_x:  .res 1
+        .importzp       move_source, move_dest, save_x
 
 mem_start = prog_ptr
 prog_end  = var_buf
