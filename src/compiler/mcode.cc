@@ -170,15 +170,12 @@ void emit_cross_template(std::ostringstream &body,
             body << "\t.byte\t" << byte_expr(op, line) << "\n";
             break;
         case REPL_LO:
-        case REPL_LO_RELOC:
             body << "\t.byte\t" << word_lo_expr(op, line) << "\n";
             break;
         case REPL_HI:
-        case REPL_HI_RELOC:
             body << "\t.byte\t" << word_hi_expr(op, line) << "\n";
             break;
         case REPL_WORD:
-        case REPL_WORD_RELOC:
             emit_word(op, body, line);
             break;
         case REPL_LABEL:
@@ -198,12 +195,6 @@ void emit_cross_template(std::ostringstream &body,
         {
             std::string n = var_name(op, line);
             body << "\t.byte\t>(" << n << ")\n";
-            break;
-        }
-        case REPL_VAR_LO_P1:
-        {
-            std::string n = var_name(op, line);
-            body << "\t.byte\t<(" << n << "+1)\n";
             break;
         }
         case REPL_VAR_ADDR:

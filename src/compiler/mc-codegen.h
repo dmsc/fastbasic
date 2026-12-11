@@ -31,13 +31,9 @@ enum mc_repl_id
     REPL_LO,
     REPL_HI,
     REPL_WORD,
-    REPL_LO_RELOC,
-    REPL_HI_RELOC,
-    REPL_WORD_RELOC,
     REPL_LABEL,
     REPL_VAR_LO,
     REPL_VAR_HI,
-    REPL_VAR_LO_P1,
     REPL_VAR_ADDR,
     REPL_VAR_ADDR_P1,
     REPL_COUNT

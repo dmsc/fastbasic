@@ -125,7 +125,6 @@ Only state whose lifetime starts after the parse is safe there.
 | `mc_code_ptr` (`saddr`) | RTZP | `G`, `X` | Staging output pointer. |
 | `mc_code_base` | `mc-gen` BSS | `G`, `X` | Final load address of generated code. |
 | `mc_usr_fix_lo/hi` | `mc-gen` BSS | `G` | USR continuation fixup. |
-| `mc_repl_arg` | `MCZP_EXT` | `G` | Current template operand offset. |
 | `mc_final_pass` | MCZP | `G` | Selects first or final generation pass. |
 | `mc_xex_end` (`tmp1`) | RTZP | `X` | XEX chunk counter. |
 
@@ -152,7 +151,7 @@ segments overlapping and rejects a segment that exceeds its area.
 | `MCZP_EXT` `mc_scan_target` | `L` | `mc_main_phase`, `mc_phase` in `H`; FOR `marker` in `F` |
 | `MCZP_EXT` `mc_patch` | `L` | `mc_m_span_term`, `mc_m_span_pending`, `mc_group_changed` in `H`; FOR `next_off` in `F` |
 | MCZP `mc_ref_count` | `H..B` | FOR `test_off` in `F` |
-| `$D4-$F1` (`MCZP_EXT`) | post-parse passes | capture arrays, conversion/layout limits, `mc_scan_target`, `mc_repl_arg` |
+| `$D4-$F1` (`MCZP_EXT`) | post-parse passes | capture arrays, conversion/layout limits, `mc_scan_target` |
 | `$F5-$FF` (`MCZP_EXT2`) | post-parse passes | span/delta, conversion size, CSTRING offset, output limit |
 | RTZP `mem_end` | parser memory end in `P`, `L` | `mc_data_len` in `D..G` |
 | RTZP `saddr` | runtime scratch | `mc_code_ptr` in `G`, `X` |

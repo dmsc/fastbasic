@@ -66,7 +66,6 @@ op1:word_reloc  both bytes, relocated for DATA
 op1:label       label word
 var1:lo         variable low byte
 var1:hi         variable high byte
-var1:lo_p1      variable low byte + 1
 var1:addr       variable address
 var1:addr_p1    variable address + 1
 ```
@@ -90,29 +89,43 @@ The host tool `-mc-codegen` reads the DSL and writes:
 A template byte stream is:
 
 ```text
-length, literal bytes...        length is 1..127
-$80|replacement, operand        replacement callback
-$80                             end
+length|$40, literal bytes...    length is 1..63; bit 6 ends the stream
+$80|(id-1)<<3|offset            replacement callback and operand offset
+$40                             end with no literal bytes
 ```
 
-The replacement callback receives an operand offset relative to the token
-byte.  The callback IDs are:
+A run without the end bit is followed by another literal run or a
+replacement.  Zero-based replacement value 9 selects a byte from
+`mc_tpl_lit_tab`; the three-bit operand offset is the table index.  Value 10
+selects a two-byte entry from `mc_tpl_seq_tab`, with the offset equal to
+the table index; the table stores the eight low bytes followed by the eight
+high bytes.  The generator also splits longer runs that start with a table
+pair.  Value 11 selects a shared
+final literal run through `mc_tail_off`; the one-byte offset is added to
+`mc_tail_0`, and the generator keeps all shared tails in one page.  It picks
+up to eight common suffixes of final runs, stores each one once, and replaces
+the suffix with the tail token after emitting any remaining prefix as a
+non-final run.  A shared tail may itself end with another shared tail,
+so common suffixes are not repeated in the table.  Values 0..8 are the
+replacement callbacks below.  A
+callback receives the operand offset relative to the token byte.  The
+callback IDs are:
 
 ```text
 1  byte
 2  lo
 3  hi
 4  word
-5  lo_reloc
-6  hi_reloc
-7  word_reloc
-8  label
-9  var_lo
-10 var_hi
-11 var_lo_p1
-12 var_addr
-13 var_addr_p1
+5  label
+6  var_lo
+7  var_hi
+8  var_addr
+9  var_addr_p1
 ```
+
+The DSL spellings `lo_reloc`, `hi_reloc`, and `word_reloc` are accepted as
+aliases for the plain low/high/word callbacks; DATA addresses are resolved by
+label conversion.
 
 A `runtime` token gets a three-byte stub that calls the runtime symbol.  An
 action token points directly at its handler.
@@ -124,7 +137,6 @@ and dispatches replacement callbacks through `mc_repl_tab_l/h`.  Replacement
 callbacks read operands from the current walker item:
 
 - byte/word/low/high replacements copy the operand;
-- `_reloc` replacements adjust addresses that point into DATA;
 - `label` adds a label fixup;
 - variable replacements compute the final variable address from the variable
   ID and the output heap page.

@@ -12,7 +12,9 @@
         .importzp       mc_code_ptr, mc_err_kind
 
         .import         mc_tok_tab_l, mc_tok_tab_h
-        .import         mc_repl_tab_l, mc_repl_tab_h
+        .import         mc_repl_tab_l, mc_repl_tab_h, mc_tpl_lit_tab
+        .import         mc_tpl_seq_tab
+        .import         mc_tail_off, mc_tail_0
         .import         bytecode_start
         .importzp       TOK_USR_ADDR, TOK_USR_CALL
 .ifdef FASTBASIC_FP
@@ -26,17 +28,13 @@
         .export         mc_emit_code, mc_emit_code_2, mc_emit_template
         .export         mc_label_code_ptr
         .export         mc_repl_byte, mc_repl_lo, mc_repl_hi, mc_repl_word
-        .export         mc_repl_lo_reloc, mc_repl_hi_reloc, mc_repl_word_reloc
         .export         mc_repl_label
-        .export         mc_repl_var_lo, mc_repl_var_hi, mc_repl_var_lo_p1
+        .export         mc_repl_var_lo, mc_repl_var_hi
         .export         mc_repl_var_addr, mc_repl_var_addr_p1
         .import         mc_add_fix
         .importzp       mc_code_end, mc_label_code
         .importzp       mc_heap_page
         .export         mc_err_too_large
-
-        .segment "MCZP_EXT": zeropage
-mc_repl_arg:    .res    1
 
         .segment "MCGEN"
 
@@ -89,38 +87,75 @@ mc_label_code_ptr:
 ; following bytes are emitted in order.
 ; Emit a generated template.  A/X = template address.  The format is a
 ; sequence of literal runs and replacement items:
-;   length (1..127), literal bytes
-;   $80|replacement, operand offset
-;   $80 = end
+;   length (1..63, bit 6 = final run), literal bytes
+;   $80|replacement<<3|operand offset
+;   $40 = final run with no literal bytes
 mc_emit_template:
         sta     move_source
         stx     move_source+1
 mc_tpl_loop:
         jsr     mc_tpl_next_byte
-        cmp     #$80
+        bmi     mc_tpl_repl
+        cmp     #$40            ; zero-length final run
         beq     mc_tpl_done
-        bcs     mc_tpl_repl
+        pha                     ; keep the run length and end bit
+        and     #$3F
         tax
 mc_tpl_literal:
         jsr     mc_tpl_next_byte
         jsr     mc_emit_code
         dex
         bne     mc_tpl_literal
-        jmp     mc_tpl_loop
+        pla
+        and     #$40
+        beq     mc_tpl_loop
+mc_tpl_done:
+        rts
 mc_tpl_repl:
-        and     #$7F
+        ; Bits 6..3 hold the zero-based callback and bits 2..0 the offset.
         tax
-        dex
+        and     #$07
+        tay
+        txa
+        and     #$78
+        lsr
+        lsr
+        lsr
+        tax
+        cpx     #9
+        beq     mc_tpl_lit
+        cpx     #10
+        bcc     mc_tpl_repl_tab
+        beq     mc_tpl_seq
+; ID 11 selects a shared final literal run.  The offset indexes the tail
+; pointer table; the run itself carries the end marker.
+mc_tpl_tail:
+        lda     mc_tail_off,y
+        ; The ID range test above leaves carry set, so subtract one from the
+        ; immediate instead of clearing it.
+        adc     #<(mc_tail_0 - 1)
+        sta     move_source
+        lda     #>mc_tail_0
+        adc     #0
+        sta     move_source+1
+        jmp     mc_tpl_loop
+mc_tpl_repl_tab:
         lda     mc_repl_tab_l,x
         sta     tmp1
         lda     mc_repl_tab_h,x
         sta     tmp1+1
-        jsr     mc_tpl_next_byte
-        sta     mc_repl_arg
         jsr     mc_tpl_call_repl
         jmp     mc_tpl_loop
-mc_tpl_done:
-        rts
+mc_tpl_lit:
+        lda     mc_tpl_lit_tab,y
+        jsr     mc_emit_code
+        jmp     mc_tpl_loop
+mc_tpl_seq:
+        lda     mc_tpl_seq_tab+8,y
+        tax
+        lda     mc_tpl_seq_tab,y
+        jsr     mc_emit_code_2
+        jmp     mc_tpl_loop
 mc_tpl_call_repl:
         jmp     (tmp1)
 mc_tpl_next_byte:
@@ -129,70 +164,41 @@ mc_tpl_next_byte:
         inc     move_source
         bne     :+
         inc     move_source+1
-:       rts
+:       ora     #0              ; return N/Z from the loaded byte
+        rts
 
-; Template replacement routines.  mc_repl_arg is the operand byte offset
-; relative to the token byte.
+; Template replacement routines.  Y is the operand byte offset relative to
+; the token byte.
 mc_repl_byte:
 mc_repl_lo:
-        ldy     mc_repl_arg
         jmp     mc_emit_code_operand
 
 mc_repl_word:
-        ldy     mc_repl_arg
+        tya
+        pha
         jsr     mc_emit_code_operand
-
+        pla
+        tay
 mc_repl_hi:
-        ldy     mc_repl_arg
         iny
 mc_emit_code_operand:
         lda     (mc_w_ptr),y
         jmp     mc_emit_code
 
-; Read the word operand at mc_repl_arg and relocate it if it points into DATA.
-mc_repl_lo_reloc:
-        ldy     mc_repl_arg
-        lda     (mc_w_ptr),y
-        jmp     mc_emit_code
-mc_repl_hi_reloc:
-        ldy     mc_repl_arg
-        iny
-        lda     (mc_w_ptr),y
-        jmp     mc_emit_code
-mc_repl_word_reloc:
-        ldy     mc_repl_arg
-        iny
-        lda     (mc_w_ptr),y
-        tax
-        dey
-        lda     (mc_w_ptr),y
-        jmp     mc_emit_code_2
-
 mc_repl_label:
         ; Label operands are stored as a number with an explicitly zero high
         ; byte by conversion and local-label creation.
-        ldy     mc_repl_arg
         lda     (mc_w_ptr),y
         jmp     mc_add_fix
 
 mc_repl_var_lo:
-        ldy     mc_repl_arg
         lda     (mc_w_ptr),y
         asl     ; low var addr
         jmp     mc_emit_code
 mc_repl_var_hi:
-        ldy     mc_repl_arg
         lda     (mc_w_ptr),y
         jmp     mc_emit_var_hi
-mc_repl_var_lo_p1:
-        ldy     mc_repl_arg
-        lda     (mc_w_ptr),y
-        asl     ; low var addr + 1
-        clc
-        adc     #1
-        jmp     mc_emit_code
 mc_repl_var_addr:
-        ldy     mc_repl_arg
         lda     (mc_w_ptr),y
         pha
         asl     ; low var addr
@@ -200,7 +206,6 @@ mc_repl_var_addr:
         pla
         jmp     mc_emit_var_hi
 mc_repl_var_addr_p1:
-        ldy     mc_repl_arg
         lda     (mc_w_ptr),y
         pha
         asl     ; low var addr + 1

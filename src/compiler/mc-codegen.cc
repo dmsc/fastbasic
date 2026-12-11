@@ -143,20 +143,12 @@ const char *repl_label(int id)
         return "mc_repl_hi";
     case REPL_WORD:
         return "mc_repl_word";
-    case REPL_LO_RELOC:
-        return "mc_repl_lo_reloc";
-    case REPL_HI_RELOC:
-        return "mc_repl_hi_reloc";
-    case REPL_WORD_RELOC:
-        return "mc_repl_word_reloc";
     case REPL_LABEL:
         return "mc_repl_label";
     case REPL_VAR_LO:
         return "mc_repl_var_lo";
     case REPL_VAR_HI:
         return "mc_repl_var_hi";
-    case REPL_VAR_LO_P1:
-        return "mc_repl_var_lo_p1";
     case REPL_VAR_ADDR:
         return "mc_repl_var_addr";
     case REPL_VAR_ADDR_P1:
@@ -178,20 +170,12 @@ const char *repl_enum(int id)
         return "MC_REPL_HI";
     case REPL_WORD:
         return "MC_REPL_WORD";
-    case REPL_LO_RELOC:
-        return "MC_REPL_LO_RELOC";
-    case REPL_HI_RELOC:
-        return "MC_REPL_HI_RELOC";
-    case REPL_WORD_RELOC:
-        return "MC_REPL_WORD_RELOC";
     case REPL_LABEL:
         return "MC_REPL_LABEL";
     case REPL_VAR_LO:
         return "MC_REPL_VAR_LO";
     case REPL_VAR_HI:
         return "MC_REPL_VAR_HI";
-    case REPL_VAR_LO_P1:
-        return "MC_REPL_VAR_LO_P1";
     case REPL_VAR_ADDR:
         return "MC_REPL_VAR_ADDR";
     case REPL_VAR_ADDR_P1:
@@ -206,7 +190,6 @@ int repl_width(int id)
     switch(id)
     {
     case REPL_WORD:
-    case REPL_WORD_RELOC:
     case REPL_LABEL:
     case REPL_VAR_ADDR:
     case REPL_VAR_ADDR_P1:
@@ -368,11 +351,11 @@ bool add_repl(FileContext &c, int line, const std::string &expr,
             else if(what == "word")
                 id = REPL_WORD;
             else if(what == "lo_reloc")
-                id = REPL_LO_RELOC;
+                id = REPL_LO;
             else if(what == "hi_reloc")
-                id = REPL_HI_RELOC;
+                id = REPL_HI;
             else if(what == "word_reloc")
-                id = REPL_WORD_RELOC;
+                id = REPL_WORD;
             else
                 return fail(c, line, "invalid word operand '" + what + "'");
             width = repl_width(id);
@@ -391,6 +374,8 @@ bool add_repl(FileContext &c, int line, const std::string &expr,
             return fail(c, line, "operand '" + expr + "' has width " +
                                      std::to_string(width) + ", expected " +
                                      std::to_string(expected_width));
+        if(op.offset > 7)
+            return fail(c, line, "operand offset does not fit the template");
         items.push_back({ItemKind::REPL, 0, "", id, op.offset, op.index, 0});
         return true;
     }
@@ -412,8 +397,6 @@ bool add_repl(FileContext &c, int line, const std::string &expr,
             id = REPL_VAR_LO;
         else if(what == "hi")
             id = REPL_VAR_HI;
-        else if(what == "lo_p1")
-            id = REPL_VAR_LO_P1;
         else if(what == "addr")
             id = REPL_VAR_ADDR;
         else if(what == "addr_p1")
@@ -425,6 +408,8 @@ bool add_repl(FileContext &c, int line, const std::string &expr,
             return fail(c, line, "operand '" + expr + "' has width " +
                                      std::to_string(width) + ", expected " +
                                      std::to_string(expected_width));
+        if(off > 7)
+            return fail(c, line, "operand offset does not fit the template");
         items.push_back({ItemKind::REPL, 0, "", id, off, op_index, n});
         return true;
     }
@@ -739,13 +724,67 @@ void emit_byte_list(std::ostream &out, const std::vector<std::string> &vals)
         out << "\n";
 }
 
-void emit_static_run(std::ostream &out, const std::vector<Item> &run)
+static const int mc_lit_bytes[] = {0xA2, 0x8D, 0xA9, 0xAE,
+                                    0xAD, 0xCD, 0x85, 0x8E};
+
+static const int mc_lit_seq[][2] = {
+    {0x18, 0x6D}, {0x8A, 0xED}, {0x38, 0xED}, {0x18, 0xED},
+    {0xC9, 0x00}, {0x50, 0x05}, {0x18, 0xE5}, {0xD0, 0x03}};
+
+static int static_pair_at(const std::vector<Item> &run, size_t off)
 {
+    if(off + 1 >= run.size() || run[off].kind != ItemKind::LIT ||
+       run[off + 1].kind != ItemKind::LIT)
+        return -1;
+    for(size_t i = 0; i < sizeof(mc_lit_seq) / sizeof(mc_lit_seq[0]); i++)
+        if(run[off].value == mc_lit_seq[i][0] &&
+           run[off + 1].value == mc_lit_seq[i][1])
+            return (int)i;
+    return -1;
+}
+
+size_t emit_static_run(std::ostream &out, const std::vector<Item> &run,
+                       bool final)
+{
+    if(!final && run.size() == 2)
+    {
+        int pair = static_pair_at(run, 0);
+        if(pair >= 0)
+        {
+            out << "        .byte $" << std::hex
+                << (0x80 | (10 << 3) | pair) << std::dec << "\n";
+            return 1;
+        }
+    }
+    if(!final && run.size() == 1 && run[0].kind == ItemKind::LIT)
+    {
+        for(size_t i = 0; i < sizeof(mc_lit_bytes) / sizeof(mc_lit_bytes[0]);
+            i++)
+            if(run[0].value == mc_lit_bytes[i])
+            {
+                out << "        .byte $" << std::hex
+                    << (0x80 | (9 << 3) | i) << std::dec << "\n";
+                return 1;
+            }
+    }
+    if(run.size() >= 3)
+    {
+        int pair = static_pair_at(run, 0);
+        if(pair >= 0)
+        {
+            out << "        .byte $" << std::hex
+                << (0x80 | (10 << 3) | pair) << std::dec << "\n";
+            std::vector<Item> rest(run.begin() + 2, run.end());
+            return 1 + emit_static_run(out, rest, final);
+        }
+    }
+    size_t bytes = 0;
     size_t i = 0;
     while(i < run.size())
     {
-        size_t n = std::min<size_t>(run.size() - i, 127);
-        out << "        .byte " << n;
+        size_t n = std::min<size_t>(run.size() - i, 63);
+        bool last = final && i + n == run.size();
+        out << "        .byte " << (n | (last ? 0x40 : 0));
         for(size_t j = 0; j < n; j++)
         {
             const Item &it = run[i + j];
@@ -762,37 +801,269 @@ void emit_static_run(std::ostream &out, const std::vector<Item> &run)
                 out << ">(" << it.symbol << ")";
         }
         out << "\n";
+        bytes += 1 + n;
         i += n;
     }
+    return bytes;
 }
 
-void emit_template(std::ostream &out, const std::string &name,
-                   const std::vector<Item> &items)
+size_t emit_template(std::ostream &out, const std::string &name,
+                      const std::vector<Item> &items, int tail_slot = -1,
+                      size_t tail_prefix = 0)
 {
     out << "mc_tpl_" << name << ":\n";
+    size_t bytes = 0;
     std::vector<Item> run;
     for(const auto &it : items)
     {
         if(it.kind == ItemKind::REPL)
         {
-            emit_static_run(out, run);
+            bytes += emit_static_run(out, run, false);
             run.clear();
-            out << "        .byte $" << std::hex << (0x80 | it.repl)
-                << std::dec << ", " << it.arg << "\n";
+            out << "        .byte $" << std::hex
+                << (0x80 | ((it.repl - 1) << 3) | it.arg) << std::dec << "\n";
+            bytes += 1;
         }
         else
             run.push_back(it);
     }
-    emit_static_run(out, run);
-    out << "        .byte $80\n";
+    if(run.empty())
+    {
+        out << "        .byte $40\n";
+        bytes += 1;
+    }
+    else if(tail_slot >= 0 && tail_prefix <= run.size())
+    {
+        std::vector<Item> prefix(run.begin(), run.begin() + tail_prefix);
+        if(!prefix.empty())
+            bytes += emit_static_run(out, prefix, false);
+        out << "        .byte $" << std::hex
+            << (0x80 | (11 << 3) | tail_slot) << std::dec << "\n";
+        bytes += 1;
+    }
+    else
+        bytes += emit_static_run(out, run, true);
+    return bytes;
+}
+
+// Static literal-run helpers for shared template tails.  They mirror the
+// byte counts and item comparisons used by emit_static_run().
+static bool same_static_item(const Item &a, const Item &b)
+{
+    return a.kind == b.kind && a.value == b.value && a.symbol == b.symbol;
+}
+
+static bool same_static_run(const std::vector<Item> &a,
+                            const std::vector<Item> &b)
+{
+    if(a.size() != b.size())
+        return false;
+    for(size_t i = 0; i < a.size(); i++)
+        if(!same_static_item(a[i], b[i]))
+            return false;
+    return true;
+}
+
+static std::vector<Item> final_literal_run(const std::vector<Item> &items)
+{
+    size_t start = 0;
+    for(size_t i = 0; i < items.size(); i++)
+        if(items[i].kind == ItemKind::REPL)
+            start = i + 1;
+    return std::vector<Item>(items.begin() + start, items.end());
+}
+
+static bool static_run_is_single(const std::vector<Item> &run)
+{
+    if(run.size() != 1 || run[0].kind != ItemKind::LIT)
+        return false;
+    for(size_t i = 0; i < sizeof(mc_lit_bytes) / sizeof(mc_lit_bytes[0]); i++)
+        if(run[0].value == mc_lit_bytes[i])
+            return true;
+    return false;
+}
+
+static size_t static_run_size(const std::vector<Item> &run, bool final)
+{
+    if(!final && run.size() == 2 && static_pair_at(run, 0) >= 0)
+        return 1;
+    if(!final && static_run_is_single(run))
+        return 1;
+    if(run.size() >= 3 && static_pair_at(run, 0) >= 0)
+    {
+        std::vector<Item> rest(run.begin() + 2, run.end());
+        return 1 + static_run_size(rest, final);
+    }
+    size_t bytes = 0;
+    size_t i = 0;
+    while(i < run.size())
+    {
+        size_t n = std::min<size_t>(run.size() - i, 63);
+        bytes += 1 + n;
+        i += n;
+    }
+    return bytes;
+}
+
+static bool static_run_has_suffix(const std::vector<Item> &run,
+                                  const std::vector<Item> &tail)
+{
+    if(tail.size() > run.size())
+        return false;
+    size_t off = run.size() - tail.size();
+    for(size_t i = 0; i < tail.size(); i++)
+        if(!same_static_item(run[off + i], tail[i]))
+            return false;
+    return true;
+}
+
+static size_t tail_run_size(const std::vector<Item> &run,
+                            const std::vector<Item> &tail)
+{
+    size_t prefix_len = run.size() - tail.size();
+    std::vector<Item> prefix(run.begin(), run.begin() + prefix_len);
+    return (prefix.empty() ? 0 : static_run_size(prefix, false)) + 1;
+}
+
+static std::string static_item_key(const Item &it)
+{
+    switch(it.kind)
+    {
+    case ItemKind::LIT:
+        return "L" + std::to_string(it.value);
+    case ItemKind::LO:
+        return "l" + it.symbol;
+    case ItemKind::HI:
+        return "h" + it.symbol;
+    default:
+        return "?";
+    }
+}
+
+static std::string static_run_key(const std::vector<Item> &run)
+{
+    std::string key;
+    for(const auto &it : run)
+    {
+        key += static_item_key(it);
+        key += '/';
+    }
+    return key;
+}
+
+struct TailUse
+{
+    int slot;
+    size_t prefix;
+};
+
+// Net size change from sharing up to eight final literal-run suffixes.
+static int tail_net_size(
+    const std::vector<std::pair<std::string, std::vector<Item>>> &templates,
+    const std::vector<std::vector<Item>> &selected)
+{
+    size_t saving = 0;
+    for(const auto &t : templates)
+    {
+        size_t old_size = static_run_size(t.second, true);
+        size_t best = 0;
+        for(const auto &tail : selected)
+        {
+            if(!static_run_has_suffix(t.second, tail))
+                continue;
+            size_t new_size = tail_run_size(t.second, tail);
+            if(old_size > new_size)
+                best = std::max(best, old_size - new_size);
+        }
+        saving += best;
+    }
+    size_t cost = 0;
+    for(const auto &tail : selected)
+        cost += static_run_size(tail, true) + 2;
+    // 4 bytes of dispatcher and 13 bytes for the tail handler.
+    return (int)saving - (int)cost - 17;
+}
+
+static std::vector<std::vector<Item>> select_shared_tails(
+    const std::vector<std::pair<std::string, std::vector<Item>>> &templates,
+    std::map<std::string, TailUse> &uses)
+{
+    std::map<std::string, std::vector<Item>> candidates;
+    for(const auto &t : templates)
+    {
+        const auto &run = t.second;
+        for(size_t k = 2; k <= run.size() && k <= 63; k++)
+        {
+            std::vector<Item> tail(run.end() - k, run.end());
+            candidates[static_run_key(tail)] = std::move(tail);
+        }
+    }
+
+    std::vector<std::vector<Item>> selected;
+    int cur = tail_net_size(templates, selected);
+    while(selected.size() < 8)
+    {
+        int best = cur;
+        const std::vector<Item> *best_tail = nullptr;
+        for(const auto &c : candidates)
+        {
+            bool used = false;
+            for(const auto &s : selected)
+                if(same_static_run(s, c.second))
+                    used = true;
+            if(used)
+                continue;
+            auto trial = selected;
+            trial.push_back(c.second);
+            int net = tail_net_size(templates, trial);
+            if(net > best)
+            {
+                best = net;
+                best_tail = &c.second;
+            }
+        }
+        if(!best_tail)
+            break;
+        selected.push_back(*best_tail);
+        cur = best;
+    }
+
+    uses.clear();
+    for(const auto &t : templates)
+    {
+        size_t old_size = static_run_size(t.second, true);
+        size_t best = 0;
+        int best_slot = -1;
+        size_t best_prefix = 0;
+        for(size_t slot = 0; slot < selected.size(); slot++)
+        {
+            const auto &tail = selected[slot];
+            if(!static_run_has_suffix(t.second, tail))
+                continue;
+            size_t new_size = tail_run_size(t.second, tail);
+            if(old_size > new_size && old_size - new_size > best)
+            {
+                best = old_size - new_size;
+                best_slot = (int)slot;
+                best_prefix = t.second.size() - tail.size();
+            }
+        }
+        if(best_slot >= 0)
+        {
+            TailUse use;
+            use.slot = best_slot;
+            use.prefix = best_prefix;
+            uses[t.first] = use;
+        }
+    }
+    return selected;
 }
 
 void emit_runtime_stub(std::ostream &out, const std::string &name,
                        const std::string &target)
 {
     out << "mc_tpl_" << name << ":\n"
-        << "        .byte 3, $20, <(" << target << "), >(" << target << ")\n"
-        << "        .byte $80\n";
+        << "        .byte $43, $20, <(" << target << "), >(" << target << ")\n";
 }
 
 std::string target_for(const std::string &name, const Definition &d)
@@ -970,17 +1241,169 @@ int dump_mc_codegen(const std::string &input, const std::string &asm_out,
     asm_file << "\n.segment \"MCTABH\"\n.export mc_tok_tab_h\nmc_tok_tab_h:\n";
     emit_byte_list(asm_file, high);
 
-    asm_file << "\n.segment \"MCTPL\"\nmc_tpl_empty:\n        .byte $80\n";
+    asm_file << "\n.segment \"MCTPL\"\n";
+
+    // mc_tpl_SADDR is exactly the last literal run of mc_tpl_VAR_SADDR, which
+    // starts at byte six (two one-byte literal runs plus their length bytes
+    // and two replacements).  Emit an alias when the parsed templates still
+    // have that shape; otherwise fall back to a normal body.
+    const Definition *var_saddr = table.find("VAR_SADDR");
+    const Definition *saddr = table.find("SADDR");
+    bool saddr_tail =
+        var_saddr && saddr && var_saddr->kind == DefKind::TEMPLATE &&
+        saddr->kind == DefKind::TEMPLATE && var_saddr->items.size() == 4 + saddr->items.size() &&
+        var_saddr->items[0].kind == ItemKind::LIT &&
+        var_saddr->items[1].kind == ItemKind::REPL &&
+        var_saddr->items[2].kind == ItemKind::LIT &&
+        var_saddr->items[3].kind == ItemKind::REPL;
+    for(size_t j = 0; saddr_tail && j < saddr->items.size(); j++)
+    {
+        const auto &a = var_saddr->items[4 + j];
+        const auto &b = saddr->items[j];
+        saddr_tail = a.kind == b.kind && a.value == b.value &&
+                     a.symbol == b.symbol && a.repl == b.repl &&
+                     a.arg == b.arg;
+    }
+    int saddr_offset = 6;
+    if(saddr_tail)
+    {
+        saddr_offset = 0;
+        for(size_t j = 0; j < 4; j++)
+        {
+            const auto &it = var_saddr->items[j];
+            if(it.kind == ItemKind::REPL)
+                saddr_offset += 1;
+            else
+            {
+                bool special = false;
+                for(int lit : mc_lit_bytes)
+                    if(it.value == lit)
+                        special = true;
+                saddr_offset += special ? 1 : 2;
+            }
+        }
+    }
+
+    std::vector<std::pair<std::string, std::vector<Item>>> tail_templates;
+    for (int i = 0; i < count; i++) {
+        if(!by_id[i] || by_id[i]->kind != DefKind::TEMPLATE)
+            continue;
+        if(saddr_tail && names[i] == "SADDR")
+            continue;
+        auto run = final_literal_run(by_id[i]->items);
+        if(run.size() >= 2)
+            tail_templates.push_back(
+                std::make_pair(names[i], std::move(run)));
+    }
+    std::map<std::string, TailUse> tail_uses;
+    std::vector<std::vector<Item>> selected_tails =
+        select_shared_tails(tail_templates, tail_uses);
+
+    std::map<std::string, size_t> template_sizes;
     for (int i = 0; i < count; i++) {
       if (!by_id[i])
         continue;
       if (by_id[i]->kind == DefKind::TEMPLATE)
-        emit_template(asm_file, names[i], by_id[i]->items);
+      {
+        if(saddr_tail && names[i] == "SADDR")
+            asm_file << "mc_tpl_SADDR = mc_tpl_VAR_SADDR + "
+                     << saddr_offset << "\n";
+        else
+        {
+            int tail_slot = -1;
+            size_t tail_prefix = 0;
+            auto use = tail_uses.find(names[i]);
+            if(use != tail_uses.end())
+            {
+                tail_slot = use->second.slot;
+                tail_prefix = use->second.prefix;
+            }
+            template_sizes[names[i]] = emit_template(
+                asm_file, names[i], by_id[i]->items, tail_slot, tail_prefix);
+        }
+      }
       else if (by_id[i]->kind == DefKind::RUNTIME)
         emit_runtime_stub(asm_file, names[i], by_id[i]->target);
     }
 
-    asm_file << "\n.segment \"MCGEN\"\n.export mc_repl_tab_l\n"
+    // The empty template is a single $40 terminator, which is exactly the
+    // last byte of any template ending in a replacement.  Share one when
+    // possible; the fallback keeps the definition if the DSL has no such
+    // template.
+    bool empty_shared = false;
+    for (int i = 0; i < count && !empty_shared; i++)
+    {
+        if (!by_id[i] || by_id[i]->kind != DefKind::TEMPLATE)
+            continue;
+        auto size = template_sizes.find(names[i]);
+        if (size == template_sizes.end() || by_id[i]->items.empty() ||
+            by_id[i]->items.back().kind != ItemKind::REPL)
+            continue;
+        asm_file << "mc_tpl_empty = mc_tpl_" << names[i] << " + "
+                 << (size->second - 1) << "\n";
+        empty_shared = true;
+    }
+    if(!empty_shared)
+        asm_file << "mc_tpl_empty:\n        .byte $40\n";
+
+    std::vector<std::string> tail_off;
+    for(size_t i = 0; i < selected_tails.size(); i++)
+        tail_off.push_back("mc_tail_" + std::to_string(i) + " - mc_tail_0");
+    asm_file << "\n.export mc_tail_off\nmc_tail_off:\n";
+    emit_byte_list(asm_file, tail_off);
+    asm_file << ".export mc_tail_0\nmc_tail_0:\n";
+    std::vector<int> tail_ref(selected_tails.size(), -1);
+    for(size_t i = 0; i < selected_tails.size(); i++)
+    {
+        size_t best_len = 0;
+        for(size_t j = 0; j < selected_tails.size(); j++)
+        {
+            if(i == j || selected_tails[j].size() >= selected_tails[i].size())
+                continue;
+            if(selected_tails[j].size() > best_len &&
+               static_run_has_suffix(selected_tails[i], selected_tails[j]))
+            {
+                best_len = selected_tails[j].size();
+                tail_ref[i] = (int)j;
+            }
+        }
+    }
+    for(size_t i = 0; i < selected_tails.size(); i++)
+    {
+        if(i)
+            asm_file << "mc_tail_" << i << ":\n";
+        if(tail_ref[i] >= 0)
+        {
+            const auto &tail = selected_tails[i];
+            const auto &ref = selected_tails[tail_ref[i]];
+            std::vector<Item> prefix(tail.begin(), tail.end() - ref.size());
+            if(!prefix.empty())
+                emit_static_run(asm_file, prefix, false);
+            asm_file << "        .byte $" << std::hex
+                     << (0x80 | (11 << 3) | tail_ref[i]) << std::dec << "\n";
+        }
+        else
+            emit_static_run(asm_file, selected_tails[i], true);
+    }
+    asm_file << "mc_tail_end:\n"
+             << ".assert mc_tail_end - mc_tail_0 < 256, error, "
+                "\"MC tail table crosses a page\"\n";
+
+    asm_file << "\n.segment \"MCGEN\"\n.export mc_tpl_seq_tab\n"
+             << "mc_tpl_seq_tab:\n        .byte ";
+    for(size_t i = 0; i < sizeof(mc_lit_seq) / sizeof(mc_lit_seq[0]); i++)
+        asm_file << (i ? ", " : "") << "$" << std::hex << mc_lit_seq[i][0]
+                 << std::dec;
+    asm_file << "\n        .byte ";
+    for(size_t i = 0; i < sizeof(mc_lit_seq) / sizeof(mc_lit_seq[0]); i++)
+        asm_file << (i ? ", " : "") << "$" << std::hex << mc_lit_seq[i][1]
+                 << std::dec;
+    asm_file << "\n.export mc_tpl_lit_tab\n"
+             << "mc_tpl_lit_tab:\n        .byte ";
+    for(size_t i = 0; i < sizeof(mc_lit_bytes) / sizeof(mc_lit_bytes[0]); i++)
+        asm_file << (i ? ", $" : "$") << std::hex << mc_lit_bytes[i]
+                 << std::dec;
+    asm_file << "\n.export mc_repl_tab_l\n"
              << "mc_repl_tab_l:\n";
     low.clear();
     high.clear();
