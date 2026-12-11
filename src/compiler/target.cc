@@ -33,6 +33,8 @@ class target_file
   public:
     std::vector<std::string> target_path;
     std::vector<std::string> slist;
+    std::vector<std::string> plist;
+    std::vector<std::string> plist_mc;
     std::vector<std::string> ca65_args;
     std::string lib_name;
     std::string cfg_name;
@@ -118,13 +120,17 @@ void target_file::read_file(std::string fname)
                     i = args.find_first_not_of(" \t\r\n", e);
                 }
             }
-            else if(key == "syntax")
+            else if(key == "syntax" || key == "peephole" ||
+                    key == "peephole-mc")
             {
+                auto &list = key == "syntax"     ? slist
+                             : key == "peephole" ? plist
+                                                 : plist_mc;
                 size_t i = 0;
                 while(i < args.size())
                 {
                     auto e = args.find_first_of(" \t\r\n", i);
-                    slist.push_back(sub(args, i, e));
+                    list.push_back(sub(args, i, e));
                     i = args.find_first_not_of(" \t\r\n", e);
                 }
             }
@@ -138,7 +144,9 @@ void target_file::read_file(std::string fname)
 target::target() {}
 
 void target::load(std::vector<std::string> target_path,
-                  std::vector<std::string> syntax_path, std::string fname)
+                  std::vector<std::string> syntax_path,
+                  std::vector<std::string> peephole_path, std::string fname,
+                  bool mc)
 {
     // Read target file
     target_file f(target_path);
@@ -166,4 +174,10 @@ void target::load(std::vector<std::string> target_path,
     }
     // Optimize
     syntax_optimize(s, false, false);
+
+    // Load the peephole rules for the selected compiler mode.
+    const auto &plist = mc && !f.plist_mc.empty() ? f.plist_mc : f.plist;
+    std::string peep_error;
+    if(!peephole_dsl::load(plist, peephole_path, mc, peeps, peep_error))
+        throw std::runtime_error(peep_error);
 }

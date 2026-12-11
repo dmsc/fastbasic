@@ -19,6 +19,7 @@
 
 #include "codew.h"
 #include "token-builder.h"
+#include <algorithm>
 #include <cstdlib>
 #include <functional>
 #include <iostream>
@@ -75,8 +76,20 @@ class peep_match
     size_t end = 0;
     peep_state &state;
     std::map<std::string, capture> caps;
+    std::vector<capture> slots;
 
     explicit peep_match(peep_state &s) : state(s) {}
+
+    const capture &slot(size_t i) const { return slots.at(i); }
+    int word_at(size_t i) const { return slots.at(i).value; }
+    int varn_at(size_t i) const { return slots.at(i).value; }
+    int byte_at(size_t i) const { return slots.at(i).value; }
+    std::string text_at(size_t i) const { return slots.at(i).text; }
+    bool numeric_at(size_t i) const { return slots.at(i).numeric; }
+    bool label_at(size_t i) const
+    {
+        return slots.at(i).type == cap_label_marker;
+    }
 
     int word(std::string name) const { return caps.at(name).value; }
     int varn(std::string name) const { return caps.at(name).value; }
@@ -220,6 +233,7 @@ class peep_pattern
     bool match(std::vector<codew> &code, size_t current, peep_match &out) const
     {
         out.caps.clear();
+        out.slots.clear();
         out.start = current;
         size_t pos = current;
         for(auto &i : items)
@@ -345,6 +359,8 @@ class peep_pattern
                 break;
             }
             }
+            if(!i.name.empty())
+                out.slots.push_back(out.caps.at(i.name));
         }
         out.end = pos;
         return true;
@@ -415,14 +431,21 @@ class peep_builder : public token_builder
                 tok(part);
         }
     }
-    void raw(const peep_match &m, std::string name)
+    void raw_capture(const peep_match &m, const peep_match::capture &c)
     {
-        auto &c = m.caps.at(name);
         if(c.type == peep_match::cap_span)
             for(size_t i = c.index; i < c.end; ++i)
                 raw((*code)[i]);
         else
             raw((*code)[c.index]);
+    }
+    void raw(const peep_match &m, std::string name)
+    {
+        raw_capture(m, m.caps.at(name));
+    }
+    void raw_slot(const peep_match &m, size_t slot)
+    {
+        raw_capture(m, m.slot(slot));
     }
 };
 

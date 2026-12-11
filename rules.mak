@@ -257,11 +257,11 @@ build/gen/atari-fp/mc-tokens.o: build/gen/atari-fp/mc-tokens.asm | $(CA65_HOST)
 	$(Q)$(CA65_HOST) $(CA65_DEP) -t atari -o $@ $<
 
 # Generated MC peephole rule tables for the Atari compiler
-build/gen/atari-int/mc-rules.asm: $(FASTBASIC_HOST) compiler/atari-int.tgt $(SYNTAX_INT) | build/gen/atari-int
+build/gen/atari-int/mc-rules.asm: $(FASTBASIC_HOST) compiler/atari-int.tgt $(SYNTAX_INT) $(PEEPHOLE_FILES) | build/gen/atari-int
 	$(ECHO) "Creating INT MC rule tables"
 	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -mc -mc-dump-rules:$@
 
-build/gen/atari-fp/mc-rules.asm: $(FASTBASIC_HOST) compiler/atari-fp.tgt $(SYNTAX_FP) | build/gen/atari-fp
+build/gen/atari-fp/mc-rules.asm: $(FASTBASIC_HOST) compiler/atari-fp.tgt $(SYNTAX_FP) $(PEEPHOLE_FILES) | build/gen/atari-fp
 	$(ECHO) "Creating FP MC rule tables"
 	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -mc -mc-dump-rules:$@
 
@@ -392,27 +392,27 @@ build/bin/%.xex: build/obj/int/%.o $(LIB_INT) | build/bin $(LD65_HOST)
 	$(Q)$(LD65_HOST) $(LD65_FLAGS) -Ln $(@:.xex=.lbl) -vm -m $(@:.xex=.map) -o $@ $^
 
 # Generates basic bytecode from source file
-build/gen/fp/%.asm: build/gen/%.bas $(FASTBASIC_HOST) | build/gen/fp
+build/gen/fp/%.asm: build/gen/%.bas $(FASTBASIC_HOST) $(PEEPHOLE_FILES) | build/gen/fp
 	$(ECHO) "Compiling FP BASIC $<"
 	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -bc -o $@ -c $<
 
-build/gen/int/%.asm: build/gen/%.bas $(FASTBASIC_HOST) | build/gen/int
+build/gen/int/%.asm: build/gen/%.bas $(FASTBASIC_HOST) $(PEEPHOLE_FILES) | build/gen/int
 	$(ECHO) "Compiling INT BASIC $<"
 	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -bc -o $@ -c $<
 
-build/gen/fp/%.asm: src/%.bas $(FASTBASIC_HOST) | build/gen/fp
+build/gen/fp/%.asm: src/%.bas $(FASTBASIC_HOST) $(PEEPHOLE_FILES) | build/gen/fp
 	$(ECHO) "Compiling FP BASIC $<"
 	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -bc -o $@ -c $<
 
-build/gen/int/%.asm: src/%.bas $(FASTBASIC_HOST) | build/gen/int
+build/gen/int/%.asm: src/%.bas $(FASTBASIC_HOST) $(PEEPHOLE_FILES) | build/gen/int
 	$(ECHO) "Compiling INT BASIC $<"
 	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -bc -o $@ -c $<
 
-build/gen/fp/%.asm: samples/fp/%.bas $(FASTBASIC_HOST) | build/gen/fp
+build/gen/fp/%.asm: samples/fp/%.bas $(FASTBASIC_HOST) $(PEEPHOLE_FILES) | build/gen/fp
 	$(ECHO) "Compiling FP BASIC sample $<"
 	$(Q)$(FASTBASIC_HOST) $(FB_FP_FLAGS) -bc -o $@ -c $<
 
-build/gen/int/%.asm: samples/int/%.bas $(FASTBASIC_HOST) | build/gen/int
+build/gen/int/%.asm: samples/int/%.bas $(FASTBASIC_HOST) $(PEEPHOLE_FILES) | build/gen/int
 	$(ECHO) "Compiling INT BASIC sample $<"
 	$(Q)$(FASTBASIC_HOST) $(FB_INT_FLAGS) -bc -o $@ -c $<
 
@@ -559,6 +559,10 @@ build/bin/fb$(HOST_EXT): build/bin/fastbasic$(HOST_EXT)
 
 # Copy syntax files to compiler folder
 build/compiler/syntax/%: src/syntax/% | build/compiler/syntax
+	$(Q)cp -f $< $@
+
+# Copy peephole rule files to compiler folder
+build/compiler/peephole/%: src/peephole/% | build/compiler/peephole
 	$(Q)cp -f $< $@
 
 # Copy other files to compiler folder

@@ -1,5 +1,7 @@
 # Atari 5200 console
 syntax a5200.syn basic.syn dli.syn pm.syn gr-a5200.syn sound.syn extended.syn
+peephole peephole.def
+peephole-mc peephole.def
 config fastbasic-a5200.cfg
 config-mc fastbasic-a5200-mc.cfg
 ca65 -tatari5200

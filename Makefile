@@ -65,8 +65,9 @@ LD65_MC_FLAGS=-Ccompiler/fastbasic-mc.cfg
 FB_CXX=-Isrc/compiler
 
 # Flags for the cross compiler, integer and floating-point
-FB_INT_FLAGS=-target-path:compiler -syntax-path:src/syntax -t:atari-int
-FB_FP_FLAGS=-target-path:compiler -syntax-path:src/syntax -t:atari-fp
+PEEPHOLE_FILES=$(wildcard src/peephole/*.def)
+FB_INT_FLAGS=-target-path:compiler -syntax-path:src/syntax -peephole-path:src/peephole -t:atari-int
+FB_FP_FLAGS=-target-path:compiler -syntax-path:src/syntax -peephole-path:src/peephole -t:atari-fp
 
 # Flags added to the compilation of CC65 tools (CA65, LD65 and AR65):
 CC65_CFLAGS=-Icc65/common -DBUILD_ID="fastbasic-$(VERSION)"
@@ -557,6 +558,8 @@ COMPILER_COMMON=\
 	 build/compiler/syntax/pm.syn\
 	 build/compiler/syntax/sio.syn\
 	 build/compiler/syntax/sound.syn\
+	 build/compiler/peephole/peephole.def\
+	 build/compiler/peephole/README.md\
 	 build/compiler/a5200.tgt\
 	 build/compiler/a800.tgt\
 	 build/compiler/atari-5200.tgt\
@@ -581,6 +584,8 @@ COMPILER_SRC=\
 	os.cc\
 	parser.cc\
 	parser-actions.cc\
+	peephole-dsl.cc\
+	peephole-handlers.cc\
 	peephole.cc\
 	target.cc\
 	vartype.cc\
@@ -888,6 +893,7 @@ BUILD_FOLDERS=\
  build/bin\
  build/compiler/asminc\
  build/compiler/syntax\
+ build/compiler/peephole\
  build/compiler\
  build/disk\
  build/gen/fp\

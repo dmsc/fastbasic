@@ -26,7 +26,7 @@
 set -eu
 
 FB=${FB:-build/bin/fastbasic}
-FLAGS="-target-path:compiler -syntax-path:src/syntax"
+FLAGS="-target-path:compiler -syntax-path:src/syntax -peephole-path:src/peephole"
 TMP=${TMPDIR:-/tmp}/fastbasic-mc-check.$$
 trap 'rm -f "$TMP"' EXIT HUP INT TERM
 

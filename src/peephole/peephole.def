@@ -1,0 +1,454 @@
+# Peephole rules for the host compiler and the Atari MC compiler.
+# Patterns/replacements use the syntax documented in src/peephole/README.md.
+# Conditional preprocessing selects the bytecode and MC variants.
+
+
+phase expand-push
+rule TOK_PUSH_BYTE
+  => TOK_PUSH TOK_BYTE
+rule TOK_PUSH_NUM
+  => TOK_PUSH TOK_NUM
+rule TOK_PUSH_1
+  => TOK_PUSH TOK_1
+rule TOK_VAR_SADDR %v:x
+  => TOK_VAR_ADDR $x TOK_SADDR
+
+phase expand-number
+rule TOK_BYTE %b:x
+  => TOK_NUM $x:w
+rule TOK_1
+  => TOK_NUM #1
+rule TOK_0
+  => TOK_NUM #0
+
+phase mc-pre
+#@if MC
+rule TOK_VAR_STORE %v:x TOK_VAR_LOAD %v:y
+  => TOK_VAR_USED $x TOK_VAR_STORE $x
+  when x == y
+#@endif
+
+phase label-target
+rule TOK_JUMP %l:target
+  action action_retarget_jump
+  guard guard_can_retarget
+rule TOK_CJUMP %l:target
+  action action_retarget_cjump
+  guard guard_can_retarget
+rule TOK_CNJUMP %l:target
+  action action_retarget_cnjump
+  guard guard_can_retarget
+
+phase iochn
+rule TOK_CALL
+  action action_iochn_call
+rule TOK_NUM %w:x TOK_IOCHN
+  action action_iochn_num
+rule TOK_IOCHN
+  action action_iochn
+
+phase main
+rule TOK_NUM %w:x TOK_NEG
+  action action_neg
+rule TOK_NUM %w:x TOK_USHL
+  action action_ushl
+rule TOK_NUM %w:x TOK_SHL8
+  action action_shl8
+rule TOK_PUSH TOK_NUM %w:x TOK_MUL
+  => TOK_SHL8
+  when x == 256
+rule TOK_PUSH TOK_NUM %w:x TOK_MUL
+  => TOK_USHL TOK_USHL
+  when x == 4
+rule TOK_PUSH TOK_NUM %w:x TOK_MUL
+  => TOK_USHL
+  when x == 2
+rule TOK_PUSH TOK_NUM %w:x TOK_MUL
+  =>
+  when x == 1
+rule TOK_PUSH TOK_NUM %w:x TOK_DIV
+  =>
+  when x == 1
+rule TOK_PUSH TOK_NUM %w:x TOK_ADD
+  =>
+  when x == 0
+rule TOK_PUSH TOK_NUM %w:x TOK_SUB
+  =>
+  when x == 0
+rule TOK_PUSH TOK_NUM %w:x TOK_NEQ
+  => TOK_COMP_0
+  when x == 0
+rule TOK_PUSH TOK_NUM %w:x TOK_EQ
+  => TOK_COMP_0 TOK_L_NOT
+  when x == 0
+rule TOK_NUM %w:x TOK_ADD_VAR %v:v
+  => TOK_VAR_LOAD $v
+  when x == 0
+rule TOK_NUM %w:x TOK_PUSH TOK_NUM %w:y TOK_ADD
+  action action_add_num
+rule TOK_NUM %w:x TOK_PUSH TOK_NUM %w:y TOK_SUB
+  action action_sub
+rule TOK_NUM %w:x TOK_VAR_STORE %v:v
+  => TOK_VAR_STORE_0 $v
+  when x == 0
+rule TOK_VAR_ADDR %v:v TOK_SADDR TOK_GET TOK_DPOKE
+  => TOK_GET TOK_VAR_STORE $v
+rule TOK_VAR_ADDR %v:v TOK_SADDR TOK_GETKEY TOK_DPOKE
+  => TOK_GETKEY TOK_VAR_STORE $v
+rule TOK_VAR_ADDR %v:v TOK_SADDR TOK_INPUT_STR TOK_VAL TOK_DPOKE
+  => TOK_INPUT_STR TOK_VAL TOK_VAR_STORE $v
+rule TOK_NUM %w:x TOK_PUT
+  action action_put
+# Host-only: native MC resolves byte symbols to numbers and the expand-number
+# phase has already turned every TOK_BYTE operand into TOK_NUM before main.
+rule TOK_BYTE %B:x TOK_PUT
+  => TOK_BYTE_PUT $x
+  native no
+rule TOK_NUM %w:x TOK_NUM_POKE %W:a TOK_NUM %w:y TOK_NUM_POKE %W:b
+  action action_num_poke_dedup
+  guard guard_w0_w2_low_eq
+rule TOK_NUM %w:x TOK_BYTE_POKE %B:color
+  action action_main_color_num
+  guard guard_b1_print_color
+rule TOK_BYTE_POKE %B:color
+  action action_main_color
+  guard guard_b0_print_color
+rule TOK_NUM %c:x TOK_PEEK
+  action action_peek
+rule TOK_BYTE %B:x TOK_PEEK
+  => TOK_BYTE_PEEK $x
+  native no
+rule TOK_NUM %c:a TOK_SADDR %e:value:TOK_POKE TOK_POKE
+  action action_poke_byte_const
+rule TOK_BYTE %B:a TOK_SADDR %e:value:TOK_POKE TOK_POKE
+  action action_poke_byte_symbolic
+  native no
+rule TOK_NUM %W:a TOK_SADDR %e:value:TOK_POKE TOK_POKE
+  action action_poke_num
+rule TOK_NUM %w:x TOK_PUSH TOK_NUM %w:y TOK_MUL
+  action action_mul
+rule TOK_NUM %w:x TOK_PUSH TOK_NUM %w:y TOK_DIV
+  action action_div
+rule TOK_NUM %w:x TOK_PUSH TOK_NUM %w:y TOK_MOD
+  action action_mod
+rule TOK_NUM %w:x TOK_PUSH TOK_NUM %w:y TOK_BIT_AND
+  action action_and
+rule TOK_NUM %w:x TOK_PUSH TOK_NUM %w:y TOK_BIT_OR
+  action action_or
+rule TOK_NUM %w:x TOK_PUSH TOK_NUM %w:y TOK_BIT_EXOR
+  action action_xor
+rule TOK_PUSH TOK_VAR_LOAD %v:x TOK_ADD
+  => TOK_ADD_VAR $x
+rule TOK_VAR_LOAD %v:x TOK_PUSH TOK_NUM %w:y TOK_ADD
+  => TOK_NUM $y:w TOK_ADD_VAR $x
+rule TOK_VAR_LOAD %v:x TOK_PUSH TOK_VAR_LOAD %v:y TOK_ADD
+  => TOK_VAR_LOAD $x TOK_USHL
+  when x == y
+rule TOK_VAR_STORE %v:x TOK_VAR_LOAD %v:y
+  => TOK_VAR_STORE $x
+  when x == y
+rule TOK_VAR_STORE_0 %v:x TOK_VAR_LOAD %v:y
+  => TOK_VAR_STORE_0 $x
+  when x == y
+rule TOK_NUM %w:one TOK_ADD_VAR %v:x TOK_VAR_STORE %v:y
+  => TOK_INCVAR $x
+  guard guard_w0_1_v1_v2
+rule TOK_VAR_LOAD %v:x TOK_PUSH TOK_NUM %w:one TOK_SUB TOK_VAR_STORE %v:y
+  => TOK_DECVAR $x
+  guard guard_w1_1_v0_v2
+rule TOK_VAR_ADDR %v:x TOK_INC
+  => TOK_INCVAR $x
+rule TOK_SADDR TOK_INC
+  => TOK_INC
+rule TOK_VAR_ADDR %v:x TOK_DEC
+  => TOK_DECVAR $x
+rule TOK_SADDR TOK_DEC
+  => TOK_DEC
+rule TOK_L_NOT TOK_L_NOT
+  => TOK_COMP_0
+rule TOK_EQ TOK_L_NOT
+  => TOK_NEQ
+rule TOK_NEQ TOK_L_NOT
+  => TOK_EQ
+rule TOK_CALL %l:target TOK_RET
+  => TOK_JUMP $target
+rule TOK_L_NOT TOK_CJUMP
+  => TOK_CNJUMP
+rule TOK_L_NOT TOK_PUSH TOK_VAR_LOAD %v:r1 TOK_PUSH TOK_VAR_LOAD %v:r2 TOK_EQ TOK_L_AND TOK_CJUMP %l:target
+  => TOK_PUSH TOK_VAR_LOAD $r1 TOK_PUSH TOK_VAR_LOAD $r2 TOK_NEQ TOK_L_OR TOK_CNJUMP $target
+rule TOK_L_NOT TOK_PUSH TOK_VAR_LOAD %v:r1 TOK_PUSH TOK_VAR_LOAD %v:r2 TOK_NEQ TOK_L_AND TOK_CJUMP %l:target
+  => TOK_PUSH TOK_VAR_LOAD $r1 TOK_PUSH TOK_VAR_LOAD $r2 TOK_EQ TOK_L_OR TOK_CNJUMP $target
+rule TOK_CJUMP %l:from TOK_JUMP %l:to %L:end
+  => TOK_CNJUMP $to $end
+  guard host_guard_main_53
+  native no
+rule TOK_CJUMP %l:from TOK_RET %L:end
+  => TOK_CNRET $end
+  when from == end
+rule TOK_CJUMP %l:from TOK_NUM %w:v TOK_RET %L:end
+  => TOK_CNRET $end
+  guard guard_v1_zero_l0_eq_l2
+rule TOK_CNJUMP %l:from TOK_JUMP %l:to %L:end
+  => TOK_CJUMP $to $end
+  guard host_guard_main_53
+  native no
+rule TOK_CNJUMP %l:from TOK_RET %L:end
+  => TOK_CRET $end
+  when from == end
+rule TOK_CNJUMP %l:from TOK_NUM %w:v TOK_RET %L:end
+  => TOK_CRET $end
+  guard guard_v1_zero_l0_eq_l2
+rule TOK_NUM %w:x TOK_COMP_0
+  action action_comp0
+rule TOK_NUM %w:x TOK_CNJUMP %l:target
+  action action_num_cnjump
+rule TOK_NUM %w:x TOK_CJUMP %l:target
+  action action_num_cjump
+rule TOK_PUSH TOK_VAR_LOAD %v:a TOK_SUB TOK_PUSH TOK_VAR_LOAD %v:b TOK_SUB
+  => TOK_PUSH TOK_VAR_LOAD $a TOK_PUSH TOK_VAR_LOAD $b TOK_ADD TOK_SUB
+rule TOK_PUSH TOK_VAR_LOAD %v:a TOK_SUB TOK_PUSH TOK_NUM %w:b TOK_SUB
+  => TOK_PUSH TOK_VAR_LOAD $a TOK_PUSH TOK_NUM $b TOK_ADD TOK_SUB
+rule TOK_PUSH TOK_NUM %w:a TOK_SUB TOK_PUSH TOK_VAR_LOAD %v:b TOK_SUB
+  => TOK_PUSH TOK_NUM $a TOK_PUSH TOK_VAR_LOAD $b TOK_ADD TOK_SUB
+rule TOK_PUSH TOK_NUM %w:a TOK_SUB TOK_PUSH TOK_NUM %w:b TOK_SUB
+  => TOK_PUSH TOK_NUM $a TOK_PUSH TOK_NUM $b TOK_ADD TOK_SUB
+rule TOK_VAR_LOAD %v:a TOK_PUSH TOK_VAR_LOAD %v:b TOK_SUB TOK_PUSH TOK_NUM %w:c TOK_ADD
+  => TOK_NUM $c TOK_ADD_VAR $a TOK_PUSH TOK_VAR_LOAD $b TOK_SUB
+rule TOK_VAR_LOAD %v:x TOK_ADD_VAR %v:a TOK_PUSH TOK_NUM %w:c TOK_ADD
+  => TOK_NUM $c TOK_ADD_VAR $x TOK_ADD_VAR $a
+rule TOK_VAR_LOAD %v:x TOK_PUSH TOK_VAR_LOAD %v:y TOK_USHL TOK_ADD
+  => TOK_VAR_LOAD $y TOK_USHL TOK_ADD_VAR $x
+rule TOK_VAR_LOAD %v:x TOK_PUSH TOK_NUM %w:n TOK_ADD_VAR %v:y TOK_USHL TOK_ADD
+  => TOK_NUM $n TOK_ADD_VAR $y TOK_USHL TOK_ADD_VAR $x
+#@if MC
+rule TOK_VAR_LOAD %v:x TOK_PUSH TOK_BYTE_PEEK %B:b TOK_LT
+  => TOK_BYTE_PEEK $b TOK_PUSH TOK_VAR_LOAD $x TOK_GT
+#@endif
+#@if !MC
+rule TOK_VAR_LOAD %v:x TOK_PUSH TOK_BYTE_PEEK %B:b TOK_LT
+  => TOK_BYTE_PEEK $b TOK_PUSH_VAR_LOAD $x TOK_GT
+  native no
+#@endif
+#@if MC
+rule TOK_VAR_LOAD %v:x TOK_PUSH TOK_BYTE_PEEK %B:b TOK_GT
+  => TOK_BYTE_PEEK $b TOK_PUSH TOK_VAR_LOAD $x TOK_LT
+#@endif
+#@if !MC
+rule TOK_VAR_LOAD %v:x TOK_PUSH TOK_BYTE_PEEK %B:b TOK_GT
+  => TOK_BYTE_PEEK $b TOK_PUSH_VAR_LOAD $x TOK_LT
+  native no
+#@endif
+#@if MC
+rule TOK_VAR_LOAD %v:x TOK_PUSH TOK_BYTE_PEEK %B:b TOK_EQ
+  => TOK_BYTE_PEEK $b TOK_PUSH TOK_VAR_LOAD $x TOK_EQ
+#@endif
+#@if !MC
+rule TOK_VAR_LOAD %v:x TOK_PUSH TOK_BYTE_PEEK %B:b TOK_EQ
+  => TOK_BYTE_PEEK $b TOK_PUSH_VAR_LOAD $x TOK_EQ
+  native no
+#@endif
+#@if MC
+rule TOK_VAR_LOAD %v:x TOK_PUSH TOK_BYTE_PEEK %B:b TOK_NEQ
+  => TOK_BYTE_PEEK $b TOK_PUSH TOK_VAR_LOAD $x TOK_NEQ
+#@endif
+#@if !MC
+rule TOK_VAR_LOAD %v:x TOK_PUSH TOK_BYTE_PEEK %B:b TOK_NEQ
+  => TOK_BYTE_PEEK $b TOK_PUSH_VAR_LOAD $x TOK_NEQ
+  native no
+#@endif
+rule TOK_VAR_ADDR %v:x TOK_SADDR TOK_VAR_LOAD %v:y TOK_PUSH TOK_NUM %w:one TOK_ADD TOK_DPOKE
+  => TOK_INCVAR $x
+  guard guard_w2_1_v0_v1
+rule TOK_VAR_ADDR %v:x TOK_SADDR TOK_VAR_LOAD %v:y TOK_PUSH TOK_NUM %w:one TOK_SUB TOK_DPOKE
+  => TOK_DECVAR $x
+  guard guard_w2_1_v0_v1
+rule TOK_NEQ TOK_COMP_0
+  => TOK_NEQ
+rule TOK_L_AND TOK_COMP_0
+  => TOK_L_AND
+rule TOK_L_OR TOK_COMP_0
+  => TOK_L_OR
+rule TOK_L_NOT TOK_COMP_0
+  => TOK_L_NOT
+rule TOK_COMP_0 TOK_COMP_0
+  => TOK_COMP_0
+rule TOK_EQ TOK_COMP_0
+  => TOK_EQ
+rule TOK_LT TOK_COMP_0
+  => TOK_LT
+rule TOK_GT TOK_COMP_0
+  => TOK_GT
+rule TOK_NUM %w:x TOK_GT TOK_L_NOT
+  action action_gt_not
+rule TOK_NUM %w:x TOK_STR_IDX
+  action action_str_idx
+  when x > 255
+rule TOK_NUM %w:x TOK_LT TOK_L_NOT
+  action action_lt_not
+rule TOK_JUMP %l:target %L:label
+  => $label
+  when target == label
+rule TOK_JUMP %l:target %a:dead
+  => TOK_JUMP $target
+  guard host_guard_main_88
+  native no
+rule TOK_RET %a:dead
+  => TOK_RET
+  guard host_guard_main_88
+  native no
+rule TOK_END %a:dead
+  => TOK_END
+  guard host_guard_main_88
+  native no
+rule TOK_CHR TOK_PRINT_STR
+  => TOK_PUT
+rule TOK_CSTRING %s:s TOK_PRINT_STR TOK_NUM %w:x TOK_PUT
+  action host_action_main_92
+  guard host_guard_main_92
+  native no
+rule TOK_CSTRING %s:s TOK_PRINT_STR TOK_BYTE_PUT %a:x
+  action host_action_main_92
+  guard host_guard_main_93
+  native no
+rule TOK_CSTRING %s:s1 TOK_PRINT_STR TOK_CSTRING %s:s2 TOK_PRINT_STR
+  action host_action_main_94
+  guard host_guard_main_94
+  native no
+#@if MC
+rule TOK_VAR_ADDR %v:v TOK_SADDR TOK_PUSH %e:init:TOK_DPOKE TOK_DPOKE
+  action action_for_var
+rule TOK_ADD_VAR %v:v TOK_PEEK
+  => TOK_ADD_VAR_PEEK $v
+rule TOK_ADD_VAR %v:v TOK_DPEEK
+  => TOK_ADD_VAR_DPEEK $v
+rule TOK_ADD_VAR %v:v TOK_INC
+  => TOK_ADD_VAR_INC $v
+rule TOK_ADD_VAR %v:v TOK_DEC
+  => TOK_ADD_VAR_DEC $v
+rule TOK_ADD_VAR %v:v TOK_SADDR
+  => TOK_ADD_VAR_SADDR $v
+rule TOK_PUSH TOK_NUM %W:c TOK_GT TOK_CJUMP %l:t
+  => TOK_CMP_GT_W $c TOK_BRANCH_NV0 $t
+rule TOK_PUSH TOK_NUM %W:c TOK_GT TOK_CNJUMP %l:t
+  => TOK_CMP_GT_W $c TOK_BRANCH_NV1 $t
+rule TOK_PUSH TOK_NUM %W:c TOK_LT TOK_CJUMP %l:t
+  => TOK_CMP_LT_W $c TOK_BRANCH_NV1 $t
+rule TOK_PUSH TOK_NUM %W:c TOK_LT TOK_CNJUMP %l:t
+  => TOK_CMP_LT_W $c TOK_BRANCH_NV0 $t
+rule TOK_PUSH TOK_NUM %w:c TOK_EQ TOK_CJUMP %l:t
+  => TOK_CJUMP_EQ_BYTE $c $t
+  guard guard_w0_byte
+rule TOK_PUSH TOK_NUM %w:c TOK_NEQ TOK_CJUMP %l:t
+  => TOK_CJUMP_NE_BYTE $c $t
+  guard guard_w0_byte
+rule TOK_PUSH TOK_VAR_LOAD %v:v TOK_GT TOK_CJUMP %l:t
+  => TOK_CMP_GT_V $v TOK_BRANCH_NV0 $t
+rule TOK_PUSH TOK_VAR_LOAD %v:v TOK_GT TOK_CNJUMP %l:t
+  => TOK_CMP_GT_V $v TOK_BRANCH_NV1 $t
+rule TOK_PUSH TOK_VAR_LOAD %v:v TOK_LT TOK_CJUMP %l:t
+  => TOK_CMP_LT_V $v TOK_BRANCH_NV1 $t
+rule TOK_PUSH TOK_VAR_LOAD %v:v TOK_LT TOK_CNJUMP %l:t
+  => TOK_CMP_LT_V $v TOK_BRANCH_NV0 $t
+rule TOK_PUSH TOK_VAR_LOAD %v:v TOK_EQ TOK_CJUMP %l:t
+  => TOK_CJUMP_EQ_V $v $t
+rule TOK_PUSH TOK_VAR_LOAD %v:v TOK_NEQ TOK_CJUMP %l:t
+  => TOK_CJUMP_NE_V $v $t
+rule TOK_PUSH TOK_VAR_LOAD %v:v TOK_SUB
+  => TOK_SUB_VAR $v
+rule TOK_ADD_VAR %v:v TOK_VAR_STORE %v:w
+  => TOK_ADD_VAR_STORE $v $w
+rule TOK_SUB_VAR %v:v TOK_VAR_STORE %v:w
+  => TOK_SUB_VAR_STORE $v $w
+rule TOK_PEEK TOK_COMP_0
+  => TOK_PEEK TOK_COMP_0_BYTE
+rule TOK_ADD_VAR_PEEK %v:v TOK_COMP_0
+  => TOK_ADD_VAR_PEEK $v TOK_COMP_0_BYTE
+rule TOK_BYTE_PEEK %B:b TOK_COMP_0
+  => TOK_BYTE_PEEK $b TOK_COMP_0_BYTE
+rule TOK_COMP_0 TOK_CJUMP %l:t TOK_RET %L:end
+  => TOK_COMP_0 TOK_CNRET $end
+  when t == end
+rule TOK_COMP_0 TOK_CJUMP %l:t TOK_NUM %w:v TOK_RET %L:end
+  action action_keep
+  guard guard_v1_zero_l0_eq_l2
+rule TOK_COMP_0 TOK_CJUMP %l:t
+  => TOK_CJUMP_Z $t
+rule TOK_COMP_0 TOK_CNJUMP %l:t
+  => TOK_CJUMP_NZ $t
+rule TOK_COMP_0_BYTE TOK_CJUMP %l:t
+  => TOK_CJUMP_BYTE_Z $t
+rule TOK_COMP_0_BYTE TOK_CNJUMP %l:t
+  => TOK_CJUMP_BYTE_NZ $t
+rule TOK_COMP_0 TOK_CRET
+  => TOK_CRET_Z
+rule TOK_COMP_0 TOK_CNRET
+  => TOK_CNRET_Z
+rule TOK_PUSH TOK_NUM %W:c TOK_ADD
+  => TOK_ADD_CONST $c
+rule TOK_NUM %w:x TOK_SUB
+  action action_sub_neg
+  when x != 0
+#@endif
+
+phase print-char
+rule TOK_NUM %w:x TOK_BYTE_POKE %B:color
+  action action_print_color_num
+  guard guard_b1_print_color
+rule TOK_BYTE_POKE %B:color
+  action action_main_color
+  guard guard_b0_print_color
+rule TOK_CSTRING %s:s TOK_PRINT_STR
+  action action_print_char_string
+  guard guard_str0_short_color
+
+phase shorten-number
+rule TOK_NUM %w:x
+  => TOK_0
+  when x == 0
+rule TOK_NUM %w:x
+  => TOK_1
+  when x == 1
+#@if !MC
+rule TOK_NUM %w:x
+  => TOK_1 TOK_NEG
+  guard host_guard_shorten_number_2_2
+  native no
+#@endif
+rule TOK_NUM %w:x
+  action action_shorten_byte
+  guard guard_w0_byte
+
+phase fold-push
+#@if MC
+rule TOK_PUSH TOK_BYTE %b:x TOK_EQ
+  => TOK_EQ_BYTE $x
+rule TOK_PUSH TOK_BYTE %b:x TOK_NEQ TOK_CRET
+  => TOK_EQ_BYTE $x TOK_CNRET
+#@endif
+#@if !MC
+rule TOK_PUSH TOK_BYTE
+  => TOK_PUSH_BYTE
+  native no
+rule TOK_PUSH TOK_NUM
+  => TOK_PUSH_NUM
+  native no
+rule TOK_PUSH TOK_1
+  => TOK_PUSH_1
+  native no
+rule TOK_PUSH TOK_0
+  => TOK_PUSH_0
+  native no
+rule TOK_PUSH TOK_VAR_LOAD
+  => TOK_PUSH_VAR_LOAD
+  native no
+rule TOK_PUSH_BYTE %b:x TOK_EQ
+  => TOK_EQ_BYTE $x
+  native no
+rule TOK_PUSH_BYTE %b:x TOK_NEQ TOK_CRET
+  => TOK_EQ_BYTE $x TOK_CNRET
+  native no
+#@endif
+
+phase fold-saddr
+rule TOK_VAR_ADDR %v:x TOK_SADDR
+  => TOK_VAR_SADDR $x

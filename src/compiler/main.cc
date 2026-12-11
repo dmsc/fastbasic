@@ -51,6 +51,9 @@ static int show_help()
                  " -mc\t\tcompile to machine code (default for XEX and cartridge targets)\n"
                  " -bc\t\tcompile to bytecode instead of machine code\n"
                  " -mc-check\tverify MC operand table against the token stream\n"
+                 " -syntax-path:<path>\tpath to syntax files\n"
+                 " -peephole-path:<path>\tpath to peephole rule files\n"
+                 " -target-path:<path>\tpath to target files\n"
                  " -mc-dump-peephole:<file>\tdump MC peephole tables for the Atari compiler\n"
                  " -mc-dump-rules:<file>\tdump MC peephole rules as assembly tables\n"
                  " -mc-dump-ir:<file>\tdump post-peephole MC token stream\n"
@@ -115,6 +118,7 @@ int main(int argc, char **argv)
 
     // Default folders for target and syntax files
     auto syntax_folder = os::get_search_path("syntax");
+    auto peephole_folder = os::get_search_path("peephole");
     auto target_folder = os::get_search_path("");
     std::vector<std::string> args(argv + 1, argv + argc);
     std::string out_name;
@@ -323,6 +327,10 @@ int main(int argc, char **argv)
         {
             syntax_folder = parse_path_list(arg.substr(13));
         }
+        else if(arg.rfind("-peephole-path:", 0) == 0 || arg.rfind("-peephole-path=", 0) == 0)
+        {
+            peephole_folder = parse_path_list(arg.substr(15));
+        }
         else if(arg.rfind("-target-path:", 0) == 0 || arg.rfind("-target-path=", 0) == 0)
         {
             target_folder = parse_path_list(arg.substr(13));
@@ -375,7 +383,10 @@ int main(int argc, char **argv)
     target tgt;
     try
     {
-        tgt.load(target_folder, syntax_folder, target_name);
+        tgt.load(target_folder, syntax_folder, peephole_folder, target_name,
+                 comp.mc || comp.mc_check);
+        if(tgt.peepholes().loaded)
+            set_peephole_program(&tgt.peepholes());
     }
     catch(std::exception &e)
     {

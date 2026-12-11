@@ -31,6 +31,10 @@ namespace syntax
 {
 class sm_list;
 }
+namespace peephole_dsl
+{
+struct program;
+}
 
 // The mc flag enables peephole rules that are only valid for the machine-code
 // target.  When mc is set, s supplies the label information used by the
@@ -38,6 +42,7 @@ class sm_list;
 void do_peephole(std::vector<codew> &code, bool mc = false, parse *s = nullptr);
 void do_peephole_rules(std::vector<codew> &code, bool mc = false,
                        size_t var_count = 0);
+void set_peephole_program(const peephole_dsl::program *program);
 int dump_code_tokens(const std::vector<codew> &code,
                      const syntax::sm_list &sl, const std::string &outfile,
                      bool operands = false);

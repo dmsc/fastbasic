@@ -78,7 +78,7 @@ static int show_cycles;
 #define FB_LIB_MC_INT  "fastbasic-mc-int.lib"
 #define FB_CFG_FILE "fastbasic.cfg"
 #define FB_CFG_FILE_MC "fastbasic-mc.cfg"
-#define FB_PATHS    "-target-path:compiler -syntax-path:src/syntax"
+#define FB_PATHS    "-target-path:compiler -syntax-path:src/syntax -peephole-path:src/peephole"
 #define FB_INT_TARGET   "-t:atari-int"
 #define FB_FP_TARGET    "-t:atari-fp"
 #define FB_LIB_ROM_FP   "fastbasic-cart-fp.lib"

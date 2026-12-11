@@ -21,7 +21,7 @@ set -eu
 
 FBCIMC_FULL=${FBCIMC_FULL:-build/bin/fbcimc-dumpfull.xex}
 ATARISIM=${ATARISIM:-testsuite/mini65/build/atarisim}
-FB="build/bin/fastbasic -target-path:compiler -syntax-path=src/syntax -t:atari-int -mc"
+FB="build/bin/fastbasic -target-path:compiler -syntax-path=src/syntax -peephole-path=src/peephole -t:atari-int -mc"
 
 if [ ! -f "$FBCIMC_FULL" ]; then
     echo "check-mc-for: $FBCIMC_FULL not found; run make first" >&2

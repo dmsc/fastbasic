@@ -18,6 +18,7 @@
 
 // target.h: read target definitions
 #pragma once
+#include "peephole-dsl.h"
 #include "synt-sm-list.h"
 #include <memory>
 #include <string>
@@ -32,6 +33,7 @@ class target
 {
   private:
     syntax::sm_list s;
+    peephole_dsl::program peeps;
     std::string lib_name;
     std::string cfg_name;
     std::string lib_name_mc;
@@ -42,8 +44,11 @@ class target
   public:
     target();
     void load(std::vector<std::string> target_folder,
-              std::vector<std::string> syntax_folder, std::string fname);
+              std::vector<std::string> syntax_folder,
+              std::vector<std::string> peephole_folder, std::string fname,
+              bool mc);
     const syntax::sm_list &sl() const { return s; }
+    const peephole_dsl::program &peepholes() const { return peeps; }
     std::string lib() const { return lib_name; }
     std::string cfg() const { return cfg_name; }
     std::string lib_mc() const { return lib_name_mc; }

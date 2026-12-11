@@ -26,7 +26,7 @@ set -eu
 FBCIMC=${FBCIMC:-build/bin/fbcimc-parse.xex}
 FBCIMC_DUMP=${FBCIMC_DUMP:-build/bin/fbcimc-dump.xex}
 ATARISIM=${ATARISIM:-testsuite/mini65/build/atarisim}
-FB="build/bin/fastbasic -target-path:compiler -syntax-path:src/syntax -t:atari-int -mc"
+FB="build/bin/fastbasic -target-path:compiler -syntax-path:src/syntax -peephole-path:src/peephole -t:atari-int -mc"
 
 for f in "$FBCIMC" "$FBCIMC_DUMP"; do
     if [ ! -f "$f" ]; then

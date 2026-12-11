@@ -1,5 +1,7 @@
 # Atari 8-bit computers, base file
 syntax a800.syn basic.syn dli.syn fileio.syn pm.syn graphics.syn sound.syn extended.syn sio.syn
+peephole peephole.def
+peephole-mc peephole.def
 config fastbasic.cfg
 config-mc fastbasic-mc.cfg
 ca65 -tatari
