@@ -69,12 +69,11 @@ EXE_CNJUMP:
         eor     #1
 
 .proc   EXE_CJUMP
-        lsr
-        bcc     EXE_JUMP
+        asl
+        beq     EXE_JUMP
 
-skip:   lda     cptr
-;       sec             ; C is always set from above comparison
-        adc     #1
+;       clc             ; C is always clear from above
+skip:   adc     cptr
         bcc     EXE_JUMP::sto
         inc     cptr+1
         bcs     EXE_JUMP::sto
