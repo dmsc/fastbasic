@@ -45,9 +45,14 @@
 .endproc        ; Fall through
 
 .proc   EXE_0
+.ifdef FB_MC
         lda     #0
         tax
         NEXT_LDY
+.else
+        lda     #0
+        beq     exe_load_01
+.endif
 .endproc
 
 .ifndef FB_MC
@@ -57,9 +62,11 @@
 
 .proc   EXE_1
         lda     #1
+.endproc
+
+exe_load_01:
         ldx     #0
         NEXT_LDY
-.endproc
 
 .proc   EXE_COMP_0  ; AX = AX != 0
         tay
