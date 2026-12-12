@@ -68,14 +68,15 @@ bool parse_when(const rule_data &d, const peep_pattern &pat,
                 peephole_guard_fn &cond, std::string &native,
                 std::string &error)
 {
-    std::istringstream in(d.when);
-    std::string a, op, b, extra;
-    if(!(in >> a >> op >> b) || (in >> extra))
+    struct term
     {
-        error = d.file + ":" + std::to_string(d.line) +
-                ": expected 'when <capture> <op> <value>'";
-        return false;
-    }
+        peephole_guard_fn fn;
+        std::string a, op, b;
+        char type_a = 0, type_b = 0;
+        int slot_a = -1, slot_b = -1;
+        bool b_number = false;
+        int value = 0;
+    };
 
     std::map<std::string, capture_info> caps;
     int slot = 0;
@@ -84,123 +85,234 @@ bool parse_when(const rule_data &d, const peep_pattern &pat,
            caps.find(i.name) == caps.end())
             caps[i.name] = {i.type, slot++};
 
-    auto ca = caps.find(a);
-    if(ca == caps.end())
-    {
-        error = d.file + ":" + std::to_string(d.line) + ": unknown capture '" +
-                a + "' in when expression";
-        return false;
-    }
-
     auto is_numeric = [](char t) {
         return t == 'w' || t == 'c' || t == 'b';
     };
     auto is_varn = [](char t) { return t == 'v'; };
     auto is_label = [](char t) { return t == 'l' || t == 'L'; };
 
-    bool b_is_number = false;
-    int value = 0;
-    try
-    {
-        size_t pos = 0;
-        value = std::stoi(b, &pos, 0);
-        if(pos == b.size())
-            b_is_number = true;
-    }
-    catch(...)
-    {
-    }
+    std::istringstream in(d.when);
+    std::vector<term> terms;
+    std::vector<std::string> joins;
 
-    if(b_is_number)
+    for(;;)
     {
-        if(!is_numeric(ca->second.type))
+        std::string a, op, b;
+        if(!(in >> a >> op >> b))
         {
             error = d.file + ":" + std::to_string(d.line) +
-                    ": when comparison needs a numeric capture";
+                    ": expected 'when <capture> <op> <value>'";
             return false;
         }
-        if(op == "==")
-            cond = [a, value](const peep_match &m) {
-                return m.word(a) == value;
-            };
-        else if(op == "!=")
-            cond = [a, value](const peep_match &m) {
-                return m.word(a) != value;
-            };
-        else if(op == "<")
-            cond = [a, value](const peep_match &m) {
-                return m.word(a) < value;
-            };
-        else if(op == "<=")
-            cond = [a, value](const peep_match &m) {
-                return m.word(a) <= value;
-            };
-        else if(op == ">")
-            cond = [a, value](const peep_match &m) {
-                return m.word(a) > value;
-            };
-        else if(op == ">=")
-            cond = [a, value](const peep_match &m) {
-                return m.word(a) >= value;
-            };
+
+        term t;
+        t.a = a;
+        t.op = op;
+        t.b = b;
+
+        auto ca = caps.find(a);
+        if(ca == caps.end())
+        {
+            error = d.file + ":" + std::to_string(d.line) +
+                    ": unknown capture '" + a + "' in when expression";
+            return false;
+        }
+        t.type_a = ca->second.type;
+        t.slot_a = ca->second.slot;
+
+        bool b_is_number = false;
+        int value = 0;
+        try
+        {
+            size_t pos = 0;
+            value = std::stoi(b, &pos, 0);
+            if(pos == b.size())
+                b_is_number = true;
+        }
+        catch(...)
+        {
+        }
+
+        if(b_is_number)
+        {
+            if(!is_numeric(t.type_a))
+            {
+                error = d.file + ":" + std::to_string(d.line) +
+                        ": when comparison needs a numeric capture";
+                return false;
+            }
+            t.b_number = true;
+            t.value = value;
+            if(op == "==")
+                t.fn = [a, value](const peep_match &m) {
+                    return m.word(a) == value;
+                };
+            else if(op == "!=")
+                t.fn = [a, value](const peep_match &m) {
+                    return m.word(a) != value;
+                };
+            else if(op == "<")
+                t.fn = [a, value](const peep_match &m) {
+                    return m.word(a) < value;
+                };
+            else if(op == "<=")
+                t.fn = [a, value](const peep_match &m) {
+                    return m.word(a) <= value;
+                };
+            else if(op == ">")
+                t.fn = [a, value](const peep_match &m) {
+                    return m.word(a) > value;
+                };
+            else if(op == ">=")
+                t.fn = [a, value](const peep_match &m) {
+                    return m.word(a) >= value;
+                };
+            else
+            {
+                error = d.file + ":" + std::to_string(d.line) +
+                        ": unsupported when operator '" + op + "'";
+                return false;
+            }
+        }
         else
         {
+            auto cb = caps.find(b);
+            if(cb == caps.end())
+            {
+                error = d.file + ":" + std::to_string(d.line) +
+                        ": unknown capture '" + b + "' in when expression";
+                return false;
+            }
+            t.type_b = cb->second.type;
+            t.slot_b = cb->second.slot;
+
+            if(is_varn(t.type_a) && is_varn(t.type_b) && op == "==")
+                t.fn = [a, b](const peep_match &m) {
+                    return m.varn(a) == m.varn(b);
+                };
+            else if(is_label(t.type_a) && is_label(t.type_b) && op == "==")
+                t.fn = [a, b](const peep_match &m) {
+                    return m.text(a) == m.text(b);
+                };
+            else if(is_numeric(t.type_a) && is_numeric(t.type_b) &&
+                    op == "==")
+                t.fn = [a, b](const peep_match &m) {
+                    return m.word(a) == m.word(b);
+                };
+            else
+            {
+                error = d.file + ":" + std::to_string(d.line) +
+                        ": unsupported when expression";
+                return false;
+            }
+        }
+
+        terms.push_back(std::move(t));
+
+        std::string join;
+        if(!(in >> join))
+            break;
+        if(join != "and" && join != "or")
+        {
             error = d.file + ":" + std::to_string(d.line) +
-                    ": unsupported when operator '" + op + "'";
+                    ": expected 'and' or 'or' in when expression";
             return false;
         }
+        joins.push_back(join);
+    }
 
-        if(ca->second.slot == 0 && op == "==" &&
-           (value == 0 || value == 1 || value == 2 || value == 4 ||
-            value == 256))
+    std::vector<std::vector<peephole_guard_fn>> groups(1);
+    for(size_t i = 0; i < terms.size(); i++)
+    {
+        groups.back().push_back(terms[i].fn);
+        if(i < joins.size() && joins[i] == "or")
+            groups.emplace_back();
+    }
+
+    if(groups.size() == 1 && groups[0].size() == 1)
+        cond = groups[0][0];
+    else
+    {
+        auto gs = groups;
+        cond = [gs](const peep_match &m) {
+            for(auto &g : gs)
+            {
+                bool all = true;
+                for(auto &f : g)
+                    if(!f(m))
+                    {
+                        all = false;
+                        break;
+                    }
+                if(all)
+                    return true;
+            }
+            return false;
+        };
+    }
+
+    auto term_eq = [](const term &t, char type, int slot, int value) {
+        return t.b_number && t.op == "==" && t.type_a == type &&
+               t.slot_a == slot && t.value == value;
+    };
+    auto term_var_eq = [&](const term &t, int s1, int s2) {
+        return !t.b_number && t.op == "==" && is_varn(t.type_a) &&
+               is_varn(t.type_b) &&
+               ((t.slot_a == s1 && t.slot_b == s2) ||
+                (t.slot_a == s2 && t.slot_b == s1));
+    };
+    auto term_label_eq = [&](const term &t, int s1, int s2) {
+        return !t.b_number && t.op == "==" && is_label(t.type_a) &&
+               is_label(t.type_b) &&
+               ((t.slot_a == s1 && t.slot_b == s2) ||
+                (t.slot_a == s2 && t.slot_b == s1));
+    };
+    auto term_range = [&](const term &t, const char *op, int value, int slot) {
+        return t.b_number && t.op == op && t.slot_a == slot &&
+               is_numeric(t.type_a) && t.value == value;
+    };
+
+    if(terms.size() == 1)
+    {
+        auto &t = terms[0];
+        if(t.b_number && t.slot_a == 0)
         {
-            native = "guard_w0_eq_" + std::to_string(value);
+            if(t.op == "==" &&
+               (t.value == 0 || t.value == 1 || t.value == 2 ||
+                t.value == 4 || t.value == 256))
+                native = "guard_w0_eq_" + std::to_string(t.value);
+            else if(t.op == "!=" && t.value == 0)
+                native = "guard_w0_ne_0";
+            else if(t.op == ">" && t.value == 255)
+                native = "guard_w0_gt_255";
         }
-        else if(ca->second.slot == 0 && op == "!=" && value == 0)
-            native = "guard_w0_ne_0";
-        else if(ca->second.slot == 0 && op == ">" && value == 255)
-            native = "guard_w0_gt_255";
-        return true;
-    }
-
-    auto cb = caps.find(b);
-    if(cb == caps.end())
-    {
-        error = d.file + ":" + std::to_string(d.line) + ": unknown capture '" +
-                b + "' in when expression";
-        return false;
-    }
-
-    if(is_varn(ca->second.type) && is_varn(cb->second.type) && op == "==")
-    {
-        cond = [a, b](const peep_match &m) {
-            return m.varn(a) == m.varn(b);
-        };
-        if(ca->second.slot == 0 && cb->second.slot == 1)
+        else if(term_var_eq(t, 0, 1))
             native = "guard_v0_v1";
-        return true;
-    }
-    if(is_label(ca->second.type) && is_label(cb->second.type) && op == "==")
-    {
-        cond = [a, b](const peep_match &m) {
-            return m.text(a) == m.text(b);
-        };
-        if(ca->second.slot == 0 && cb->second.slot == 1)
+        else if(term_label_eq(t, 0, 1))
             native = "guard_l0_eq_l1";
         return true;
     }
-    if(is_numeric(ca->second.type) && is_numeric(cb->second.type) &&
-       op == "==")
+
+    if(terms.size() == 2 && joins[0] == "and")
     {
-        cond = [a, b](const peep_match &m) {
-            return m.word(a) == m.word(b);
-        };
-        return true;
+        if(term_eq(terms[0], 'w', 0, 1) && term_var_eq(terms[1], 1, 2))
+            native = "guard_w0_1_v1_v2";
+        else if(term_eq(terms[0], 'w', 1, 1) && term_var_eq(terms[1], 0, 2))
+            native = "guard_w1_1_v0_v2";
+        else if(term_eq(terms[0], 'w', 2, 1) && term_var_eq(terms[1], 0, 1))
+            native = "guard_w2_1_v0_v1";
+        else if(term_eq(terms[0], 'w', 1, 0) &&
+                term_label_eq(terms[1], 0, 2))
+            native = "guard_v1_zero_l0_eq_l2";
+        else if(term_range(terms[0], ">=", 0, 0) &&
+                term_range(terms[1], "<=", 255, 0))
+            native = "guard_w0_byte";
+        else if(term_range(terms[0], "<=", 255, 0) &&
+                term_range(terms[1], ">=", 0, 0))
+            native = "guard_w0_byte";
     }
 
-    error = d.file + ":" + std::to_string(d.line) +
-            ": unsupported when expression";
-    return false;
+    return true;
 }
 
 bool finish_rule(const rule_data &d, phase &ph, std::string &error)

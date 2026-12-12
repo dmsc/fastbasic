@@ -220,10 +220,6 @@ static bool host_guard_main_40(const peep_match &m)
                            return m.word("one") == 1 && m.varn("x") == m.varn("y");
                        }
 
-static bool host_guard_main_53(const peep_match &m)
-{
-                           return m.text("from") == m.text("end");
-                       }
 
 static bool host_guard_main_55(const peep_match &m)
 {
@@ -366,8 +362,6 @@ static void host_action_shorten_number_2(const peep_match &m, peep_builder &b)
         }
 
 
-static bool host_guard_shorten_number_2_2(const peep_match &m)
-{ return m.word("x") == -1; }
 
 
 // Generic slot-based handlers.  Capture slots follow pattern order, matching
@@ -620,7 +614,6 @@ const std::map<std::string, peephole_guard_fn> &peephole_guards()
         {"host_guard_main_21", host_guard_main_21},
         {"host_guard_main_22", host_guard_main_22},
         {"host_guard_main_40", host_guard_main_40},
-        {"host_guard_main_53", host_guard_main_53},
         {"host_guard_main_55", host_guard_main_55},
         {"host_guard_main_74", host_guard_main_74},
         {"host_guard_main_85", host_guard_main_85},
@@ -632,7 +625,6 @@ const std::map<std::string, peephole_guard_fn> &peephole_guards()
         {"host_guard_main_105", host_guard_main_105},
         {"host_guard_main_128", host_guard_main_128},
         {"host_guard_print_char_2", host_guard_print_char_2},
-        {"host_guard_shorten_number_2_2", host_guard_shorten_number_2_2},
 
         {"guard_b0_print_color", peep_guard_b0_print_color},
         {"guard_b1_print_color", peep_guard_b1_print_color},

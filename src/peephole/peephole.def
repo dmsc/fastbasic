@@ -152,10 +152,10 @@ rule TOK_VAR_STORE_0 %v:x TOK_VAR_LOAD %v:y
   when x == y
 rule TOK_NUM %w:one TOK_ADD_VAR %v:x TOK_VAR_STORE %v:y
   => TOK_INCVAR $x
-  guard guard_w0_1_v1_v2
+  when one == 1 and x == y
 rule TOK_VAR_LOAD %v:x TOK_PUSH TOK_NUM %w:one TOK_SUB TOK_VAR_STORE %v:y
   => TOK_DECVAR $x
-  guard guard_w1_1_v0_v2
+  when one == 1 and x == y
 rule TOK_VAR_ADDR %v:x TOK_INC
   => TOK_INCVAR $x
 rule TOK_SADDR TOK_INC
@@ -180,24 +180,24 @@ rule TOK_L_NOT TOK_PUSH TOK_VAR_LOAD %v:r1 TOK_PUSH TOK_VAR_LOAD %v:r2 TOK_NEQ T
   => TOK_PUSH TOK_VAR_LOAD $r1 TOK_PUSH TOK_VAR_LOAD $r2 TOK_EQ TOK_L_OR TOK_CNJUMP $target
 rule TOK_CJUMP %l:from TOK_JUMP %l:to %L:end
   => TOK_CNJUMP $to $end
-  guard host_guard_main_53
+  when from == end
   native no
 rule TOK_CJUMP %l:from TOK_RET %L:end
   => TOK_CNRET $end
   when from == end
 rule TOK_CJUMP %l:from TOK_NUM %w:v TOK_RET %L:end
   => TOK_CNRET $end
-  guard guard_v1_zero_l0_eq_l2
+  when v == 0 and from == end
 rule TOK_CNJUMP %l:from TOK_JUMP %l:to %L:end
   => TOK_CJUMP $to $end
-  guard host_guard_main_53
+  when from == end
   native no
 rule TOK_CNJUMP %l:from TOK_RET %L:end
   => TOK_CRET $end
   when from == end
 rule TOK_CNJUMP %l:from TOK_NUM %w:v TOK_RET %L:end
   => TOK_CRET $end
-  guard guard_v1_zero_l0_eq_l2
+  when v == 0 and from == end
 rule TOK_NUM %w:x TOK_COMP_0
   action action_comp0
 rule TOK_NUM %w:x TOK_CNJUMP %l:target
@@ -258,10 +258,10 @@ rule TOK_VAR_LOAD %v:x TOK_PUSH TOK_BYTE_PEEK %B:b TOK_NEQ
 #@endif
 rule TOK_VAR_ADDR %v:x TOK_SADDR TOK_VAR_LOAD %v:y TOK_PUSH TOK_NUM %w:one TOK_ADD TOK_DPOKE
   => TOK_INCVAR $x
-  guard guard_w2_1_v0_v1
+  when one == 1 and x == y
 rule TOK_VAR_ADDR %v:x TOK_SADDR TOK_VAR_LOAD %v:y TOK_PUSH TOK_NUM %w:one TOK_SUB TOK_DPOKE
   => TOK_DECVAR $x
-  guard guard_w2_1_v0_v1
+  when one == 1 and x == y
 rule TOK_NEQ TOK_COMP_0
   => TOK_NEQ
 rule TOK_L_AND TOK_COMP_0
@@ -337,10 +337,10 @@ rule TOK_PUSH TOK_NUM %W:c TOK_LT TOK_CNJUMP %l:t
   => TOK_CMP_LT_W $c TOK_BRANCH_NV0 $t
 rule TOK_PUSH TOK_NUM %w:c TOK_EQ TOK_CJUMP %l:t
   => TOK_CJUMP_EQ_BYTE $c $t
-  guard guard_w0_byte
+  when c >= 0 and c <= 255
 rule TOK_PUSH TOK_NUM %w:c TOK_NEQ TOK_CJUMP %l:t
   => TOK_CJUMP_NE_BYTE $c $t
-  guard guard_w0_byte
+  when c >= 0 and c <= 255
 rule TOK_PUSH TOK_VAR_LOAD %v:v TOK_GT TOK_CJUMP %l:t
   => TOK_CMP_GT_V $v TOK_BRANCH_NV0 $t
 rule TOK_PUSH TOK_VAR_LOAD %v:v TOK_GT TOK_CNJUMP %l:t
@@ -370,7 +370,7 @@ rule TOK_COMP_0 TOK_CJUMP %l:t TOK_RET %L:end
   when t == end
 rule TOK_COMP_0 TOK_CJUMP %l:t TOK_NUM %w:v TOK_RET %L:end
   action action_keep
-  guard guard_v1_zero_l0_eq_l2
+  when v == 0 and t == end
 rule TOK_COMP_0 TOK_CJUMP %l:t
   => TOK_CJUMP_Z $t
 rule TOK_COMP_0 TOK_CNJUMP %l:t
@@ -429,12 +429,12 @@ rule TOK_NUM %w:x
 #@if !MC
 rule TOK_NUM %w:x
   => TOK_1 TOK_NEG
-  guard host_guard_shorten_number_2_2
+  when x == -1
   native no
 #@endif
 rule TOK_NUM %w:x
   action action_shorten_byte
-  guard guard_w0_byte
+  when x >= 0 and x <= 255
 
 phase fold-push
 #@if MC
