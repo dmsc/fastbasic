@@ -6,7 +6,7 @@ and the Atari 5200 console.
 
 The current features are:
 
-- Support for Atari floating point and 16bit integer variables;
+- Support for Atari floating point and 16-bit integer variables;
 - Support for string arrays, substrings and concatenation;
 - Small size (the full floating-point IDE is about 9.5 KiB, the integer IDE
   about 7.9 KiB, the command-line FBC/FBCI compilers are about 17.4 KiB (FP) or
@@ -18,7 +18,7 @@ The current features are:
   Turbo-BASIC XL with the IDE compiler, and about 20x faster with FBC/FBCI);
 - Modern syntax (no line numbers, many control structures);
 - Procedures and integer functions with parameters and short calling syntax;
-- Feels "alike" TurboBasicXL, with many of the extended statements;
+- Feels "alike" TurboBASIC XL, with many of the extended statements;
 - Integrated editor and compiler running in the Atari 8-bit;
 - A cross-compiler is available that directly compiles sources to Atari
   executables on any modern PC;
@@ -51,7 +51,7 @@ For the Atari 5200 support, read the **[Atari 5200 manual appendix](a5200.md)**.
 Sample files
 ------------
 
-There are samples for the **[integer only compiler](samples/int/)** and for the **[floating point compiler](samples/fp/)**, in addition to more test programs in the **[tests](tests/)** folder. The disk image contains the BASIC sources; compile them with the IDE or with `FBC`/`FBCI` to create the executables.
+There are samples for the **[integer only compiler](samples/int/)** and for the **[floating point compiler](samples/fp/)**, in addition to more test programs in the **[testsuite/tests/](testsuite/tests/)** folder. The disk image contains the BASIC sources; compile them with the IDE or with `FBC`/`FBCI` to create the executables.
 
 
 License
@@ -92,6 +92,6 @@ To build the documentation, you need:
 
 - Pandoc (https://pandoc.org/)
 - LaTeX (https://www.latex-project.org/)
-- Sources Sans Pro typeface (https://www.ctan.org/tex-archive/fonts/sourcesanspro/)
+- Source Sans Pro typeface (https://www.ctan.org/tex-archive/fonts/sourcesanspro/)
   (on Ubuntu, you can just install the package `texlive-fonts-extra`)
 

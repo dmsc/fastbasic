@@ -103,7 +103,7 @@ compilers use the same IR, peephole rules, and code generator.
 Advanced Usage
 ==============
 
-The compilation is a three step process:
+The compilation is a three-step process:
 
 - The compiler reads the basic source and produces an assembly file.
 
@@ -112,15 +112,16 @@ The compilation is a three step process:
 - The compiler calls the `LD65` linker to join the object file with the runtime
   library, generating the `XEX`, `ROM` or `BIN` depending on the target.
 
-- To search the target, syntax, libraries and other tools, the compiler
-  searches in the installation path and in the path in the `FASTBASIC_HOME`
-  environment variable.
+The compiler searches for the target, syntax, libraries and other tools in
+the installation path and in the path in the `FASTBASIC_HOME` environment
+variable.
 
 Passing options to the compiler
 -------------------------------
 
-The compiler accepts the following options, options taking an argument can use
-an `:` or an `=` to separate the option from the argument.
+The compiler accepts the following options. Options taking an argument
+normally use an `:` or an `=` to separate the option from the argument; `-o`
+takes the next argument.
 
 - **-t**:*target*  
   Selects the compilation target. The target definitions are searched in the
@@ -213,17 +214,21 @@ an `:` or an `=` to separate the option from the argument.
   `-X:-I -X:path ` as two options or `-X:-Ipath`, as both will pass the same
   option and value.
 
-- **-s:**:*segment_name*  
+- **-s**:*segment_name*  
   Sets the name of the "section" where the compiler will place the generated
   code. The default segment is `BYTECODE`. If you change the segment you must
   ensure that there is a segment with that name in the linker configuration.
 
-- **-DL:***symbol=value*  
+- **-DL**:*symbol=value*  
   Defines the linker symbol with the given value. This is used to pass options
   to the linker that alter the configuration.
 
   For example, passing `-DL:__CARTSIZE__=0x4000` when using the Atari 5200
   target will produce a 16kB cartridge binary instead of the 32kB default.
+
+- **-o** *file*
+  Select the output file name. By default it is derived from the name of the
+  first source file.
 
 - **-target-path**:*path*  
   Sets the list of paths where the target definition files are searched, as a
@@ -308,7 +313,7 @@ The ASM file must export the `ADD_10` (always uppercase) symbol, for example:
       .export ADD_10
 
     .proc ADD_10
-      pla   ; Parameters are pased in the stack, in reverse order
+      pla   ; Parameters are passed in the stack, in reverse order
       tax
       pla
       clc

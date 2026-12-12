@@ -26,9 +26,9 @@ The other reason is that the program is
 parsed on run, generating compact
 bytecode for fast execution.  For
 maximum speed, the included
-command-line `FBC.COM` compiler
-translates programs to native 6502
-machine code.
+command-line `FBC.COM`/`FBCI.COM`
+compilers translate programs to native
+6502 machine code.
 
 Currently, FastBasic supports:
 
@@ -51,9 +51,10 @@ Currently, FastBasic supports:
   either from the IDE or from the
   command line.
 - Two compilers: the IDE has a fast
-  built-in compiler, and `FBC.COM`
-  applies machine-code optimization to
-  produce much faster programs.
+  built-in compiler, and `FBC.COM`/
+  `FBCI.COM` apply machine-code
+  optimization to produce much faster
+  programs.
 - Available as a full version `FB.COM`,
   a smaller integer-only `FBI.COM`,
   and the command-line compilers
@@ -237,7 +238,7 @@ most of those are already explained
 above.
 
 - `CONTROL-A` and `CONTROL-E`
-  Moves the cursor ro the beginning or
+  Moves the cursor to the beginning or
   the end of the line respectively.
 
 - `CONTROL-U` and `CONTROL-I`
@@ -2209,7 +2210,7 @@ These are statements that directly
 modify memory. Use with care!
 
 
-**Writes a 16bit number to memory**  
+**Writes a 16-bit number to memory**  
 **DPOKE _address_, _value_ / D.**
 
   Writes the _value_ to the memory
@@ -2408,7 +2409,7 @@ statement:
       POKE DPEEK(560) + 16, 130
       ' Activate DLI
       DLI d1
-      ' Wait for any keyu
+      ' Wait for any key
       ? "Press a Key" : GET K
       ' Disable the DLI
       DLI
@@ -2435,7 +2436,7 @@ statement:
       POKE DPEEK(560) + 19, 130
       ' Activate DLI
       DLI d2
-      ' Wait for any keyu
+      ' Wait for any key
       ? "Press a Key" : GET K
       ' Disable the DLI
       DLI

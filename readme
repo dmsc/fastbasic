@@ -10,7 +10,8 @@ Type to run:
 `FBI`   integer-only IDE,
 `FBC`   floating-point compiler
         with machine-code output,
-`FBCI`  integer compiler,
+`FBCI`  integer compiler with
+        machine-code output,
 `EFAST` screen accelerator.
 
 Load MANUAL.TXT to read the manual.
