@@ -136,6 +136,11 @@ build/bin/mc-unit-%.xex: build/obj/mc-unit/%.o $(MC_UNIT_COMMON_OBJS) compiler/f
 peephole-coverage: $(FASTBASIC_HOST)
 	$(Q)$(SHELL) testsuite/peephole-coverage.sh
 
+# Checks the peephole rule analysis report for both compiler variants.
+.PHONY: peephole-report
+peephole-report: $(FASTBASIC_HOST)
+	$(Q)$(SHELL) testsuite/peephole-report.sh
+
 # Checks the MC operand table against every token in the test/sample corpus.
 .PHONY: check-mc-operands
 check-mc-operands: $(FASTBASIC_HOST)

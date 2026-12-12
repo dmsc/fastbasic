@@ -19,6 +19,7 @@
 // target.cc: read target definitions
 #include "target.h"
 #include "os.h"
+#include "peephole-optimize.h"
 #include "synt-optimize.h"
 #include "synt-parser.h"
 #include "synt-preproc.h"
@@ -26,6 +27,7 @@
 #include "synt-sm-list.h"
 #include <fstream>
 #include <iostream>
+#include <utility>
 #include <vector>
 
 class target_file
@@ -146,7 +148,7 @@ target::target() {}
 void target::load(std::vector<std::string> target_path,
                   std::vector<std::string> syntax_path,
                   std::vector<std::string> peephole_path, std::string fname,
-                  bool mc)
+                  bool mc, bool report_peephole)
 {
     // Read target file
     target_file f(target_path);
@@ -180,4 +182,16 @@ void target::load(std::vector<std::string> target_path,
     std::string peep_error;
     if(!peephole_dsl::load(plist, peephole_path, mc, peeps, peep_error))
         throw std::runtime_error(peep_error);
+
+    // Analyze the loaded rules.  The report compares against the other
+    // compiler variant, so use that variant's rule list when available.
+    const auto &other_plist =
+        mc ? f.plist : (f.plist_mc.empty() ? f.plist : f.plist_mc);
+    peephole_dsl::optimize_options peep_options;
+    peep_options.mc = mc;
+    peep_options.report = report_peephole;
+    peep_options.other_files = &other_plist;
+    peep_options.search_path = &peephole_path;
+    auto peep_result = peephole_dsl::optimize(peeps, peep_options);
+    peep_report = std::move(peep_result.report);
 }

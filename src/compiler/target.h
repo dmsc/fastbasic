@@ -40,15 +40,17 @@ class target
     std::string cfg_name_mc;
     std::string bin_extension;
     std::vector<std::string> ca65_args_;
+    std::string peep_report;
 
   public:
     target();
     void load(std::vector<std::string> target_folder,
               std::vector<std::string> syntax_folder,
               std::vector<std::string> peephole_folder, std::string fname,
-              bool mc);
+              bool mc, bool report_peephole = false);
     const syntax::sm_list &sl() const { return s; }
     const peephole_dsl::program &peepholes() const { return peeps; }
+    const std::string &peephole_report() const { return peep_report; }
     std::string lib() const { return lib_name; }
     std::string cfg() const { return cfg_name; }
     std::string lib_mc() const { return lib_name_mc; }

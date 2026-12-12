@@ -586,6 +586,7 @@ COMPILER_SRC=\
 	parser-actions.cc\
 	peephole-dsl.cc\
 	peephole-handlers.cc\
+	peephole-optimize.cc\
 	peephole.cc\
 	target.cc\
 	vartype.cc\

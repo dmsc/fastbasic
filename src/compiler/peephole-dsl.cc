@@ -283,14 +283,16 @@ bool finish_rule(const rule_data &d, phase &ph, std::string &error)
                 return false;
             }
             ph.rules.emplace_back(peep_rule(d.pattern, it->second, cond),
-                                  action_name, guard_name,
-                                  native_supported, d.file, d.line);
+                                  action_name, guard_name, d.replacement,
+                                  d.when, native_supported, d.native_mode,
+                                  d.file, d.line);
         }
         else
         {
             ph.rules.emplace_back(peep_rule(d.pattern, d.replacement, cond),
-                                  action_name, guard_name,
-                                  native_supported, d.file, d.line);
+                                  action_name, guard_name, d.replacement,
+                                  d.when, native_supported, d.native_mode,
+                                  d.file, d.line);
         }
     }
     catch(std::exception &e)

@@ -31,14 +31,18 @@ struct rule
     peep_rule value;
     std::string action_name;
     std::string guard_name;
+    std::string replacement_text;
+    std::string when_text;
     bool native_supported;
+    int native_mode; // 0 = auto, 1 = yes, 2 = no
     std::string source;
     int line;
 
-    rule(peep_rule &&v, std::string an, std::string gn, bool ns,
-         std::string src, int ln)
+    rule(peep_rule &&v, std::string an, std::string gn, std::string rt,
+         std::string wt, bool ns, int nm, std::string src, int ln)
         : value(std::move(v)), action_name(std::move(an)),
-          guard_name(std::move(gn)), native_supported(ns),
+          guard_name(std::move(gn)), replacement_text(std::move(rt)),
+          when_text(std::move(wt)), native_supported(ns), native_mode(nm),
           source(std::move(src)), line(ln)
     {
     }

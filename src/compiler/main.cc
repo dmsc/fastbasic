@@ -24,6 +24,7 @@
 #include "os.h"
 #include "peephole.h"
 #include "target.h"
+#include <fstream>
 #include <iostream>
 #include <tuple>
 #include <vector>
@@ -53,6 +54,7 @@ static int show_help()
                  " -mc-check\tverify MC operand table against the token stream\n"
                  " -syntax-path:<path>\tpath to syntax files\n"
                  " -peephole-path:<path>\tpath to peephole rule files\n"
+                 " -peephole-report:<file>\twrite a peephole rule analysis report\n"
                  " -target-path:<path>\tpath to target files\n"
                  " -mc-dump-peephole:<file>\tdump MC peephole tables for the Atari compiler\n"
                  " -mc-dump-rules:<file>\tdump MC peephole rules as assembly tables\n"
@@ -129,6 +131,7 @@ int main(int argc, char **argv)
     std::string target_name = "default";
     std::string cfg_file_def;
     std::string listing_ext = ".list";
+    std::string peephole_report_file;
     std::string dump_peephole_file;
     std::string dump_tokens_file;
     std::string dump_token_def_file;
@@ -225,6 +228,11 @@ int main(int argc, char **argv)
         else if(arg == "-bc")
         {
             comp.mc = false;
+        }
+        else if(arg.rfind("-peephole-report:", 0) == 0 ||
+                arg.rfind("-peephole-report=", 0) == 0)
+        {
+            peephole_report_file = arg.substr(17);
         }
         else if(arg.rfind("-mc-dump-peephole:", 0) == 0 ||
                 arg.rfind("-mc-dump-peephole=", 0) == 0)
@@ -384,7 +392,7 @@ int main(int argc, char **argv)
     try
     {
         tgt.load(target_folder, syntax_folder, peephole_folder, target_name,
-                 comp.mc || comp.mc_check);
+                 comp.mc || comp.mc_check, !peephole_report_file.empty());
         if(tgt.peepholes().loaded)
             set_peephole_program(&tgt.peepholes());
     }
@@ -392,6 +400,14 @@ int main(int argc, char **argv)
     {
         std::cerr << e.what() << "\n";
         return 1;
+    }
+    if(!peephole_report_file.empty())
+    {
+        std::ofstream out(peephole_report_file);
+        if(!out)
+            return show_error("can't write peephole report '" +
+                              peephole_report_file + "'");
+        out << tgt.peephole_report();
     }
     if(!dump_peephole_file.empty())
         return dump_mc_peephole(dump_peephole_file, tgt.sl());
