@@ -45,6 +45,11 @@ struct optimize_result
     unsigned shadowed = 0;
     unsigned target_only = 0;
     unsigned native_unsupported = 0;
+    unsigned duplicates_removed = 0;
+    unsigned metadata_merged = 0;
+    unsigned metadata_unmerged = 0;
+    unsigned shadowed_removed = 0;
+    unsigned native_no_inferred = 0;
 };
 
 // Analyze the loaded rule program and apply the safe rule-set transforms.

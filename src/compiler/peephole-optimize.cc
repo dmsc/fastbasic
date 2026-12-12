@@ -27,12 +27,14 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
 {
 using rule = peephole_dsl::rule;
 using phase = peephole_dsl::phase;
+using program = peephole_dsl::program;
 
 std::string replacement_key(const rule &r)
 {
@@ -112,8 +114,7 @@ std::string describe_rule(const rule &r)
     return out.str();
 }
 
-bool has_label(const char *const *labels, size_t count,
-               const std::string &name)
+bool has_label(const char *const *labels, size_t count, const std::string &name)
 {
     for(size_t i = 0; i < count; i++)
         if(name == labels[i])
@@ -121,39 +122,47 @@ bool has_label(const char *const *labels, size_t count,
     return false;
 }
 
-// Return why the native generator cannot encode this rule, or an empty string
+struct native_issue
+{
+    std::string text;
+    bool host_only = false;
+};
+
+// Return why the native generator cannot encode this rule, or an empty issue
 // when it can.  This repeats the checks done by the native table generator so
 // the report can point at rules that would fail there.
-std::string native_unsupported_reason(const phase &ph, const rule &r)
+native_issue native_unsupported_reason(const phase &ph, const rule &r)
 {
     auto items = r.value.pattern.describe();
     if(items.empty() || items[0].type != 't')
-        return "pattern does not start with a literal token";
+        return {"pattern does not start with a literal token", true};
 
     bool allow_string = r.action_name == "action_print_char_string";
     for(auto &i : items)
     {
         if(i.type == 'a')
-            return "uses %a captures";
+            return {"uses %a captures", true};
         if(i.type == 's' && !allow_string)
-            return "uses %s captures";
+            return {"uses %s captures", true};
         if(i.type == 't' && i.value == "TOK_END")
-            return "matches the TOK_END sentinel";
+            return {"matches the TOK_END sentinel", false};
     }
 
-    if(ph.name == "main" && (r.value.pattern.source_text() ==
-                                 "TOK_CJUMP %l:from TOK_JUMP %l:to %L:end" ||
-                             r.value.pattern.source_text() ==
-                                 "TOK_CNJUMP %l:from TOK_JUMP %l:to %L:end"))
-        return "native matcher cannot encode this label guard";
+    if(ph.name == "main" &&
+       (r.value.pattern.source_text() ==
+            "TOK_CJUMP %l:from TOK_JUMP %l:to %L:end" ||
+        r.value.pattern.source_text() ==
+            "TOK_CNJUMP %l:from TOK_JUMP %l:to %L:end"))
+        return {"native matcher cannot encode this label guard", true};
 
     std::map<std::string, int> slots;
     int slot_count = 0;
     for(auto &i : items)
-        if(i.type != 't' && !i.name.empty() && slots.find(i.name) == slots.end())
+        if(i.type != 't' && !i.name.empty() &&
+           slots.find(i.name) == slots.end())
             slots[i.name] = slot_count++;
     if(slot_count > 8)
-        return "more than eight capture slots";
+        return {"more than eight capture slots", false};
 
     int pattern_bytes = 0;
     for(auto &i : items)
@@ -163,24 +172,15 @@ std::string native_unsupported_reason(const phase &ph, const rule &r)
         case 't':
         case 'w':
         case 'W':
-        case 'v':
-            pattern_bytes += 1;
-            break;
-        case 'l':
-            pattern_bytes += slots[i.name] < 3 ? 1 : 2;
-            break;
+        case 'v': pattern_bytes += 1; break;
+        case 'l': pattern_bytes += slots[i.name] < 3 ? 1 : 2; break;
         case 'c':
         case 'b':
         case 'B':
         case 'L':
-        case 's':
-            pattern_bytes += 2;
-            break;
-        case 'e':
-            pattern_bytes += 3;
-            break;
-        default:
-            break;
+        case 's': pattern_bytes += 2; break;
+        case 'e': pattern_bytes += 3; break;
+        default: break;
         }
     }
 
@@ -190,24 +190,191 @@ std::string native_unsupported_reason(const phase &ph, const rule &r)
             replacement_bytes += i.capture ? 2 : 1;
 
     int total_bytes = pattern_bytes + replacement_bytes +
-                      (r.value.condition ? 2 : 0) + (r.value.action ? 2 : 0) +
+                      (r.value.condition ? 2 : 0) +
+                      (r.value.action ? 2 : 0) +
                       (ph.name == "main" ? 0 : 1);
     if(total_bytes > 31)
-        return "rule does not fit in 31 bytes";
+        return {"rule does not fit in 31 bytes", false};
 
     if(r.value.action &&
        !has_label(mc_action_labels,
                   sizeof(mc_action_labels) / sizeof(mc_action_labels[0]),
                   r.action_name))
-        return "unknown native action '" + r.action_name + "'";
+        return {"unknown native action '" + r.action_name + "'", false};
     if(r.value.condition &&
        (r.guard_name.empty() ||
         !has_label(mc_guard_labels,
                    sizeof(mc_guard_labels) / sizeof(mc_guard_labels[0]),
                    r.guard_name)))
-        return r.guard_name.empty() ? "guard has no native handler"
-                                    : "unknown native guard '" + r.guard_name + "'";
-    return std::string();
+        return {r.guard_name.empty() ? "guard has no native handler"
+                                     : "unknown native guard '" + r.guard_name +
+                                           "'",
+                false};
+    return {};
+}
+
+struct transform_stats
+{
+    unsigned duplicates_removed = 0;
+    unsigned metadata_merged = 0;
+    unsigned metadata_unmerged = 0;
+    unsigned shadowed_removed = 0;
+    unsigned native_no_inferred = 0;
+};
+
+void infer_native_no(program &rules, transform_stats &stats,
+                     std::vector<std::string> &lines)
+{
+    for(auto &ph : rules.phases)
+    {
+        for(auto &r : ph.rules)
+        {
+            if(!r.native_supported || r.native_mode == 2)
+                continue;
+            auto issue = native_unsupported_reason(ph, r);
+            if(issue.text.empty() || !issue.host_only)
+                continue;
+            r.native_supported = false;
+            stats.native_no_inferred++;
+            lines.push_back(location(r) + ": " + issue.text + ": " +
+                            describe_rule(r));
+        }
+    }
+}
+
+void merge_duplicate_rules(program &rules, transform_stats &stats,
+                           std::vector<std::string> &unmerged)
+{
+    const size_t none = std::string::npos;
+    for(auto &ph : rules.phases)
+    {
+        std::map<std::string, std::vector<size_t>> groups;
+        for(size_t i = 0; i < ph.rules.size(); i++)
+            groups[semantic_key(ph, ph.rules[i])].push_back(i);
+
+        std::vector<bool> in_group(ph.rules.size(), false);
+        for(auto &g : groups)
+            if(g.second.size() > 1)
+                for(auto i : g.second)
+                    in_group[i] = true;
+
+        std::vector<bool> remove(ph.rules.size(), false);
+        for(auto &g : groups)
+        {
+            auto &idx = g.second;
+            if(idx.size() < 2)
+                continue;
+
+            size_t first = idx.front();
+            size_t first_native = none;
+            for(auto i : idx)
+                if(ph.rules[i].native_supported)
+                {
+                    first_native = i;
+                    break;
+                }
+
+            if(ph.rules[first].native_supported)
+            {
+                // The earliest rule already represents both compilers.
+                for(size_t k = 1; k < idx.size(); k++)
+                {
+                    remove[idx[k]] = true;
+                    stats.duplicates_removed++;
+                }
+            }
+            else if(first_native != none)
+            {
+                // The earliest rule is host-only and a later one is native.
+                // Keeping the later rule is safe only when every rule between
+                // them belongs to this same group and is also removed.
+                bool adjacent = true;
+                for(size_t i = first + 1; i < first_native; i++)
+                    if(!in_group[i])
+                    {
+                        adjacent = false;
+                        break;
+                    }
+
+                if(adjacent)
+                {
+                    remove[first] = true;
+                    stats.metadata_merged++;
+                }
+                else
+                {
+                    stats.metadata_unmerged++;
+                    unmerged.push_back(location(ph.rules[first]) + " and " +
+                                       location(ph.rules[first_native]) +
+                                       ": " + describe_rule(ph.rules[first]));
+                }
+                for(size_t k = 1; k < idx.size(); k++)
+                {
+                    if(idx[k] == first_native)
+                        continue;
+                    remove[idx[k]] = true;
+                    stats.duplicates_removed++;
+                }
+            }
+            else
+            {
+                // No native rule in the group, keep the earliest one.
+                for(size_t k = 1; k < idx.size(); k++)
+                {
+                    remove[idx[k]] = true;
+                    stats.duplicates_removed++;
+                }
+            }
+        }
+
+        bool changed = false;
+        for(auto v : remove)
+            changed = changed || v;
+        if(!changed)
+            continue;
+
+        std::vector<rule> kept;
+        kept.reserve(ph.rules.size());
+        for(size_t i = 0; i < ph.rules.size(); i++)
+            if(!remove[i])
+                kept.push_back(std::move(ph.rules[i]));
+        ph.rules = std::move(kept);
+    }
+}
+
+void drop_shadowed_rules(program &rules, transform_stats &stats)
+{
+    for(auto &ph : rules.phases)
+    {
+        std::vector<rule> kept;
+        kept.reserve(ph.rules.size());
+        for(auto &r : ph.rules)
+        {
+            bool shadowed = false;
+            if(!r.value.action && !r.value.condition)
+            {
+                for(auto &e : kept)
+                {
+                    if(e.value.action || e.value.condition)
+                        continue;
+                    if(e.native_supported != r.native_supported)
+                        continue;
+                    if(e.value.pattern.source_text() !=
+                       r.value.pattern.source_text())
+                        continue;
+                    if(replacement_key(e) != replacement_key(r))
+                        continue;
+                    shadowed = true;
+                    break;
+                }
+            }
+            if(shadowed)
+                stats.shadowed_removed++;
+            else
+                kept.push_back(std::move(r));
+        }
+        ph.rules = std::move(kept);
+    }
 }
 } // namespace
 
@@ -222,19 +389,25 @@ peephole_dsl::optimize(program &rules, const optimize_options &options)
         return result;
     }
 
-    // The analysis is currently report-only.  It does not modify the rules.
     for(auto &ph : rules.phases)
         result.rules += ph.rules.size();
     if(!options.report)
+    {
+        // The transforms do not need the human-readable analysis.
+        transform_stats stats;
+        std::vector<std::string> lines;
+        infer_native_no(rules, stats, lines);
+        merge_duplicate_rules(rules, stats, lines);
+        drop_shadowed_rules(rules, stats);
+        result.duplicates_removed = stats.duplicates_removed;
+        result.metadata_merged = stats.metadata_merged;
+        result.metadata_unmerged = stats.metadata_unmerged;
+        result.shadowed_removed = stats.shadowed_removed;
+        result.native_no_inferred = stats.native_no_inferred;
         return result;
+    }
 
-    std::ostringstream out;
-    out << "Peephole rule analysis (" << (options.mc ? "MC" : "bytecode")
-        << " variant)\n";
-    out << "  rules: " << result.rules << "\n";
-
-    // Exact duplicate rules: same phase, pattern, replacement and guard.
-    std::vector<std::pair<const rule *, const rule *>> duplicates;
+    std::vector<std::string> duplicate_lines;
     for(auto &ph : rules.phases)
     {
         std::map<std::string, const rule *> first;
@@ -245,12 +418,13 @@ peephole_dsl::optimize(program &rules, const optimize_options &options)
             if(it == first.end())
                 first.emplace(std::move(key), &r);
             else
-                duplicates.emplace_back(&r, it->second);
+                duplicate_lines.push_back(location(r) + ": duplicate of " +
+                                          location(*it->second) + ": " +
+                                          describe_rule(r));
         }
     }
-    result.exact_duplicates = duplicates.size();
+    result.exact_duplicates = duplicate_lines.size();
 
-    // Rules with the same pattern but different guards or replacements.
     struct pattern_group
     {
         std::string pattern;
@@ -273,7 +447,7 @@ peephole_dsl::optimize(program &rules, const optimize_options &options)
                 pattern_groups[it->second].rules.push_back(&r);
         }
     }
-    std::vector<pattern_group *> different_groups;
+    std::vector<std::string> same_pattern_blocks;
     for(auto &g : pattern_groups)
     {
         if(g.rules.size() < 2)
@@ -281,18 +455,18 @@ peephole_dsl::optimize(program &rules, const optimize_options &options)
         std::set<std::string> variants;
         for(auto *r : g.rules)
             variants.insert(replacement_key(*r) + '\x1f' + guard_key(*r));
-        if(variants.size() > 1)
-        {
-            result.same_pattern_groups++;
-            different_groups.push_back(&g);
-        }
+        if(variants.size() < 2)
+            continue;
+        result.same_pattern_groups++;
+        std::ostringstream block;
+        block << "  " << g.pattern << "\n";
+        for(auto *r : g.rules)
+            block << "    " << location(*r) << ": " << describe_rule(*r)
+                  << "\n";
+        same_pattern_blocks.push_back(block.str());
     }
 
-    // Rules made unreachable by an earlier unconditional rule with the same
-    // pattern and replacement.  Rules are tried in order, so the later rule
-    // cannot run.  Require the same native support to avoid claiming that a
-    // native rule is shadowed by a host-only rule.
-    std::vector<std::pair<const rule *, const rule *>> shadowed;
+    std::vector<std::string> shadowed_lines;
     for(auto &ph : rules.phases)
     {
         for(size_t j = 0; j < ph.rules.size(); j++)
@@ -312,15 +486,16 @@ peephole_dsl::optimize(program &rules, const optimize_options &options)
                     continue;
                 if(semantic_key(ph, earlier) == semantic_key(ph, later))
                     continue; // reported as an exact duplicate
-                shadowed.emplace_back(&later, &earlier);
+                shadowed_lines.push_back(location(later) + ": shadowed by " +
+                                         location(earlier) + ": " +
+                                         describe_rule(later));
                 break;
             }
         }
     }
-    result.shadowed = shadowed.size();
+    result.shadowed = shadowed_lines.size();
 
-    // Rules that only exist in the current compiler variant.
-    std::vector<const rule *> target_only;
+    std::vector<std::string> target_only_lines;
     std::string target_error;
     if(options.other_files && !options.other_files->empty() &&
        options.search_path)
@@ -343,29 +518,51 @@ peephole_dsl::optimize(program &rules, const optimize_options &options)
                     if(it != other_rules.end() && it->second > 0)
                         it->second--;
                     else
-                        target_only.push_back(&r);
+                        target_only_lines.push_back(location(r) + ": " +
+                                                    describe_rule(r));
                 }
             }
         }
         else
-            target_error =
-                target_error.empty() ? "cannot load other variant" : target_error;
+            target_error = target_error.empty() ? "cannot load other variant"
+                                                : target_error;
     }
-    result.target_only = target_only.size();
+    result.target_only = target_only_lines.size();
 
-    // Rules that are selected for the native table but cannot be encoded.
-    std::vector<std::pair<const rule *, std::string>> unsupported;
+    std::vector<std::string> unsupported_lines;
     for(auto &ph : rules.phases)
         for(auto &r : ph.rules)
         {
             if(!r.native_supported)
                 continue;
-            auto reason = native_unsupported_reason(ph, r);
-            if(!reason.empty())
-                unsupported.emplace_back(&r, std::move(reason));
+            auto issue = native_unsupported_reason(ph, r);
+            if(!issue.text.empty())
+                unsupported_lines.push_back(location(r) + ": " + issue.text +
+                                            ": " + describe_rule(r));
         }
-    result.native_unsupported = unsupported.size();
+    result.native_unsupported = unsupported_lines.size();
 
+    transform_stats stats;
+    std::vector<std::string> inferred_lines;
+    std::vector<std::string> unmerged_lines;
+    infer_native_no(rules, stats, inferred_lines);
+    merge_duplicate_rules(rules, stats, unmerged_lines);
+    drop_shadowed_rules(rules, stats);
+    result.duplicates_removed = stats.duplicates_removed;
+    result.metadata_merged = stats.metadata_merged;
+    result.metadata_unmerged = stats.metadata_unmerged;
+    result.shadowed_removed = stats.shadowed_removed;
+    result.native_no_inferred = stats.native_no_inferred;
+
+    unsigned final_rules = 0;
+    for(auto &ph : rules.phases)
+        final_rules += ph.rules.size();
+
+    std::ostringstream out;
+    out << "Peephole rule analysis (" << (options.mc ? "MC" : "bytecode")
+        << " variant)\n";
+    out << "  rules: " << result.rules << "\n";
+    out << "  rules after transforms: " << final_rules << "\n";
     out << "  exact duplicate rules: " << result.exact_duplicates << "\n";
     out << "  same-pattern groups with different guards/actions: "
         << result.same_pattern_groups << "\n";
@@ -373,46 +570,62 @@ peephole_dsl::optimize(program &rules, const optimize_options &options)
     out << "  target-only rules: " << result.target_only << "\n";
     out << "  native-unsupported rules without native no: "
         << result.native_unsupported << "\n";
+    out << "\nTransforms:\n";
+    out << "  exact duplicates removed: " << result.duplicates_removed
+        << "\n";
+    out << "  host/native duplicates merged: " << result.metadata_merged
+        << "\n";
+    out << "  host/native duplicates left in place: "
+        << result.metadata_unmerged << "\n";
+    out << "  shadowed rules removed: " << result.shadowed_removed << "\n";
+    out << "  shadowed rules left in place: "
+        << (result.shadowed - result.shadowed_removed) << "\n";
+    out << "  native no inferred: " << result.native_no_inferred << "\n";
 
     out << "\nExact duplicate rules:\n";
-    if(duplicates.empty())
+    if(duplicate_lines.empty())
         out << "  (none)\n";
-    for(auto &d : duplicates)
-        out << "  " << location(*d.first) << ": duplicate of "
-            << location(*d.second) << ": " << describe_rule(*d.first) << "\n";
+    for(auto &line : duplicate_lines)
+        out << "  " << line << "\n";
 
     out << "\nSame pattern with different guards/actions:\n";
-    if(different_groups.empty())
+    if(same_pattern_blocks.empty())
         out << "  (none)\n";
-    for(auto *g : different_groups)
-    {
-        out << "  " << g->pattern << "\n";
-        for(auto *r : g->rules)
-            out << "    " << location(*r) << ": " << describe_rule(*r) << "\n";
-    }
+    for(auto &block : same_pattern_blocks)
+        out << block;
 
     out << "\nShadowed rules:\n";
-    if(shadowed.empty())
+    if(shadowed_lines.empty())
         out << "  (none)\n";
-    for(auto &s : shadowed)
-        out << "  " << location(*s.first) << ": shadowed by " << location(*s.second)
-            << ": " << describe_rule(*s.first) << "\n";
+    for(auto &line : shadowed_lines)
+        out << "  " << line << "\n";
 
-    out << "\nTarget-only rules (not in the " << (options.mc ? "bytecode" : "MC")
-        << " variant):\n";
-    if(target_only.empty())
+    out << "\nTarget-only rules (not in the "
+        << (options.mc ? "bytecode" : "MC") << " variant):\n";
+    if(target_only_lines.empty())
         out << "  (none)\n";
-    for(auto *r : target_only)
-        out << "  " << location(*r) << ": " << describe_rule(*r) << "\n";
+    for(auto &line : target_only_lines)
+        out << "  " << line << "\n";
     if(!target_error.empty())
         out << "  (other variant unavailable: " << target_error << ")\n";
 
     out << "\nNative-unsupported rules without native no:\n";
-    if(unsupported.empty())
+    if(unsupported_lines.empty())
         out << "  (none)\n";
-    for(auto &u : unsupported)
-        out << "  " << location(*u.first) << ": " << u.second << ": "
-            << describe_rule(*u.first) << "\n";
+    for(auto &line : unsupported_lines)
+        out << "  " << line << "\n";
+
+    out << "\nInferred native no:\n";
+    if(inferred_lines.empty())
+        out << "  (none)\n";
+    for(auto &line : inferred_lines)
+        out << "  " << line << "\n";
+
+    out << "\nHost/native duplicates left in place:\n";
+    if(unmerged_lines.empty())
+        out << "  (none)\n";
+    for(auto &line : unmerged_lines)
+        out << "  " << line << "\n";
 
     result.report = out.str();
     return result;

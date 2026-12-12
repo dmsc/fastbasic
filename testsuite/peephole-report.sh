@@ -56,7 +56,10 @@ for target in atari-int atari-fp; do
             }
         done
         for count in 'exact duplicate rules' 'shadowed rules' \
-            'native-unsupported rules without native no'
+            'native-unsupported rules without native no' \
+            'exact duplicates removed' 'host/native duplicates merged' \
+            'host/native duplicates left in place' 'shadowed rules removed' \
+            'shadowed rules left in place' 'native no inferred'
         do
             grep -q "^  $count: 0$" "$report" || {
                 echo "peephole-report: unexpected $count in $report" >&2
@@ -66,6 +69,72 @@ for target in atari-int atari-fp; do
         done
     done
 done
+
+# Exercise the transforms with a synthetic rule file that contains an exact
+# duplicate, a host/native duplicate, a shadowed rule and an unsupported rule.
+synth=$out/synthetic
+mkdir -p "$synth"
+cat > "$synth/synthetic.def" <<'EOF'
+phase main
+rule TOK_NUM %w:dup TOK_ADD
+  => TOK_NUM $dup
+rule TOK_NUM %w:dup TOK_ADD
+  => TOK_NUM $dup
+rule TOK_NUM %w:m TOK_SUB
+  => TOK_NUM $m
+  native no
+rule TOK_NUM %w:m TOK_SUB
+  => TOK_NUM $m
+rule TOK_NUM %w:s TOK_DIV
+  => TOK_NUM $s
+rule TOK_NUM %w:s TOK_DIV
+  => TOK_NUM $s
+  when s == 0
+rule TOK_BYTE %a:x TOK_PEEK
+  => TOK_BYTE_PEEK $x
+EOF
+cat > "$synth/report-test.tgt" <<'EOF'
+include a800
+peephole synthetic.def
+peephole-mc synthetic.def
+EOF
+
+report=$synth/report.txt
+"$compiler" -target-path:"$synth":compiler -syntax-path:src/syntax \
+    -peephole-path:"$synth":src/peephole -t:report-test -mc \
+    -mc-dump-rules:"$synth/mc-rules.asm" -peephole-report:"$report" \
+    >/dev/null 2>&1 || {
+    echo "peephole-report: synthetic target failed" >&2
+    exit 1
+}
+for count in 'exact duplicate rules: 2' 'shadowed rules: 1' \
+    'native-unsupported rules without native no: 1' \
+    'exact duplicates removed: 1' 'host/native duplicates merged: 1' \
+    'shadowed rules removed: 0' 'shadowed rules left in place: 1' \
+    'native no inferred: 1'
+do
+    grep -q "^  $count$" "$report" || {
+        echo "peephole-report: expected '$count' in $report" >&2
+        cat "$report" >&2
+        exit 1
+    }
+done
+grep -q '^mc_rule_count = ' "$synth/mc-rules.asm" || {
+    echo "peephole-report: synthetic native rules were not generated" >&2
+    exit 1
+}
+if grep -q 'TOK_BYTE %a:x TOK_PEEK' "$synth/mc-rules.asm"; then
+    echo "peephole-report: inferred host-only rule was emitted natively" >&2
+    exit 1
+fi
+[ "$(grep -c 'TOK_NUM %w:dup TOK_ADD' "$synth/mc-rules.asm")" = 1 ] || {
+    echo "peephole-report: duplicate rule was not removed" >&2
+    exit 1
+}
+[ "$(grep -c 'TOK_NUM %w:m TOK_SUB' "$synth/mc-rules.asm")" = 1 ] || {
+    echo "peephole-report: host/native duplicate was not merged" >&2
+    exit 1
+}
 
 rules=$(sed -n 's/^  rules: //p' "$out/atari-int.mc.txt")
 printf 'Peephole report: OK (%s MC rules)\n' "$rules"
