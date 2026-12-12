@@ -28,7 +28,7 @@
 ; ------------------------
 
         .export         pop_fr1, pop_fr0
-        .import         fpstk_0, fpstk_1, fpstk_2, fpstk_3, fpstk_4, fpstk_5
+        .import         fpstk_0
         .importzp       fptr
 
         .include "atari.inc"
@@ -44,20 +44,22 @@
         ; Pops FP stack discarding FR0
         ; keeps X intact
 .proc   pop_fr0
+        txa
+        pha
         ldy     fptr
-        inc     fptr
-        lda     fpstk_0, y
-        sta     FR0
-        lda     fpstk_1, y
-        sta     FR0+1
-        lda     fpstk_2, y
-        sta     FR0+2
-        lda     fpstk_3, y
-        sta     FR0+3
-        lda     fpstk_4, y
-        sta     FR0+4
-        lda     fpstk_5, y
-        sta     FR0+5
+        ldx     #0
+:       lda     fpstk_0, y
+        sta     FR0, x
+        iny
+        inx
+        cpx     #6
+        bne     :-
+        lda     fptr
+        clc
+        adc     #6
+        sta     fptr
+        pla
+        tax
         rts
 .endproc
 
