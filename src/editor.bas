@@ -294,9 +294,13 @@ ENDPROC
 '-------------------------------------
 ' Copy current line to edit buffer
 '
+PROC GetLineLen index
+  ptr = ScrAdr(index)
+  return ScrAdr(index+1) - ptr - 1
+ENDPROC
+
 PROC CopyToEdit
-  ptr = ScrAdr(scrLine)
-  linLen = ScrAdr(scrLine+1) - ptr - 1
+  linLen = @GetLineLen(scrLine)
 
   ' Get column in range
   if column > linLen
@@ -452,8 +456,7 @@ ENDPROC
 ' Draws line 'Y' from file buffer
 '
 PROC DrawLineOrig
-  ptr = ScrAdr(y)
-  lLen = ScrAdr(y+1) - ptr - 1
+  lLen = @GetLineLen(y)
   hDraw = 0
   exec DrawLinePtr
 ENDPROC
