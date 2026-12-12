@@ -616,13 +616,13 @@ PROC RedrawScreen
   hdraw = 0
   y = 0
   nptr = ScrAdr(0)
-  while y < 23
+  repeat
     exec CountLines
     lLen = nptr - ptr - 1
     exec DrawLinePtr
     inc y
     ScrAdr(y) = nptr
-  wend
+  until y >= 23
 
   exec ChgLine
 ENDPROC
@@ -790,10 +790,12 @@ PROC MoveLineUp
   pos. 0, scrLine+1
   put 156
   nptr = ScrAdr(scrLine)
-  for y = scrLine to 22
+  y = scrLine
+  repeat
     exec CountLines
     ScrAdr(y+1) = nptr
-  next y
+    inc y
+  until y > 22
   y = scrLine
   exec DrawLineOrig
   edited = 0
