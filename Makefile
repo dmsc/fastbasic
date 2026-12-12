@@ -315,7 +315,7 @@ A800_FP_AS_SRC=\
     src/interp/atarifp/fp_abs.asm\
     src/interp/atarifp/fp_atn.asm\
     src/interp/atarifp/fp_cmp.asm\
-    src/interp/atarifp/fp_const.asm\
+    src/interp/atarifp/fp_add.asm\
     src/interp/atarifp/fp_div.asm\
     src/interp/atarifp/fp_evalpoly.asm\
     src/interp/atarifp/fp_exp.asm\
