@@ -793,8 +793,8 @@ PROC MoveLineUp
   y = scrLine
   repeat
     exec CountLines
-    ScrAdr(y+1) = nptr
     inc y
+    ScrAdr(y) = nptr
   until y > 22
   y = scrLine
   exec DrawLineOrig
