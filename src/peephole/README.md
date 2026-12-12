@@ -56,9 +56,11 @@ Attributes:
   `native no`.
 - `when <capture> <op> <value>` — a simple guard expression.  Supported
   operators are `==`, `!=`, `<`, `<=`, `>` and `>=`; `<value>` can be an
-  integer or another capture.  Common word, variable and label comparisons are
-  mapped to native guards automatically.  Other expressions require
-  `native no` or `native auto`, or a named shared guard instead.
+  integer or another capture.  Comparisons can be combined with `and` and
+  `or`, for example `when x >= 0 and x <= 255`.  Common word, variable and
+  label comparisons, ranges, and a few two-term combinations are mapped to
+  native guards automatically.  Other expressions require `native no` or
+  `native auto`, or a named shared guard instead.
 - `native no` — keep the rule in the host compiler but omit it from the
   Atari rule table.
 - `native auto` — allow the rule to become host-only automatically when its
@@ -108,7 +110,9 @@ these limits:
    `src/compiler/peephole-handlers.cc` and, if the native compiler should use
    it, a matching label in `src/mc-peep.asm`.
 4. Run `make` to regenerate the Atari rule tables for `fbc`/`fbci`.
-5. Run `make test`.
+5. Run `make peephole-report` to check for duplicate, shadowed, or
+   native-unsupported rules.
+6. Run `make test`.
 
 Most handlers are slot-based, so capture names are local to a rule.  Complex
 handlers still cover span rewrites, POKE address forms, FOR setup, color and

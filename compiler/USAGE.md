@@ -270,6 +270,13 @@ the details of the data they produce:
   Write the MC peephole tables, or the peephole rules as assembly tables for
   the Atari-hosted compiler, and exit.
 
+- **-peephole-report**:*file*  
+  Write an analysis of the loaded peephole rules. The report lists exact
+  duplicates, same-pattern rules with different guards or actions, rules
+  shadowed by an earlier unconditional rule, rules present only in the
+  selected compiler variant, and native rules that cannot be encoded without
+  an explicit `native no`.
+
 - **-mc-codegen**:*file*, **-mc-codegen-asm**:*file*, **-mc-codegen-h**:*file*  
   Read the code generator definitions from *file* (by default,
   `mc-codegen.def` is searched in the target path) and write the generated
