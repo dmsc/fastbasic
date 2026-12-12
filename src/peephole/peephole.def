@@ -390,6 +390,15 @@ rule TOK_NUM %w:x TOK_SUB
   when x != 0
 #@endif
 
+# Host-only: USR_ADDR preserves AX, and VAR_STORE preserves it too, so a
+# preceding "var = src" can supply the first USR parameter without reloading.
+#@if !MC
+rule TOK_VAR_LOAD %v:src TOK_VAR_STORE %v:dst TOK_NUM %W:addr TOK_USR_ADDR TOK_VAR_LOAD %v:param TOK_USR_PARAM
+  => TOK_NUM $addr TOK_USR_ADDR TOK_VAR_LOAD $src TOK_VAR_STORE $dst TOK_USR_PARAM
+  when dst == param
+  native no
+#@endif
+
 phase print-char
 rule TOK_NUM %w:x TOK_BYTE_POKE %B:color
   action action_print_color_num

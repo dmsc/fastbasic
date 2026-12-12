@@ -1,0 +1,4 @@
+Name: Test USR parameter reuse
+Test: run, cross, int, hostonly
+Output:
+42
