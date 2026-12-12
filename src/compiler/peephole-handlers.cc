@@ -486,6 +486,11 @@ static bool peep_guard_w0_byte(const peep_match &m)
 static bool peep_guard_v0_v1(const peep_match &m)
 { return m.varn_at(0) == m.varn_at(1); }
 
+static bool peep_guard_array_self_update(const peep_match &m)
+{
+    return m.varn("i") == m.varn("i2") && m.varn("a") == m.varn("a2");
+}
+
 static bool peep_guard_w0_1_v1_v2(const peep_match &m)
 { return m.word_at(0) == 1 && m.varn_at(1) == m.varn_at(2); }
 
@@ -634,6 +639,7 @@ const std::map<std::string, peephole_guard_fn> &peephole_guards()
         {"guard_can_retarget", peep_guard_can_retarget},
         {"guard_str0_short_color", peep_guard_str0_short_color},
         {"guard_v0_v1", peep_guard_v0_v1},
+        {"guard_array_self_update", peep_guard_array_self_update},
         {"guard_w0_1_v1_v2", peep_guard_w0_1_v1_v2},
         {"guard_w0_eq_0", peep_guard_w0_eq_0},
         {"guard_w0_eq_1", peep_guard_w0_eq_1},

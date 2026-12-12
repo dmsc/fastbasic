@@ -1,0 +1,4 @@
+Name: Test array self-update address reuse
+Test: run
+Output:
+8

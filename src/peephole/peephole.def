@@ -399,6 +399,15 @@ rule TOK_VAR_LOAD %v:src TOK_VAR_STORE %v:dst TOK_NUM %W:addr TOK_USR_ADDR TOK_V
   native no
 #@endif
 
+# Host-only: the lvalue address remains in SADDR, so the RHS can reuse it
+# instead of recomputing the same array element address.
+#@if !MC
+rule TOK_VAR_LOAD %v:i TOK_USHL TOK_ADD_VAR %v:a TOK_SADDR TOK_VAR_LOAD %v:i2 TOK_USHL TOK_ADD_VAR %v:a2 TOK_DPEEK
+  => TOK_VAR_LOAD $i TOK_USHL TOK_ADD_VAR $a TOK_SADDR TOK_DPEEK
+  guard guard_array_self_update
+  native no
+#@endif
+
 phase print-char
 rule TOK_NUM %w:x TOK_BYTE_POKE %B:color
   action action_print_color_num
