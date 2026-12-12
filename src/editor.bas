@@ -189,7 +189,7 @@ ENDPROC
 '
 PROC DeleteChar
   fileSaved = 0
-  edited = 1
+  inc edited
   linLen = linLen - 1
   move 1 + EditBuf + column, EditBuf + column, linLen - column
   exec ForceDrawCurrentLine
@@ -237,7 +237,7 @@ ENDPROC
 '
 PROC InsertChar
   fileSaved = 0
-  edited = 1
+  inc edited
   ptr = EditBuf + column
   -move ptr, ptr+1, linLen - column
   poke ptr, key
@@ -338,7 +338,7 @@ PROC AskSaveFile
       ' Save ok, close
       close #1
       if err() = 1
-        fileSaved = 1
+        inc fileSaved
         Exit
       endif
     endif
@@ -574,7 +574,7 @@ ENDPROC
 '
 PROC RedrawNewFile
   close #1
-  fileSaved = 1
+  inc fileSaved
   column = 0
   topLine = 0
   scrLine = 0
@@ -869,7 +869,7 @@ PROC CopyFromMark
     ' Copy our source line to the edit buffer, simulating an edit
     linLen = nptr - ptr - 1
     exec CopyLine
-    edited = 1
+    inc edited
     exec SaveLine
     exec ForceDrawCurrentLine
 
@@ -1042,7 +1042,7 @@ PROC ProcessKeys
   '
   '--------- Escape ---------------
   elif key = $1B
-    escape = 1
+    inc escape
  'else
     ' Unknown Control Key
   endif
