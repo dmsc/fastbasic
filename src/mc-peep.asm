@@ -424,9 +424,7 @@ rebuild_ref_next:
 ; Dispatch beside the loop exits so both conditional branches stay in range.
 rebuild_ref_loop:
         bmi     rebuild_ref_next
-        beq     rebuild_ref_done
-        jmp     rebuild_ref_token
-
+        bne     rebuild_ref_token
 rebuild_ref_done:
         clc
         rts
@@ -726,8 +724,14 @@ action_store_num:
 ; Compiler-only arithmetic wrappers.  These enter the runtime fixups after
 ; their interpreter-stack reads, so constant folding does not touch stack_l/h.
 
-; A/X = capture 0 (dividend), tmp1/tmp1+1 = capture 1 (divisor).
+; Load dividend from capture 0 and divisor from capture 1.
 do_divmod_setup:
+        lda     mc_cap_lo+1
+        sta     tmp1
+        lda     mc_cap_hi+1
+        sta     tmp1+1
+        lda     mc_cap_lo
+        ldx     mc_cap_hi
         sta     tmp2
         stx     tmp2+1
         lda     tmp1
@@ -744,22 +748,6 @@ do_divmod_divisor_pos:
         lda     tmp2
         ldx     tmp2+1
         jmp     divmod_fixup
-
-do_div:
-        jsr     do_divmod_setup
-        lda     tmp3
-        ldx     tmp3+1
-        bit     divmod_sign
-        bpl     do_rts
-        jmp     neg_AX
-
-do_mod:
-        jsr     do_divmod_setup
-        ldx     tmp2+1
-        bit     divmod_sign
-        bvc     do_rts
-        jmp     neg_AX
-do_rts: rts
 
 ; NUM x PUSH NUM y MUL -> NUM x*y
 action_mul:
@@ -778,46 +766,21 @@ action_mul:
 
 ; NUM x PUSH NUM y DIV -> NUM x/y
 action_div:
-        lda     mc_cap_lo+1
-        ora     mc_cap_hi+1
-        bne     action_div_nonzero
-        ; host behavior for x/0: 1 when x < 0, -1 otherwise
-        lda     mc_cap_hi
-        bmi     action_div_negative_zero
-        lda     #$FF
-        tax
-        bne     action_store_num
-action_div_negative_zero:
-        lda     #1
-        ldx     #0
-        beq     action_store_num
-action_div_nonzero:
-        lda     mc_cap_lo+1
-        sta     tmp1
-        lda     mc_cap_hi+1
-        sta     tmp1+1
-        lda     mc_cap_lo
-        ldx     mc_cap_hi
-        jsr     do_div
+        jsr     do_divmod_setup
+        lda     tmp3
+        ldx     tmp3+1
+        bit     divmod_sign
+        bpl     do_rts
+do_neg: jsr     neg_AX
         jmp     action_store_num
 
 ; NUM x PUSH NUM y MOD -> NUM x%y
 action_mod:
-        lda     mc_cap_lo+1
-        ora     mc_cap_hi+1
-        bne     action_mod_nonzero
-        lda     mc_cap_lo
-        ldx     mc_cap_hi
-        jmp     action_store_num
-action_mod_nonzero:
-        lda     mc_cap_lo+1
-        sta     tmp1
-        lda     mc_cap_hi+1
-        sta     tmp1+1
-        lda     mc_cap_lo
-        ldx     mc_cap_hi
-        jsr     do_mod
-        jmp     action_store_num
+        jsr     do_divmod_setup
+        ldx     tmp2+1
+        bit     divmod_sign
+        bvs     do_neg
+do_rts: jmp     action_store_num
 
 ;;; Side-effect helpers.
 
@@ -1123,7 +1086,12 @@ action_poke_byte_const:
         bcc     action_ret_2
         sec
         lda     #TOK_BYTE_POKE
-        jmp     mc_emit_token_var
+; Emit A then the low byte of the current capture.  A is the token and carry
+; is preserved, so callers can request a success return with SEC.
+mc_emit_token_var:
+        jsr     mc_emit_byte
+        lda     mc_cap_lo
+        jmp     mc_emit_byte
 
 ; NUM x SADDR <span> POKE -> <span> NUM_POKE x
 action_poke_num:
@@ -1149,13 +1117,6 @@ action_for_var:
         lda     #TOK_VAR_STORE
         jsr     mc_emit_token_var
 :       rts
-
-; Emit A then the low byte of the current capture.  A is the token and carry
-; is preserved, so callers can request a success return with SEC.
-mc_emit_token_var:
-        jsr     mc_emit_byte
-        lda     mc_cap_lo
-        jmp     mc_emit_byte
 
 ; %v:x == %v:y
 guard_v0_v1:
