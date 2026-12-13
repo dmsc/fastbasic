@@ -387,15 +387,6 @@ static void peep_action_sub_neg(const peep_match &m, peep_builder &b)
     b.tok("TOK_ADD");
 }
 
-static void peep_action_shorten_byte(const peep_match &m, peep_builder &b)
-{ b.write("TOK_BYTE %b", m.word_at(0)); }
-
-static void peep_action_put(const peep_match &m, peep_builder &b)
-{ b.write("TOK_BYTE_PUT %b", m.word_at(0)); }
-
-static void peep_action_peek(const peep_match &m, peep_builder &b)
-{ b.write("TOK_BYTE_PEEK %b", m.word_at(0)); }
-
 static void peep_action_str_idx(const peep_match &m, peep_builder &b)
 { b.write("TOK_NUM %w TOK_STR_IDX", 255); }
 
@@ -582,16 +573,13 @@ const std::map<std::string, peephole_action_fn> &peephole_actions()
         {"action_num_cnjump", peep_action_num_cnjump},
         {"action_num_poke_dedup", host_action_main_21},
         {"action_or", peep_action_or},
-        {"action_peek", peep_action_peek},
         {"action_poke_num", host_action_main_28},
         {"action_print_char_string", host_action_print_char_2},
         {"action_print_color_num", host_action_print_char_0},
-        {"action_put", peep_action_put},
         {"action_retarget_cjump", host_action_label_target_1},
         {"action_retarget_cnjump", host_action_label_target_2},
         {"action_retarget_jump", host_action_label_target_0},
         {"action_shl8", peep_action_shl8},
-        {"action_shorten_byte", peep_action_shorten_byte},
         {"action_str_idx", peep_action_str_idx},
         {"action_sub", peep_action_sub},
         {"action_sub_neg", peep_action_sub_neg},

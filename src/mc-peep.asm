@@ -40,10 +40,10 @@
         .export         mc_label_target_ptr, mc_label_mul3
         .export         mc_add_delta
         .exportzp       mc_m_delta
-        .export         match_fail, action_shorten_byte, action_add_num, action_sub_neg, action_poke_byte_const, action_poke_num, action_for_var, action_neg
-        .export         action_ushl, action_shl8, action_sub, action_put, action_and, action_or, action_xor, action_comp0
+        .export         match_fail, action_add_num, action_sub_neg, action_poke_byte_const, action_poke_num, action_for_var, action_neg
+        .export         action_ushl, action_shl8, action_sub, action_and, action_or, action_xor, action_comp0
         .export         action_gt_not, action_lt_not, action_mul, action_div, action_mod, action_iochn_call, action_iochn_num, action_iochn
-        .export         action_main_color_num, action_main_color, action_print_color_num, action_num_poke_dedup, action_peek, action_str_idx, action_retarget_jump, action_retarget_cjump
+        .export         action_main_color_num, action_main_color, action_print_color_num, action_num_poke_dedup, action_str_idx, action_retarget_jump, action_retarget_cjump
         .export         action_retarget_cnjump, action_num_cnjump, action_num_cjump, action_keep, action_print_char_string, guard_fail, guard_v0_v1, guard_w0_eq_256
         .export         guard_w0_eq_4, guard_w0_eq_2, guard_w0_eq_1, guard_w0_eq_0, guard_w0_1_v1_v2, guard_w1_1_v0_v2, guard_w2_1_v0_v1, guard_w0_byte
         .export         guard_w0_ne_0, guard_b1_print_color, guard_b0_print_color, guard_w0_w2_low_eq, guard_w0_gt_255, guard_can_retarget, guard_l0_eq_l1, guard_v1_zero_l0_eq_l2
@@ -502,18 +502,6 @@ unused_drop_done:
         jmp     mc_rebuild_label_order
 .export mc_remove_unused_labels
 
-; A = high byte, Y = low byte; build a three-byte TOK_NUM item.
-action_num_done:
-        sta     mc_new_ir+2
-        sty     mc_new_ir+1
-        lda     #TOK_NUM
-        sta     mc_new_ir
-action_len3_done:
-        lda     #3
-        sta     mc_m_new_len
-        sec
-        rts
-
 ; TOK_NUM x TOK_PUSH TOK_NUM y TOK_ADD -> TOK_NUM (x+y)
 action_add_num:
         clc
@@ -583,7 +571,17 @@ action_neg:
         tay
         lda     #0
         sbc     mc_cap_hi
-        jmp     action_num_done
+; A = high byte, Y = low byte; build a three-byte TOK_NUM item.
+action_num_done:
+        sta     mc_new_ir+2
+        sty     mc_new_ir+1
+        lda     #TOK_NUM
+        sta     mc_new_ir
+action_len3_done:
+        lda     #3
+        sta     mc_m_new_len
+        sec
+        rts
 
 ; NUM x USHL -> NUM 2x
 action_ushl:
@@ -597,9 +595,9 @@ action_ushl:
 
 ; NUM x SHL8 -> NUM x*256
 action_shl8:
-        ldy     #0
         lda     mc_cap_lo
-        jmp     action_num_done
+        ldy     #0              ; sets Z, so the branch below is always taken
+        beq     action_num_done
 
 ; NUM x PUSH NUM y SUB -> NUM x-y
 action_sub:
@@ -610,12 +608,6 @@ action_sub:
         lda     mc_cap_hi
         sbc     mc_cap_hi+1
         jmp     action_num_done
-
-; NUM x PUT -> BYTE_PUT x
-action_put:
-        lda     #TOK_BYTE_PUT
-        sta     mc_new_ir
-        jmp     action_byte_done
 
 ; NUM x PUSH NUM y BIT_AND/OR/EXOR -> NUM (x op y)
 action_and:
@@ -648,7 +640,7 @@ action_comp0:
         lda     #1
 :       tay
         lda     #0
-        jmp     action_num_done
+        beq     action_num_done
 
 ; NUM x GT L_NOT -> NUM (x+1) LT (with 32767 overflow special case)
 action_gt_not:
@@ -939,12 +931,6 @@ action_num_poke_dedup:
         sec
         rts
 
-; NUM x PEEK -> BYTE_PEEK x
-action_peek:
-        lda     #TOK_BYTE_PEEK
-        sta     mc_new_ir
-        jmp     action_byte_done
-
 ;----------------------------------------------------------------------
 ; Label-target support.  All IR label operands are label numbers.
 ;----------------------------------------------------------------------
@@ -1170,18 +1156,6 @@ mc_emit_token_var:
         jsr     mc_emit_byte
         lda     mc_cap_lo
         jmp     mc_emit_byte
-
-; TOK_NUM x -> TOK_BYTE x
-action_shorten_byte:
-        lda     #TOK_BYTE
-        sta     mc_new_ir
-action_byte_done:
-        lda     mc_cap_lo
-        sta     mc_new_ir+1
-        lda     #2
-        sta     mc_m_new_len
-        sec
-        rts
 
 ; %v:x == %v:y
 guard_v0_v1:

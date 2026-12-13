@@ -98,7 +98,7 @@ rule TOK_VAR_ADDR %v:v TOK_SADDR TOK_GETKEY TOK_DPOKE
 rule TOK_VAR_ADDR %v:v TOK_SADDR TOK_INPUT_STR TOK_VAL TOK_DPOKE
   => TOK_INPUT_STR TOK_VAL TOK_VAR_STORE $v
 rule TOK_NUM %w:x TOK_PUT
-  action action_put
+  => TOK_BYTE_PUT $x:b
 # Host-only: native MC resolves byte symbols to numbers and the expand-number
 # phase has already turned every TOK_BYTE operand into TOK_NUM before main.
 rule TOK_BYTE %B:x TOK_PUT
@@ -114,7 +114,7 @@ rule TOK_BYTE_POKE %B:color
   action action_main_color
   guard guard_b0_print_color
 rule TOK_NUM %c:x TOK_PEEK
-  action action_peek
+  => TOK_BYTE_PEEK $x:b
 rule TOK_BYTE %B:x TOK_PEEK
   => TOK_BYTE_PEEK $x
   native no
@@ -444,7 +444,7 @@ rule TOK_NUM %w:x
   native no
 #@endif
 rule TOK_NUM %w:x
-  action action_shorten_byte
+  => TOK_BYTE $x:b
   when x >= 0 and x <= 255
 
 phase fold-push

@@ -4,15 +4,15 @@
 
 static const char *const mc_action_labels[] = {
     "match_fail", "match_fail", "match_fail", "match_fail",
-    "action_shorten_byte", "action_add_num", "action_sub_neg",
+    "action_add_num", "action_sub_neg",
     "action_poke_byte_const", "action_poke_byte_const", "action_poke_num",
     "action_for_var", "action_neg", "action_ushl", "action_shl8",
-    "action_sub", "action_put", "action_and", "action_or", "action_xor",
+    "action_sub", "action_and", "action_or", "action_xor",
     "action_comp0", "action_gt_not", "action_lt_not", "action_mul",
     "action_div", "action_mod", "action_iochn_call", "action_iochn_num",
     "action_iochn", "action_main_color_num", "action_main_color",
     "action_print_color_num", "action_main_color", "action_num_poke_dedup",
-    "action_peek", "action_str_idx", "action_retarget_jump",
+    "action_str_idx", "action_retarget_jump",
     "action_retarget_cjump", "action_retarget_cnjump", "action_num_cnjump",
     "action_num_cjump", "action_keep", "action_print_char_string",
 };
