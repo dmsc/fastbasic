@@ -665,15 +665,14 @@ action_comp0:
         lda     #0
         jmp     action_num_done
 
-; NUM x GT L_NOT -> NUM (x+1) LT (with 32637 overflow special case)
+; NUM x GT L_NOT -> NUM (x+1) LT (with 32767 overflow special case)
 action_gt_not:
-        lda     mc_cap_lo
-        cmp     #<32637
-        bne     :+
         lda     mc_cap_hi
-        cmp     #>32637
+        eor     #$80
+        and     mc_cap_lo
+        cmp     #$FF
         beq     action_overflow_bool
-:       clc
+        clc
         lda     mc_cap_lo
         adc     #1
         sta     mc_new_ir+1
@@ -686,13 +685,11 @@ action_gt_not:
 
 ; NUM x LT L_NOT -> NUM (x-1) GT (with -32768 overflow special case)
 action_lt_not:
-        lda     mc_cap_lo
-        cmp     #$00
-        bne     :+
         lda     mc_cap_hi
-        cmp     #$80
+        eor     #$80
+        ora     mc_cap_lo
         beq     action_overflow_bool
-:       sec
+        sec
         lda     mc_cap_lo
         sbc     #1
         sta     mc_new_ir+1

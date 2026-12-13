@@ -255,7 +255,7 @@ static bool host_guard_main_74(const peep_match &m)
 static void host_action_main_84(const peep_match &m, peep_builder &b)
 {
                 int x = m.word("x");
-                if(x == 32637)
+                if(x == 32767)
                     b.write("TOK_NUM %w TOK_BIT_OR TOK_COMP_0", 1);
                 else
                     b.write("TOK_NUM %w TOK_LT", (x + 1) & 0xFFFF);
@@ -449,7 +449,7 @@ static void peep_action_num_cjump(const peep_match &m, peep_builder &b)
 static void peep_action_gt_not(const peep_match &m, peep_builder &b)
 {
     int x = m.word_at(0);
-    if(x == 32637)
+    if(x == 32767)
         b.write("TOK_NUM %w TOK_BIT_OR TOK_COMP_0", 1);
     else
         b.write("TOK_NUM %w TOK_LT", (x + 1) & 0xFFFF);
