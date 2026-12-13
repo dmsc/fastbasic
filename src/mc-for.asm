@@ -260,7 +260,7 @@ for_test_word:
 
 cmp_tab_v: .byte TOK_CMP_GT_V, TOK_CMP_LT_V
 cmp_tab_1: .byte TOK_CMP_GT_W, TOK_CMP_LT_W
-cmp_tab_2: .byte TOK_BRANCH_NV1, TOK_BRANCH_NV0
+cmp_tab_2: .byte TOK_BRANCH_NV0, TOK_BRANCH_NV1
 
 ; Build update+JUMP at mc_new_ir; returns length in A.
 mc_for_build_next:

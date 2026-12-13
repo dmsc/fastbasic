@@ -718,42 +718,26 @@ template CJUMP_NZ
     JMP.A   op1:label
 end
 template CMP_GT_V
-    STA.Z   lb:tmp1
-    STX.Z   lb:tmp1+1
-    LDA.A   var1:addr
-    LDX.A   var1:addr_p1
-    CMP.Z   lb:tmp1
+    CLC
+    SBC.A   var1:addr
     TXA
-    SBC.Z   lb:tmp1+1
+    SBC.A   var1:addr_p1
 end
 template CMP_GT_W
-    STA.Z   lb:tmp1
-    STX.Z   lb:tmp1+1
-    LDA.I   op1:lo
-    LDX.I   op1:hi
-    CMP.Z   lb:tmp1
+    CLC
+    SBC.I   op1:lo
     TXA
-    SBC.Z   lb:tmp1+1
+    SBC.I   op1:hi
 end
 template CMP_LT_V
-    STA.Z   lb:tmp1
-    STX.Z   lb:tmp1+1
-    LDA.A   var1:addr
-    LDX.A   var1:addr_p1
-    CLC
-    SBC.Z   lb:tmp1
+    CMP.A   var1:addr
     TXA
-    SBC.Z   lb:tmp1+1
+    SBC.A   var1:addr_p1
 end
 template CMP_LT_W
-    STA.Z   lb:tmp1
-    STX.Z   lb:tmp1+1
-    LDA.I   op1:lo
-    LDX.I   op1:hi
-    CLC
-    SBC.Z   lb:tmp1
+    CMP.I   op1:lo
     TXA
-    SBC.Z   lb:tmp1+1
+    SBC.I   op1:hi
 end
 template CNRET_Z
     CMP.I   $00

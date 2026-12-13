@@ -834,12 +834,12 @@ static void for_act_test(for_state &s)
         add_limit_cmp((int16_t)d.step > 0);
         if((int16_t)d.step > 0)
         {
-            test.tok(TokenId::TokBranchNv1);
+            test.tok(TokenId::TokBranchNv0);
             test.label(s.exit_label);
         }
         else
         {
-            test.tok(TokenId::TokBranchNv0);
+            test.tok(TokenId::TokBranchNv1);
             test.label(s.exit_label);
         }
     }
