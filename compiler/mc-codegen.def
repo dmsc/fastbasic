@@ -161,6 +161,11 @@ end
 template BYTE_POKE
     STA.Z   op1:byte
 end
+template BYTE_POKE_SADDR
+    LDA.I   op1:lo
+    LDX.I   $00
+    STA.IX  lb:saddr
+end
 
 template EQ_BYTE
     CMP.I   op1:byte

@@ -64,6 +64,7 @@ const token_info token_table[] = {
     {"BYTE", "b"},
     {"BYTE_PEEK", "b"},
     {"BYTE_POKE", "b"},
+    {"BYTE_POKE_SADDR", "w"},
     {"BYTE_PUT", "b"},
     {"CALL", "l"},
     {"CAT_STR", ""},
@@ -242,6 +243,8 @@ const std::vector<std::string> &mc_internal_token_names()
         "TOK_FOR_VAR",       "TOK_SUB_VAR",       "TOK_SUB_VAR_STORE",
         "TOK_VAR_FOR_CMP_V", "TOK_VAR_FOR_CMP_W", "TOK_VAR_USED",
         "TOK_DATA",
+        // Appended to keep existing internal token IDs stable.
+        "TOK_BYTE_POKE_SADDR",
     };
     return names;
 }

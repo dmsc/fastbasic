@@ -125,6 +125,14 @@ rule TOK_BYTE %B:a TOK_SADDR %e:value:TOK_POKE TOK_POKE
   native no
 rule TOK_NUM %W:a TOK_SADDR %e:value:TOK_POKE TOK_POKE
   action action_poke_num
+#@if MC
+# Fold a constant byte value into POKE.  TOK_POKE would emit a second
+# "LDX #0" after the value load; the fused token emits it only once.
+rule TOK_1 TOK_POKE
+  => TOK_BYTE_POKE_SADDR #1
+rule TOK_NUM %c:x TOK_POKE
+  => TOK_BYTE_POKE_SADDR $x
+#@endif
 rule TOK_NUM %w:x TOK_PUSH TOK_NUM %w:y TOK_MUL
   action action_mul
 rule TOK_NUM %w:x TOK_PUSH TOK_NUM %w:y TOK_DIV
