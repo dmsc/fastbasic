@@ -25,7 +25,7 @@ The current features are:
 - Statements for Player/Missile graphics and Display List Interrupts.
 
 For support, use the GitHub bug-tracker or see the AtariAge thread at:
-**https://forums.atariage.com/topic/378307-fastbasic-47-is-here/**
+**https://forums.atariage.com/topic/395587-a-fasterbasic-fastbasic-50-beta/**
 
 
 Downloading
