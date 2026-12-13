@@ -524,21 +524,6 @@ action_add_num:
         adc     mc_cap_hi+1
         jmp     action_num_done
 
-; TOK_NUM x TOK_SUB -> TOK_NUM (65536-x) TOK_ADD
-action_sub_neg:
-        sec
-        lda     #0
-        sbc     mc_cap_lo
-        sta     mc_new_ir+1
-        lda     #0
-        sbc     mc_cap_hi
-        sta     mc_new_ir+2
-        lda     #1
-        sta     mc_new_ir
-        lda     #22
-        sta     mc_new_ir+3
-        jmp     action_len4_done
-
 ; Append the captured %e span to mc_new_ir.
 action_append_span:
         sec
@@ -678,10 +663,8 @@ action_gt_not:
         sta     mc_new_ir+1
         lda     mc_cap_hi
         adc     #0
-        sta     mc_new_ir+2
-        lda     #TOK_LT
-        sta     mc_new_ir+3
-        jmp     action_num_cmp
+        ldy     #TOK_LT
+        bne     action_len4_done
 
 ; NUM x LT L_NOT -> NUM (x-1) GT (with -32768 overflow special case)
 action_lt_not:
@@ -695,13 +678,8 @@ action_lt_not:
         sta     mc_new_ir+1
         lda     mc_cap_hi
         sbc     #0
-        sta     mc_new_ir+2
-        lda     #TOK_GT
-        sta     mc_new_ir+3
-action_num_cmp:
-        lda     #1
-        sta     mc_new_ir
-        jmp     action_len4_done
+        ldy     #TOK_GT
+        bne     action_len4_done
 
 action_overflow_bool:
         lda     #1
@@ -714,6 +692,34 @@ action_overflow_bool:
         lda     #TOK_COMP_0
         sta     mc_new_ir+4
         lda     #5
+        sta     mc_m_new_len
+        sec
+        rts
+
+; TOK_NUM x TOK_SUB -> TOK_NUM (65536-x) TOK_ADD
+action_sub_neg:
+        sec
+        lda     #0
+        sbc     mc_cap_lo
+        sta     mc_new_ir+1
+        lda     #0
+        sbc     mc_cap_hi
+        sta     mc_new_ir+2
+        ldy     #22
+        bne     action_len4_done
+
+; NUM x STR_IDX, with x > 255 -> NUM 255 STR_IDX
+action_str_idx:
+        lda     #$FF
+        sta     mc_new_ir+1
+        lda     #0
+        ldy     #TOK_STR_IDX
+action_len4_done:
+        sta     mc_new_ir+2
+        sty     mc_new_ir+3
+        lda     #1
+        sta     mc_new_ir
+        lda     #4
         sta     mc_m_new_len
         sec
         rts
@@ -928,22 +934,6 @@ action_num_poke_dedup:
         lda     (tmp1),y
         sta     mc_new_ir+8
         lda     #9
-        sta     mc_m_new_len
-        sec
-        rts
-
-; NUM x STR_IDX, with x > 255 -> NUM 255 STR_IDX
-action_str_idx:
-        lda     #1
-        sta     mc_new_ir
-        lda     #$FF
-        sta     mc_new_ir+1
-        lda     #0
-        sta     mc_new_ir+2
-        lda     #TOK_STR_IDX
-        sta     mc_new_ir+3
-action_len4_done:
-        lda     #4
         sta     mc_m_new_len
         sec
         rts
