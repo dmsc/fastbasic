@@ -205,11 +205,23 @@ rule TOK_CNJUMP %l:from TOK_NUM %w:v TOK_RET %L:end
   => TOK_CRET $end
   when v == 0 and from == end
 rule TOK_NUM %w:x TOK_COMP_0
-  action action_comp0
+  => TOK_NUM #0
+  when x == 0
+rule TOK_NUM %w:x TOK_COMP_0
+  => TOK_NUM #1
+  when x != 0
 rule TOK_NUM %w:x TOK_CNJUMP %l:target
-  action action_num_cnjump
+  => TOK_JUMP $target
+  when x != 0
+rule TOK_NUM %w:x TOK_CNJUMP %l:target
+  =>
+  when x == 0
 rule TOK_NUM %w:x TOK_CJUMP %l:target
-  action action_num_cjump
+  => TOK_JUMP $target
+  when x == 0
+rule TOK_NUM %w:x TOK_CJUMP %l:target
+  =>
+  when x != 0
 rule TOK_PUSH TOK_VAR_LOAD %v:a TOK_SUB TOK_PUSH TOK_VAR_LOAD %v:b TOK_SUB
   => TOK_PUSH TOK_VAR_LOAD $a TOK_PUSH TOK_VAR_LOAD $b TOK_ADD TOK_SUB
 rule TOK_PUSH TOK_VAR_LOAD %v:a TOK_SUB TOK_PUSH TOK_NUM %w:b TOK_SUB
@@ -287,7 +299,7 @@ rule TOK_GT TOK_COMP_0
 rule TOK_NUM %w:x TOK_GT TOK_L_NOT
   action action_gt_not
 rule TOK_NUM %w:x TOK_STR_IDX
-  action action_str_idx
+  => TOK_NUM #255 TOK_STR_IDX
   when x > 255
 rule TOK_NUM %w:x TOK_LT TOK_L_NOT
   action action_lt_not

@@ -41,10 +41,10 @@
         .export         mc_add_delta
         .exportzp       mc_m_delta
         .export         match_fail, action_add_num, action_sub_neg, action_poke_byte_const, action_poke_num, action_for_var, action_neg
-        .export         action_ushl, action_shl8, action_sub, action_and, action_or, action_xor, action_comp0
+        .export         action_ushl, action_shl8, action_sub, action_and, action_or, action_xor
         .export         action_gt_not, action_lt_not, action_mul, action_div, action_mod, action_iochn_call, action_iochn_num, action_iochn
-        .export         action_main_color_num, action_main_color, action_print_color_num, action_num_poke_dedup, action_str_idx, action_retarget_jump, action_retarget_cjump
-        .export         action_retarget_cnjump, action_num_cnjump, action_num_cjump, action_keep, action_print_char_string, guard_fail, guard_v0_v1, guard_w0_eq_256
+        .export         action_main_color_num, action_main_color, action_print_color_num, action_num_poke_dedup, action_retarget_jump, action_retarget_cjump
+        .export         action_retarget_cnjump, action_keep, action_print_char_string, guard_fail, guard_v0_v1, guard_w0_eq_256
         .export         guard_w0_eq_4, guard_w0_eq_2, guard_w0_eq_1, guard_w0_eq_0, guard_w0_1_v1_v2, guard_w1_1_v0_v2, guard_w2_1_v0_v1, guard_w0_byte
         .export         guard_w0_ne_0, guard_b1_print_color, guard_b0_print_color, guard_w0_w2_low_eq, guard_w0_gt_255, guard_can_retarget, guard_l0_eq_l1, guard_v1_zero_l0_eq_l2
         .export         guard_str0_short_color
@@ -62,7 +62,7 @@
         .importzp       TOK_VAR_ADDR, TOK_PUSH, TOK_VAR_STORE
         .importzp       TOK_BYTE_PUT, TOK_BIT_OR, TOK_COMP_0
         .importzp       TOK_ADD, TOK_LT, TOK_GT, TOK_BIT_AND, TOK_BIT_EXOR
-        .importzp       TOK_BYTE_PEEK, TOK_STR_IDX
+        .importzp       TOK_BYTE_PEEK
         .importzp       TOK_JUMP, TOK_RET, TOK_CJUMP, TOK_CRET
         .importzp       TOK_CNJUMP, TOK_CNRET
         .importzp       TOK_CRET_Z, TOK_CNRET_Z, TOK_FOR, TOK_FOR_NEXT
@@ -630,16 +630,6 @@ action_xor:
         eor     mc_cap_hi+1
         jmp     action_num_done
 
-; NUM x COMP_0 -> NUM (x != 0)
-action_comp0:
-        lda     mc_cap_lo
-        ora     mc_cap_hi
-        beq     :+
-        lda     #1
-:       tay
-        lda     #0
-        beq     action_num_done
-
 ; NUM x GT L_NOT -> NUM (x+1) LT (with 32767 overflow special case)
 action_gt_not:
         lda     mc_cap_hi
@@ -699,12 +689,6 @@ action_sub_neg:
         ldy     #TOK_ADD
         bne     action_len4_done
 
-; NUM x STR_IDX, with x > 255 -> NUM 255 STR_IDX
-action_str_idx:
-        lda     #$FF
-        sta     mc_new_ir+1
-        lda     #0
-        ldy     #TOK_STR_IDX
 action_len4_done:
         sta     mc_new_ir+2
         sty     mc_new_ir+3
@@ -1024,28 +1008,6 @@ action_retarget_cnjump:
         lda     #TOK_CNJUMP
         ldy     #TOK_CNRET
         bne     action_retarget_emit
-
-; NUM x CNJUMP target: nonzero -> JUMP, zero -> remove.
-action_num_cnjump:
-        lda     mc_cap_lo
-        ora     mc_cap_hi
-        bne     action_emit_jump
-retarget_remove:
-        jmp     action_zero_len
-
-; NUM x CJUMP target: zero -> JUMP, nonzero -> remove.
-action_num_cjump:
-        lda     mc_cap_lo
-        ora     mc_cap_hi
-        bne     retarget_remove
-action_emit_jump:
-        lda     #TOK_JUMP
-        sta     mc_new_ir
-        lda     mc_cap_lo+1
-        sta     mc_new_ir+1
-        lda     #0
-        sta     mc_new_ir+2
-        jmp     action_len3_done
 
 ; TOK_CSTRING s TOK_PRINT_STR -> BYTE_PUT chars, when s is short and
 ; the print color is known.

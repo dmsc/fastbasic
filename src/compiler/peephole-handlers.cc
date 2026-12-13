@@ -387,9 +387,6 @@ static void peep_action_sub_neg(const peep_match &m, peep_builder &b)
     b.tok("TOK_ADD");
 }
 
-static void peep_action_str_idx(const peep_match &m, peep_builder &b)
-{ b.write("TOK_NUM %w TOK_STR_IDX", 255); }
-
 static void peep_action_mul(const peep_match &m, peep_builder &b)
 { b.write("TOK_NUM %w", m.word_at(0) * m.word_at(1)); }
 
@@ -415,27 +412,6 @@ static void peep_action_or(const peep_match &m, peep_builder &b)
 
 static void peep_action_xor(const peep_match &m, peep_builder &b)
 { b.write("TOK_NUM %w", m.word_at(0) ^ m.word_at(1)); }
-
-static void peep_action_comp0(const peep_match &m, peep_builder &b)
-{ b.write("TOK_NUM %w", m.word_at(0) ? 1 : 0); }
-
-static void peep_action_num_cnjump(const peep_match &m, peep_builder &b)
-{
-    if(m.word_at(0))
-    {
-        b.tok("TOK_JUMP");
-        b.symbol(m.text_at(1));
-    }
-}
-
-static void peep_action_num_cjump(const peep_match &m, peep_builder &b)
-{
-    if(!m.word_at(0))
-    {
-        b.tok("TOK_JUMP");
-        b.symbol(m.text_at(1));
-    }
-}
 
 static void peep_action_gt_not(const peep_match &m, peep_builder &b)
 {
@@ -555,7 +531,6 @@ const std::map<std::string, peephole_action_fn> &peephole_actions()
 
         {"action_add_num", peep_action_add_num},
         {"action_and", peep_action_and},
-        {"action_comp0", peep_action_comp0},
         {"action_div", peep_action_div},
         {"action_for_var", host_action_main_95},
         {"action_gt_not", peep_action_gt_not},
@@ -569,8 +544,6 @@ const std::map<std::string, peephole_action_fn> &peephole_actions()
         {"action_mod", peep_action_mod},
         {"action_mul", peep_action_mul},
         {"action_neg", peep_action_neg},
-        {"action_num_cjump", peep_action_num_cjump},
-        {"action_num_cnjump", peep_action_num_cnjump},
         {"action_num_poke_dedup", host_action_main_21},
         {"action_or", peep_action_or},
         {"action_poke_num", host_action_main_28},
@@ -580,7 +553,6 @@ const std::map<std::string, peephole_action_fn> &peephole_actions()
         {"action_retarget_cnjump", host_action_label_target_2},
         {"action_retarget_jump", host_action_label_target_0},
         {"action_shl8", peep_action_shl8},
-        {"action_str_idx", peep_action_str_idx},
         {"action_sub", peep_action_sub},
         {"action_sub_neg", peep_action_sub_neg},
         {"action_ushl", peep_action_ushl},
