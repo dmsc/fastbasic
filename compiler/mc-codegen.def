@@ -138,6 +138,11 @@ template SADDR
     STX.Z   lb:saddr+1
 end
 
+template SADDR_LOAD
+    LDA.Z   lb:saddr
+    LDX.Z   lb:saddr+1
+end
+
 template PUSH_SADDR
     LDA.Z   lb:saddr
     PHA
@@ -654,8 +659,6 @@ template ADD_VAR_SADDR
     TXA
     ADC.A   var1:addr_p1
     STA.Z   lb:saddr+1
-    TAX
-    LDA.Z   lb:saddr
 end
 template ADD_VAR_STORE
     CLC

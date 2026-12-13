@@ -331,6 +331,11 @@ rule TOK_ADD_VAR %v:v TOK_INC
   => TOK_ADD_VAR_INC $v
 rule TOK_ADD_VAR %v:v TOK_DEC
   => TOK_ADD_VAR_DEC $v
+# The FOR setup pushes the variable address after computing it.  Push the
+# address from SADDR instead of AX, so ADD_VAR_SADDR does not need to return
+# it in AX.
+rule TOK_ADD_VAR %v:v TOK_SADDR TOK_PUSH
+  => TOK_ADD_VAR_SADDR $v TOK_SADDR_LOAD TOK_PUSH
 rule TOK_ADD_VAR %v:v TOK_SADDR
   => TOK_ADD_VAR_SADDR $v
 rule TOK_PUSH TOK_NUM %W:c TOK_GT TOK_CJUMP %l:t

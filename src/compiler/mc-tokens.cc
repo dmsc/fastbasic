@@ -181,6 +181,7 @@ const token_info token_table[] = {
     {"RAND", ""},
     {"RET", ""},
     {"SADDR", ""},
+    {"SADDR_LOAD", ""},
     {"SGN", ""},
     {"SHL8", ""},
     {"STR_IDX", ""},
@@ -244,7 +245,7 @@ const std::vector<std::string> &mc_internal_token_names()
         "TOK_VAR_FOR_CMP_V", "TOK_VAR_FOR_CMP_W", "TOK_VAR_USED",
         "TOK_DATA",
         // Appended to keep existing internal token IDs stable.
-        "TOK_BYTE_POKE_SADDR",
+        "TOK_BYTE_POKE_SADDR", "TOK_SADDR_LOAD",
     };
     return names;
 }
