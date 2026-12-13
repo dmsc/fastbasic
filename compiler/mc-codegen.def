@@ -195,22 +195,20 @@ action USR_CALL mc_gen_usr_call
 action FLOAT mc_gen_float
 template VAR_FOR_CMP_V
     LDA.A   var1:addr_p1
-    BMI     *+26
+    BMI     *+25
     LDA.A   var3:addr
-    LDX.A   var3:addr_p1
     CMP.A   var2:addr
-    TXA
+    LDA.A   var3:addr_p1
     SBC.A   var2:addr_p1
     BVC     *+7
-    BMI     *+32
+    BMI     *+31
     JMP.A   op4:label
     BMI     *-3
-    BPL     *+25
+    BPL     *+24
     LDA.A   var3:addr
-    LDX.A   var3:addr_p1
     CLC
     SBC.A   var2:addr
-    TXA
+    LDA.A   var3:addr_p1
     SBC.A   var2:addr_p1
     BVC     *+7
     BPL     *+7
@@ -220,22 +218,20 @@ end
 
 template VAR_FOR_CMP_W
     LDA.A   var1:addr_p1
-    BMI     *+24
+    BMI     *+23
     LDA.I   op3:lo
-    LDX.I   op3:hi
     CMP.A   var2:addr
-    TXA
+    LDA.I   op3:hi
     SBC.A   var2:addr_p1
     BVC     *+7
-    BMI     *+30
+    BMI     *+29
     JMP.A   op4:label
     BMI     *-3
-    BPL     *+23
+    BPL     *+22
     LDA.I   op3:lo
-    LDX.I   op3:hi
     CLC
     SBC.A   var2:addr
-    TXA
+    LDA.I   op3:hi
     SBC.A   var2:addr_p1
     BVC     *+7
     BPL     *+7
@@ -501,14 +497,14 @@ template INC
     STA.Z   lb:tmp1
     STX.Z   lb:tmp1+1
     LDY.I   $00
-    LDA.IY  lb:tmp1
-    CLC
-    ADC.I   $01
+    TYA
+    SEC
+    ADC.IY  lb:tmp1
     STA.IY  lb:tmp1
-    BCC     *+9
+    BCC     *+8
+    TYA
     INY
-    LDA.IY  lb:tmp1
-    ADC.I   $00
+    ADC.IY  lb:tmp1
     STA.IY  lb:tmp1
     LDY.Z   lb:sptr
 end
@@ -625,14 +621,14 @@ template ADD_VAR_INC
     ADC.A   var1:addr_p1
     STA.Z   lb:tmp1+1
     LDY.I   $00
-    LDA.IY  lb:tmp1
-    CLC
-    ADC.I   $01
+    TYA
+    SEC
+    ADC.IY  lb:tmp1
     STA.IY  lb:tmp1
-    BCC     *+9
+    BCC     *+8
+    TYA
     INY
-    LDA.IY  lb:tmp1
-    ADC.I   $00
+    ADC.IY  lb:tmp1
     STA.IY  lb:tmp1
     LDY.Z   lb:sptr
 end
