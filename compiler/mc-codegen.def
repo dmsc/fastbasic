@@ -761,11 +761,11 @@ end
 template SUB_VAR
     SEC
     SBC.A   var1:addr
-    STA.Z   lb:tmp1
+    PHA
     TXA
     SBC.A   var1:addr_p1
     TAX
-    LDA.Z   lb:tmp1
+    PLA
 end
 template SUB_VAR_STORE
     SEC
