@@ -61,7 +61,7 @@
         .importzp       TOK_BYTE_POKE, TOK_NUM_POKE, TOK_FOR_VAR
         .importzp       TOK_VAR_ADDR, TOK_PUSH, TOK_VAR_STORE
         .importzp       TOK_BYTE_PUT, TOK_BIT_OR, TOK_COMP_0
-        .importzp       TOK_LT, TOK_GT, TOK_BIT_AND, TOK_BIT_EXOR
+        .importzp       TOK_ADD, TOK_LT, TOK_GT, TOK_BIT_AND, TOK_BIT_EXOR
         .importzp       TOK_BYTE_PEEK, TOK_STR_IDX
         .importzp       TOK_JUMP, TOK_RET, TOK_CJUMP, TOK_CRET
         .importzp       TOK_CNJUMP, TOK_CNRET
@@ -506,7 +506,7 @@ unused_drop_done:
 action_num_done:
         sta     mc_new_ir+2
         sty     mc_new_ir+1
-        lda     #1
+        lda     #TOK_NUM
         sta     mc_new_ir
 action_len3_done:
         lda     #3
@@ -682,8 +682,9 @@ action_lt_not:
         bne     action_len4_done
 
 action_overflow_bool:
-        lda     #1
+        lda     #TOK_NUM
         sta     mc_new_ir
+        lda     #1
         sta     mc_new_ir+1
         lda     #0
         sta     mc_new_ir+2
@@ -705,7 +706,7 @@ action_sub_neg:
         lda     #0
         sbc     mc_cap_hi
         sta     mc_new_ir+2
-        ldy     #22
+        ldy     #TOK_ADD
         bne     action_len4_done
 
 ; NUM x STR_IDX, with x > 255 -> NUM 255 STR_IDX
@@ -717,7 +718,7 @@ action_str_idx:
 action_len4_done:
         sta     mc_new_ir+2
         sty     mc_new_ir+3
-        lda     #1
+        lda     #TOK_NUM
         sta     mc_new_ir
         lda     #4
         sta     mc_m_new_len
@@ -1172,7 +1173,7 @@ mc_emit_token_var:
 
 ; TOK_NUM x -> TOK_BYTE x
 action_shorten_byte:
-        lda     #2
+        lda     #TOK_BYTE
         sta     mc_new_ir
 action_byte_done:
         lda     mc_cap_lo
