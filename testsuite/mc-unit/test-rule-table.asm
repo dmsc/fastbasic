@@ -1,13 +1,15 @@
 ; Verify the generated MC rule table structure.
 ;
 ; Buckets are stored as three parallel tables: mc_rule_bkt_tok holds the
-; sorted first tokens, and mc_rule_bkt_addr_l/h hold each bucket's rule
-; pointer.  The address tables have one extra sentinel entry.  A bucket's
-; rules end where the next bucket starts, or at mc_rule_end for the last
-; bucket.  Walking every bucket must visit exactly mc_rule_count rules.
-; This catches broken bucket pointers and lengths.
+; sorted first tokens plus a final sentinel, and mc_rule_bkt_addr_l/h hold
+; each bucket's rule pointer.  The address tables have one extra sentinel
+; entry.  A bucket's rules end where the next bucket starts, or at
+; mc_rule_end for the last bucket.  Walking every bucket must visit exactly
+; mc_rule_count rules.  The token sentinel must be above the token range so
+; the matcher scan stops after the last bucket without a page end check.
 
         .import         mc_rule_bkt_addr_h, mc_rule_bkt_addr_l
+        .import         mc_rule_bkt_tok
         .importzp       mc_rule_count, mc_rule_bucket_count, tmp1, tmp2
         .include        "mc-unit.inc"
 
@@ -55,6 +57,23 @@ rule_loop:
 next_bucket:
         inx
         jmp     bucket_loop
+
+        ; The token table is strictly ascending and ends with a sentinel
+        ; above any IR token id.
+        ldx     #1
+tok_loop:
+        cpx     #mc_rule_bucket_count + 1
+        bcs     tok_sentinel
+        lda     mc_rule_bkt_tok-1,x
+        cmp     mc_rule_bkt_tok,x
+        bcs     failed
+        inx
+        jmp     tok_loop
+tok_sentinel:
+        ldy     #mc_rule_bucket_count
+        lda     mc_rule_bkt_tok,y
+        cmp     #192
+        bcc     failed
 done:
         lda     rule_count
         cmp     #mc_rule_count

@@ -229,7 +229,8 @@ item_loop:
         ; statement-local and reset by the generated tokens before any label.
         bmi     next_item
         ; Dispatch through a sixteen-token page index into the sorted bucket
-        ; table.  Pages are short, so a small linear scan beats binary search.
+        ; table.  Pages are short, so a small linear scan beats binary search;
+        ; the token-table sentinel stops a scan past the last bucket.
         ldx     mc_w_tok
         txa
         lsr
@@ -237,13 +238,9 @@ item_loop:
         lsr
         lsr
         tay
-        lda     mc_rule_page_start+1,y
-        sta     tmp2
         lda     mc_rule_page_start,y
         tay
 find_rule_loop:
-        cpy     tmp2
-        bcs     next_item
         txa
         cmp     mc_rule_bkt_tok,y
         beq     find_rule_hit

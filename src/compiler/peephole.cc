@@ -866,6 +866,9 @@ static int dump_mc_rules_dsl(const std::string &outfile,
     for(auto &r : rules)
         last_first = std::max(last_first, r.first);
     int token_count = last_first + 1;
+    int last_token = 0;
+    for(const auto &t : token_table)
+        last_token = std::max(last_token, t.id);
     std::vector<int> first_rule(token_count, -1);
     for(size_t pos = 0; pos < rule_order.size(); pos++)
     {
@@ -896,18 +899,15 @@ static int dump_mc_rules_dsl(const std::string &outfile,
         << "mc_rule_bucket_count = " << buckets.size() << "\n";
 
     // Split bucket tables so the matcher's linear scan advances one bucket
-    // per INY instead of stepping over a token plus pointer pair.  The
-    // address tables carry one extra sentinel entry so the last bucket ends
-    // at mc_rule_end; the token table needs no sentinel because the scan
-    // stops at the page end index before reading past the last token.
-    out << "mc_rule_bkt_tok:";
-    if(!buckets.empty())
-    {
-        out << "\n\t.byte ";
-        for(size_t i = 0; i < buckets.size(); i++)
-            out << (i ? ", " : "") << buckets[i].first;
-    }
-    out << "\nmc_rule_bkt_addr_h:\n\t.byte ";
+    // per INY instead of stepping over a token plus pointer pair.  The scan
+    // has no per-page end check, so the token table ends with a sentinel
+    // above every IR token id.  The address tables carry one extra sentinel
+    // entry so the last bucket ends at mc_rule_end.
+    out << "mc_rule_bkt_tok:\n\t.byte ";
+    for(auto &b : buckets)
+        out << b.first << ", ";
+    out << "255\n";
+    out << "mc_rule_bkt_addr_h:\n\t.byte ";
     for(auto &b : buckets)
         out << ">mc_rule_" << b.second << ", ";
     out << ">mc_rule_end\n";
@@ -916,10 +916,12 @@ static int dump_mc_rules_dsl(const std::string &outfile,
         out << "<mc_rule_" << b.second << ", ";
     out << "<mc_rule_end\n";
 
-    int pages = (token_count + 15) / 16;
+    // One entry per token page; pages with no buckets point at the token
+    // table sentinel.
+    int pages = (last_token >> 4) + 1;
     out << "mc_rule_page_start:\n\t.byte ";
     size_t bucket_pos = 0;
-    for(int p = 0; p <= pages; p++)
+    for(int p = 0; p < pages; p++)
     {
         while(bucket_pos < buckets.size() &&
               (buckets[bucket_pos].first >> 4) < p)
