@@ -227,12 +227,17 @@ mc_run_phase:
 item_loop:
         ; Labels are statement boundaries; print color and channel state are
         ; statement-local and reset by the generated tokens before any label.
-        bmi     next_item
+        bpl     find_bucket
+next_item:
+        jsr     mc_walk_next
+        bne     item_loop
+phase_done:
+        rts
+find_bucket:
         ; Dispatch through a sixteen-token page index into the sorted bucket
         ; table.  Pages are short, so a small linear scan beats binary search;
         ; the token-table sentinel stops a scan past the last bucket.
-        ldx     mc_w_tok
-        txa
+        lda     mc_w_tok
         lsr
         lsr
         lsr
@@ -240,16 +245,14 @@ item_loop:
         tay
         lda     mc_rule_page_start,y
         tay
+        lda     mc_w_tok
 find_rule_loop:
-        txa
         cmp     mc_rule_bkt_tok,y
         beq     find_rule_hit
         bcc     next_item
         iny
         bne     find_rule_loop
 find_rule_hit:
-        lda     mc_rule_bkt_addr_l,y
-        sta     m_ptr
         lda     mc_rule_bkt_addr_h,y
         sta     m_ptr+1
         lda     mc_rule_bkt_addr_l+1,y
@@ -258,14 +261,10 @@ find_rule_hit:
         sta     mc_bucket_end+1
         lda     mc_w_next
         sta     mc_sv_next
-        jmp     try_rule
-next_item:
-        jsr     mc_walk_next
-        bne     item_loop
-phase_done:
-        rts
+        lda     mc_rule_bkt_addr_l,y
+        sta     m_ptr
+        ; A = m_ptr low byte on entry and loop-back
 try_rule:
-        lda     m_ptr
         cmp     mc_bucket_end
         lda     m_ptr+1
         sbc     mc_bucket_end+1
@@ -883,24 +882,24 @@ action_num_poke_dedup:
 ; bytes cannot overwrite it.
         .segment "MCGEN"
 ; A = label number; return XA = label * 3 (A low, X high), preserving Y.
+; Carry is always clear on return, so callers can add a base directly.
 mc_label_mul3:
         sta     mc_mul3_tmp
         asl
-        pha
-        lda     #0
-        rol
-        tax
-        pla
-        adc     mc_mul3_tmp
+        ldx     #0
         bcc     :+
         inx
+        clc
+:       adc     mc_mul3_tmp
+        bcc     :+
+        inx
+        clc
 :       rts
 
 ; tmp1 = target table pointer for A = label number.  X is scratch; callers
 ; that keep a loop index in X save it around this call.
 mc_label_target_ptr:
         jsr     mc_label_mul3
-        clc
         adc     mc_target_base
         sta     tmp1
         txa

@@ -270,7 +270,6 @@ conv_target:
         ; target_ptr = mc_scan_target + label * 3
         lda     tmp3
         jsr     mc_label_mul3
-        clc
         adc     mc_scan_target
         sta     tmp2
         txa
