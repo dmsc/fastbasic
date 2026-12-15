@@ -895,11 +895,26 @@ static int dump_mc_rules_dsl(const std::string &outfile,
         << "mc_phase_count = " << phase_number << "\n"
         << "mc_rule_bucket_count = " << buckets.size() << "\n";
 
-    out << "mc_rule_buckets:\n";
+    // Split bucket tables so the matcher's linear scan advances one bucket
+    // per INY instead of stepping over a token plus pointer pair.  The
+    // address tables carry one extra sentinel entry so the last bucket ends
+    // at mc_rule_end; the token table needs no sentinel because the scan
+    // stops at the page end index before reading past the last token.
+    out << "mc_rule_bkt_tok:";
+    if(!buckets.empty())
+    {
+        out << "\n\t.byte ";
+        for(size_t i = 0; i < buckets.size(); i++)
+            out << (i ? ", " : "") << buckets[i].first;
+    }
+    out << "\nmc_rule_bkt_addr_h:\n\t.byte ";
     for(auto &b : buckets)
-        out << "\t.byte " << b.first << ", <mc_rule_" << b.second
-            << ", >mc_rule_" << b.second << "\n";
-    out << "\t.byte 0, <mc_rule_end, >mc_rule_end\n";
+        out << ">mc_rule_" << b.second << ", ";
+    out << ">mc_rule_end\n";
+    out << "mc_rule_bkt_addr_l:\n\t.byte ";
+    for(auto &b : buckets)
+        out << "<mc_rule_" << b.second << ", ";
+    out << "<mc_rule_end\n";
 
     int pages = (token_count + 15) / 16;
     out << "mc_rule_page_start:\n\t.byte ";
@@ -911,7 +926,7 @@ static int dump_mc_rules_dsl(const std::string &outfile,
             bucket_pos++;
         if(p)
             out << ", ";
-        out << (bucket_pos * 3);
+        out << bucket_pos;
     }
     out << "\n";
 
@@ -951,7 +966,8 @@ static int dump_mc_rules_dsl(const std::string &outfile,
     }
     out << "mc_rule_end:\n";
 
-    out << ".export mc_rule_buckets, mc_rule_page_start\n";
+    out << ".export mc_rule_bkt_tok, mc_rule_bkt_addr_h, "
+           "mc_rule_bkt_addr_l, mc_rule_page_start\n";
     out << ".exportzp mc_rule_count, mc_phase_count, mc_rule_bucket_count\n";
     return 0;
 }

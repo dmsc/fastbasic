@@ -1,11 +1,13 @@
 ; Verify the generated MC rule table structure.
 ;
-; Each token bucket is a three-byte entry: token, rule pointer low, rule
-; pointer high.  The following bucket entry (or the final sentinel) gives the
-; end of the current bucket's rules.  Walking every bucket must visit exactly
-; mc_rule_count rules.  This catches broken bucket pointers and lengths.
+; Buckets are stored as three parallel tables: mc_rule_bkt_tok holds the
+; sorted first tokens, and mc_rule_bkt_addr_l/h hold each bucket's rule
+; pointer.  The address tables have one extra sentinel entry.  A bucket's
+; rules end where the next bucket starts, or at mc_rule_end for the last
+; bucket.  Walking every bucket must visit exactly mc_rule_count rules.
+; This catches broken bucket pointers and lengths.
 
-        .import         mc_rule_buckets
+        .import         mc_rule_bkt_addr_h, mc_rule_bkt_addr_l
         .importzp       mc_rule_count, mc_rule_bucket_count, tmp1, tmp2
         .include        "mc-unit.inc"
 
@@ -21,15 +23,15 @@ mc_test_start:
 
         ldx     #0
 bucket_loop:
-        cpx     #mc_rule_bucket_count * 3
+        cpx     #mc_rule_bucket_count
         bcs     done
-        lda     mc_rule_buckets+1,x
+        lda     mc_rule_bkt_addr_l,x
         sta     tmp1
-        lda     mc_rule_buckets+2,x
+        lda     mc_rule_bkt_addr_h,x
         sta     tmp1+1
-        lda     mc_rule_buckets+4,x
+        lda     mc_rule_bkt_addr_l+1,x
         sta     tmp2
-        lda     mc_rule_buckets+5,x
+        lda     mc_rule_bkt_addr_h+1,x
         sta     tmp2+1
 rule_loop:
         lda     tmp1
@@ -51,8 +53,6 @@ rule_loop:
         inc     tmp1+1
         jmp     rule_loop
 next_bucket:
-        inx
-        inx
         inx
         jmp     bucket_loop
 done:

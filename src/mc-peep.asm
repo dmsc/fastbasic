@@ -85,7 +85,8 @@
         .importzp       sptr
         .importzp       PRINT_COLOR
         .import         mc_tok_class_get, mc_lay_label
-        .import         mc_rule_buckets, mc_rule_page_start
+        .import         mc_rule_bkt_tok, mc_rule_bkt_addr_h
+        .import         mc_rule_bkt_addr_l, mc_rule_page_start
         .import         mc_check_tok
         .importzp       label_count
         .importzp       tmp1, tmp2, tmp3, divmod_sign, move_source, move_dest
@@ -244,21 +245,19 @@ find_rule_loop:
         cpy     tmp2
         bcs     next_item
         txa
-        cmp     mc_rule_buckets,y
+        cmp     mc_rule_bkt_tok,y
         beq     find_rule_hit
         bcc     next_item
         iny
-        iny
-        iny
         bne     find_rule_loop
 find_rule_hit:
-        lda     mc_rule_buckets+1,y
+        lda     mc_rule_bkt_addr_l,y
         sta     m_ptr
-        lda     mc_rule_buckets+2,y
+        lda     mc_rule_bkt_addr_h,y
         sta     m_ptr+1
-        lda     mc_rule_buckets+4,y
+        lda     mc_rule_bkt_addr_l+1,y
         sta     mc_bucket_end
-        lda     mc_rule_buckets+5,y
+        lda     mc_rule_bkt_addr_h+1,y
         sta     mc_bucket_end+1
         lda     mc_w_next
         sta     mc_sv_next
