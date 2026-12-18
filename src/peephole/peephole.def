@@ -343,6 +343,13 @@ rule TOK_ADD_VAR %v:v TOK_INC
   => TOK_ADD_VAR_INC $v
 rule TOK_ADD_VAR %v:v TOK_DEC
   => TOK_ADD_VAR_DEC $v
+# Array INC/DEC computes the element address and leaves it in SADDR before
+# the operation. Fuse the SADDR form before the generic ADD_VAR+SADDR rule
+# consumes SADDR while leaving the address in the wrong registers.
+rule TOK_ADD_VAR %v:v TOK_SADDR TOK_INC
+  => TOK_ADD_VAR_INC $v
+rule TOK_ADD_VAR %v:v TOK_SADDR TOK_DEC
+  => TOK_ADD_VAR_DEC $v
 # The FOR setup pushes the variable address after computing it.  Push the
 # address from SADDR instead of AX, so ADD_VAR_SADDR does not need to return
 # it in AX.
