@@ -369,15 +369,19 @@ match:
         bne     ploop
 
 pcall:
+        cmp     #SMB_STATE_START
+        bcc     pcall_ext
+        jmp     pcall_state
+pcall_ext:
         asl
         tay
         lda     SM_TABLE_ADDR+1,y
         ldx     SM_TABLE_ADDR,y
-        cpy     #(2*(SMB_STATE_START-128))
-        bcc     pcall_ml
-
-        tay
-        bcs     parser_sub      ; Jump always
+pcall_ml:
+        clc                     ; ML subs are called with carry clear
+        jsr     call_ax1
+        bcc     ploop
+        bcs     ploop_nextline
 
 pemit_ret:
         jsr     emit_sub
@@ -410,13 +414,6 @@ pexit_ok:
 
         ; End parsing of current line
         jmp     parse_line
-
-        ; Calls a machine-language subroutine
-        ; NOTE: we always call ML subs with carry clear (C=0)
-pcall_ml:
-        jsr     call_ax1
-        bcc     ploop
-        bcs     ploop_nextline
 
         ; Matched a dot (abbreviated statement), skips over all remaining chars
 matched_dot:
@@ -513,5 +510,24 @@ go_ploop:
 set_parse_error:
         ldy     parse_err
         jmp     parser_error
+
+        ; Internal table call: base address plus one-byte table offset
+pcall_state:
+        tay                     ; Y = call byte
+        lsr                     ; Group index = call byte >> 4
+        lsr
+        lsr
+        lsr
+        tax
+        lda     SM_STATE_BASE_LO - SM_STATE_GROUP0,x
+        clc
+        adc     SM_STATE_LO - SMB_STATE_START,y
+        pha                     ; Save low byte
+        lda     SM_STATE_BASE_HI - SM_STATE_GROUP0,x
+        adc     #0
+        tay
+        pla
+        tax
+        jmp     parser_sub
 
 ; vi:syntax=asm_ca65

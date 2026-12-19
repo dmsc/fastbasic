@@ -65,11 +65,18 @@ from 128 upward are calls.
 bytes by the generator.  `SM_ERET` is used when the last emit group has one
 byte; it saves the separate `SM_RET`.
 
-A call byte is `128 + id`.  `SM_TABLE_ADDR` is a two-byte address table
-indexed by `id`.  Entries below `SMB_STATE_START` are external parser actions
-called as machine-language routines; entries at or above it are internal
-parser tables called as subroutines.  The `SMB_*` symbols are the generated
-IDs.
+A call byte is `128 + id`.  Entries below `SMB_STATE_START` are external
+parser actions called as machine-language routines; `SM_TABLE_ADDR` holds a
+two-byte address for each of them.  Entries at or above `SMB_STATE_START` are
+internal parser tables called as subroutines.  The `SMB_*` symbols are the
+generated IDs.
+
+The generator reorders state tables so that all table starts in each group of
+16 consecutive call-byte IDs fit within a 256-byte range.  `SM_STATE_BASE_LO`
+and `SM_STATE_BASE_HI` store the first table address minus one for each group
+(`callbyte >> 4`, starting at `SM_STATE_GROUP0`), and `SM_STATE_LO` stores a
+one-byte offset from that base for every state table in ID order.  The parser
+computes the table address by adding the offset to the base with carry.
 
 A non-complete table ends with `SM_EXIT`.  A complete table has no
 `SM_EXIT`; the optimizer can remove empty tables and merge single-use tables
@@ -84,7 +91,8 @@ The generated table size follows the emitted bytes:
 - one byte per call;
 - one byte per rule end (`SM_RET`, or `SM_ERET` plus its byte);
 - one `SM_EXIT` per non-complete table;
-- two bytes per table or external address in `SM_TABLE_ADDR`.
+- two bytes per external address in `SM_TABLE_ADDR`;
+- two bytes per state-table group plus one offset byte per state table.
 
 The parser generator and optimizer are in `src/compiler/synt-emit-asm.cc` and
 `src/compiler/synt-optimize.cc`.
