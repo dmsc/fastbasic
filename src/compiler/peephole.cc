@@ -517,7 +517,7 @@ enum
     MC_MATCH_END = 192,
     MC_MATCH_C,
     MC_MATCH_B,
-    MC_MATCH_B_ANY,
+    MC_MATCH_B_LIT,
     MC_MATCH_L,
     MC_MATCH_L_MARK,
     MC_MATCH_S,
@@ -552,7 +552,7 @@ bool capture_is_operand(char kind, char cap)
     {
     case 'w': return cap == 'w' || cap == 'W' || cap == 'c';
     case 'l': return cap == 'l';
-    case 'b': return cap == 'b' || cap == 'B';
+    case 'b': return cap == 'b' || cap == 'B' || cap == 'K';
     case 'v': return cap == 'v';
     case 's': return cap == 's';
     case 'f': return false;
@@ -592,11 +592,13 @@ static int dump_mc_rules_dsl(const std::string &outfile,
         const char *action_label;
         const char *guard_label;
         std::vector<int> pattern;
+        std::vector<std::string> syms;
         std::vector<int> replacement;
         std::string comment;
     };
     std::vector<asm_rule> rules;
     std::set<std::string> imports;
+    std::set<std::string> zp_imports;
     int phase_number = 0;
 
     for(auto &phase : program.phases)
@@ -683,11 +685,15 @@ static int dump_mc_rules_dsl(const std::string &outfile,
                 return 1;
             }
             std::map<std::string, int> slots;
+            std::map<std::string, char> slot_kind;
             int slot_count = 0;
             for(auto &i : items)
                 if(i.type != 't' && !i.name.empty() &&
                    slots.find(i.name) == slots.end())
+                {
                     slots[i.name] = slot_count++;
+                    slot_kind[i.name] = i.type;
+                }
 
             for(auto &i : items)
                 if(i.type == 't' && i.value == "TOK_END")
@@ -700,6 +706,7 @@ static int dump_mc_rules_dsl(const std::string &outfile,
                 }
 
             std::vector<int> pattern_bytes;
+            std::vector<std::string> rule_syms;
             for(auto &i : items)
             {
                 switch(i.type)
@@ -723,7 +730,22 @@ static int dump_mc_rules_dsl(const std::string &outfile,
                     continue;
                 case 'c': pattern_bytes.push_back(MC_MATCH_C); break;
                 case 'b': pattern_bytes.push_back(MC_MATCH_B); break;
-                case 'B': pattern_bytes.push_back(MC_MATCH_B_ANY); break;
+                case 'B': pattern_bytes.push_back(MC_MATCH_B); break;
+                case 'K':
+                {
+                    if(i.value.empty())
+                    {
+                        std::cerr << "mc-dump-rules: " << entry.source << ":"
+                                  << entry.line << ": missing byte symbol\n";
+                        return 1;
+                    }
+                    int sym_index = (int)rule_syms.size();
+                    rule_syms.push_back(i.value);
+                    zp_imports.insert(i.value);
+                    pattern_bytes.push_back(MC_MATCH_B_LIT);
+                    pattern_bytes.push_back(-1 - sym_index);
+                    continue;
+                }
                 case 'v':
                     mc_append_capture_op(pattern_bytes, 'v', slots[i.name]);
                     continue;
@@ -749,7 +771,7 @@ static int dump_mc_rules_dsl(const std::string &outfile,
                 default:
                     continue;
                 }
-                if(i.type != 't')
+                if(i.type != 't' && i.type != 'e')
                     pattern_bytes.push_back(slots[i.name]);
             }
             pattern_bytes.push_back(MC_MATCH_END);
@@ -788,6 +810,10 @@ static int dump_mc_rules_dsl(const std::string &outfile,
                         {
                             replacement_bytes.push_back(207);
                             replacement_bytes.push_back(it->second);
+                        }
+                        else if(slot_kind[r.value] == 'e')
+                        {
+                            replacement_bytes.push_back(209);
                         }
                         else
                         {
@@ -849,7 +875,8 @@ static int dump_mc_rules_dsl(const std::string &outfile,
 
             rules.push_back({first->second, phase_number, phase_number == 5,
                              action_label, guard_label, pattern_bytes,
-                             replacement_bytes, std::move(comment)});
+                             std::move(rule_syms), replacement_bytes,
+                             std::move(comment)});
         }
         phase_number++;
     }
@@ -888,6 +915,8 @@ static int dump_mc_rules_dsl(const std::string &outfile,
         << ".segment \"MCGEN\"\n";
     for(auto label : imports)
         out << ".import " << label << "\n";
+    for(auto &label : zp_imports)
+        out << ".importzp " << label << "\n";
 
     std::vector<std::pair<int, int>> buckets;
     for(int t = 0; t < token_count; t++)
@@ -956,7 +985,15 @@ static int dump_mc_rules_dsl(const std::string &outfile,
             out << "\t.byte " << r.phase << "\n";
         out << "\t.byte ";
         for(size_t j = 1; j < r.pattern.size(); j++)
-            out << (j > 1 ? ", " : "") << r.pattern[j];
+        {
+            if(j > 1)
+                out << ", ";
+            int v = r.pattern[j];
+            if(v < 0)
+                out << r.syms[-1 - v];
+            else
+                out << v;
+        }
         out << "\n";
         if(!r.replacement.empty())
         {
@@ -1141,7 +1178,11 @@ int dump_mc_peephole(const std::string &outfile, const syntax::sm_list &sl)
                     continue;
                 case 'c': pattern_bytes.push_back(MC_MATCH_C); break;
                 case 'b': pattern_bytes.push_back(MC_MATCH_B); break;
-                case 'B': pattern_bytes.push_back(MC_MATCH_B_ANY); break;
+                case 'B': pattern_bytes.push_back(MC_MATCH_B); break;
+                case 'K':
+                    pattern_bytes.push_back(MC_MATCH_B_LIT);
+                    pattern_bytes.push_back(0);
+                    continue;
                 case 'v':
                     mc_append_capture_op(pattern_bytes, 'v', slots[i.name]);
                     continue;
@@ -1161,8 +1202,6 @@ int dump_mc_peephole(const std::string &outfile, const syntax::sm_list &sl)
                     continue;
                 }
                 if(i.type != 't' && i.type != 'e')
-                    pattern_bytes.push_back(slots[i.name]);
-                else if(i.type == 'e')
                     pattern_bytes.push_back(slots[i.name]);
             }
             pattern_bytes.push_back(MC_MATCH_END);
@@ -1205,6 +1244,10 @@ int dump_mc_peephole(const std::string &outfile, const syntax::sm_list &sl)
                         {
                             replacement_bytes.push_back(207);
                             replacement_bytes.push_back(slots[r.value]);
+                        }
+                        else if(slot_kind[r.value] == 'e')
+                        {
+                            replacement_bytes.push_back(209);
                         }
                         else
                         {

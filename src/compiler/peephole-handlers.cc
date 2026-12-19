@@ -120,15 +120,6 @@ static void host_action_main_19(const peep_match &m, peep_builder &b)
                 b.write("TOK_BYTE_PUT %b", m.word("x"));
             }
 
-static void host_action_main_21(const peep_match &m, peep_builder &b)
-{
-                b.write("TOK_NUM %w", m.word("x"));
-                b.tok("TOK_NUM_POKE");
-                b.raw(m, "a");
-                b.tok("TOK_NUM_POKE");
-                b.raw(m, "b");
-            }
-
 static bool host_guard_main_21(const peep_match &m)
 {
                 return (m.word("x") & 0xFF) == (m.word("y") & 0xFF);
@@ -163,22 +154,10 @@ static void host_action_main_24(const peep_match &m, peep_builder &b)
                 b.write("TOK_BYTE_PEEK %b", m.word("x"));
             }
 
-static void peep_action_poke_byte_const(const peep_match &m, peep_builder &b)
-{
-                b.raw(m, "value");
-                b.write("TOK_BYTE_POKE %b", m.word("a"));
-            }
-
 static void peep_action_poke_byte_symbolic(const peep_match &m, peep_builder &b)
 {
                 b.raw(m, "value");
                 b.write("TOK_BYTE_POKE $a", m);
-            }
-
-static void host_action_main_28(const peep_match &m, peep_builder &b)
-{
-                b.raw(m, "value");
-                b.write("TOK_NUM_POKE $a", m);
             }
 
 static void host_action_main_29(const peep_match &m, peep_builder &b)
@@ -312,15 +291,6 @@ static void host_action_main_94(const peep_match &m, peep_builder &b)
 static bool host_guard_main_94(const peep_match &m)
 {
                 return m.text("s1").size() + m.text("s2").size() < 256;
-            }
-
-static void host_action_main_95(const peep_match &m, peep_builder &b)
-{
-                b.write("TOK_FOR_VAR $v", m);
-                b.write("TOK_VAR_ADDR $v", m);
-                b.tok("TOK_PUSH");
-                b.raw(m, "init");
-                b.write("TOK_VAR_STORE $v", m);
             }
 
 static bool host_guard_main_105(const peep_match &m)
@@ -476,12 +446,6 @@ static bool peep_guard_l0_eq_l1(const peep_match &m)
 static bool peep_guard_v1_zero_l0_eq_l2(const peep_match &m)
 { return m.word_at(1) == 0 && m.text_at(0) == m.text_at(2); }
 
-static bool peep_guard_b0_print_color(const peep_match &m)
-{ return m.text_at(0) == "PRINT_COLOR"; }
-
-static bool peep_guard_b1_print_color(const peep_match &m)
-{ return m.text_at(1) == "PRINT_COLOR"; }
-
 static bool peep_guard_str0_short_color(const peep_match &m)
 { return m.text_at(0).size() < 3 && m.state.print_color >= 0; }
 
@@ -502,13 +466,10 @@ const std::map<std::string, peephole_action_fn> &peephole_actions()
         {"host_action_main_13", host_action_main_13},
         {"host_action_main_14", host_action_main_14},
         {"host_action_main_19", host_action_main_19},
-        {"host_action_main_21", host_action_main_21},
         {"host_action_main_22", host_action_main_22},
         {"host_action_main_23", host_action_main_23},
         {"host_action_main_24", host_action_main_24},
-        {"action_poke_byte_const", peep_action_poke_byte_const},
         {"action_poke_byte_symbolic", peep_action_poke_byte_symbolic},
-        {"host_action_main_28", host_action_main_28},
         {"host_action_main_29", host_action_main_29},
         {"host_action_main_30", host_action_main_30},
         {"host_action_main_31", host_action_main_31},
@@ -523,7 +484,6 @@ const std::map<std::string, peephole_action_fn> &peephole_actions()
         {"host_action_main_86", host_action_main_86},
         {"host_action_main_92", host_action_main_92},
         {"host_action_main_94", host_action_main_94},
-        {"host_action_main_95", host_action_main_95},
         {"host_action_main_128", host_action_main_128},
         {"host_action_print_char_0", host_action_print_char_0},
         {"host_action_print_char_2", host_action_print_char_2},
@@ -532,7 +492,6 @@ const std::map<std::string, peephole_action_fn> &peephole_actions()
         {"action_add_num", peep_action_add_num},
         {"action_and", peep_action_and},
         {"action_div", peep_action_div},
-        {"action_for_var", host_action_main_95},
         {"action_gt_not", peep_action_gt_not},
         {"action_iochn", host_action_iochn_2},
         {"action_iochn_call", host_action_iochn_0},
@@ -544,9 +503,7 @@ const std::map<std::string, peephole_action_fn> &peephole_actions()
         {"action_mod", peep_action_mod},
         {"action_mul", peep_action_mul},
         {"action_neg", peep_action_neg},
-        {"action_num_poke_dedup", host_action_main_21},
         {"action_or", peep_action_or},
-        {"action_poke_num", host_action_main_28},
         {"action_print_char_string", host_action_print_char_2},
         {"action_print_color_num", host_action_print_char_0},
         {"action_retarget_cjump", host_action_label_target_1},
@@ -586,8 +543,6 @@ const std::map<std::string, peephole_guard_fn> &peephole_guards()
         {"host_guard_main_128", host_guard_main_128},
         {"host_guard_print_char_2", host_guard_print_char_2},
 
-        {"guard_b0_print_color", peep_guard_b0_print_color},
-        {"guard_b1_print_color", peep_guard_b1_print_color},
         {"guard_can_retarget", peep_guard_can_retarget},
         {"guard_str0_short_color", peep_guard_str0_short_color},
         {"guard_v0_v1", peep_guard_v0_v1},

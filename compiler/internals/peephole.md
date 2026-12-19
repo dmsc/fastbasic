@@ -77,11 +77,11 @@ Pattern bytes below 192 are literal token IDs.  The rest are:
 192  MATCH_END
 193  MATCH_C       + slot
 194  MATCH_B       + slot
-195  MATCH_B_ANY   + slot
+195  MATCH_B_LIT   + literal byte
 196  MATCH_L       + slot
 197  MATCH_L_MARK  + slot
 198  MATCH_S       + slot
-199  MATCH_SPAN    + terminator token + slot
+199  MATCH_SPAN    + terminator token
 200..207  MATCH_V slot 0..7   (no slot byte)
 208..215  MATCH_W slot 0..7   (no slot byte)
 216..218  MATCH_L slot 0..2   (no slot byte)
@@ -92,7 +92,10 @@ slots fit in 0..7, so the generator always emits one compact opcode instead
 of the operator plus slot pair.  `MATCH_L` compacts slots 0..2; other slots
 keep the `MATCH_L` plus slot encoding.  The matcher derives the compact slot
 from the low three table-index bits.  The native generator encodes `%W`
-captures like `%w`, and symbolic `%B` captures as `MATCH_B_ANY`.
+captures like `%w` and `%B` captures like `%b`.  `%K:NAME` emits
+`MATCH_B_LIT` followed by the symbol byte, resolved by the assembler in the
+generated rule table; the matcher compares the operand byte without taking
+a capture slot.
 
 The native matcher has eight capture slots.  `MATCH_SPAN` scans forward to the
 terminator token and rejects a span that is empty or contains a label, END,
@@ -123,6 +126,7 @@ The capture opcodes are:
 206  REPL_W    + slot   emit the captured 16-bit word
 207  REPL_B    + slot   emit the captured byte
 208  REPL_RAW  + slot   emit the captured item or bytes
+209  REPL_SPAN           emit the captured %e span
 ```
 
 Rules with an action do not store replacement bytes.  The action handler

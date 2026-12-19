@@ -105,26 +105,24 @@ rule TOK_BYTE %B:x TOK_PUT
   => TOK_BYTE_PUT $x
   native no
 rule TOK_NUM %w:x TOK_NUM_POKE %W:a TOK_NUM %w:y TOK_NUM_POKE %W:b
-  action action_num_poke_dedup
+  => TOK_NUM $x TOK_NUM_POKE $a TOK_NUM_POKE $b
   guard guard_w0_w2_low_eq
-rule TOK_NUM %w:x TOK_BYTE_POKE %B:color
+rule TOK_NUM %w:x TOK_BYTE_POKE %K:PRINT_COLOR
   action action_main_color_num
-  guard guard_b1_print_color
-rule TOK_BYTE_POKE %B:color
+rule TOK_BYTE_POKE %K:PRINT_COLOR
   action action_main_color
-  guard guard_b0_print_color
 rule TOK_NUM %c:x TOK_PEEK
   => TOK_BYTE_PEEK $x:b
 rule TOK_BYTE %B:x TOK_PEEK
   => TOK_BYTE_PEEK $x
   native no
 rule TOK_NUM %c:a TOK_SADDR %e:value:TOK_POKE TOK_POKE
-  action action_poke_byte_const
+  => $value TOK_BYTE_POKE $a:b
 rule TOK_BYTE %B:a TOK_SADDR %e:value:TOK_POKE TOK_POKE
   action action_poke_byte_symbolic
   native no
 rule TOK_NUM %W:a TOK_SADDR %e:value:TOK_POKE TOK_POKE
-  action action_poke_num
+  => $value TOK_NUM_POKE $a
 #@if MC
 # Fold a constant byte value into POKE.  TOK_POKE would emit a second
 # "LDX #0" after the value load; the fused token emits it only once.
@@ -334,7 +332,7 @@ rule TOK_CSTRING %s:s1 TOK_PRINT_STR TOK_CSTRING %s:s2 TOK_PRINT_STR
   native no
 #@if MC
 rule TOK_VAR_ADDR %v:v TOK_SADDR TOK_PUSH %e:init:TOK_DPOKE TOK_DPOKE
-  action action_for_var
+  => TOK_FOR_VAR $v TOK_VAR_ADDR $v TOK_PUSH $init TOK_VAR_STORE $v
 rule TOK_ADD_VAR %v:v TOK_PEEK
   => TOK_ADD_VAR_PEEK $v
 rule TOK_ADD_VAR %v:v TOK_DPEEK
@@ -365,12 +363,10 @@ rule TOK_PUSH TOK_NUM %W:c TOK_LT TOK_CJUMP %l:t
   => TOK_CMP_LT_W $c TOK_BRANCH_NV0 $t
 rule TOK_PUSH TOK_NUM %W:c TOK_LT TOK_CNJUMP %l:t
   => TOK_CMP_LT_W $c TOK_BRANCH_NV1 $t
-rule TOK_PUSH TOK_NUM %w:c TOK_EQ TOK_CJUMP %l:t
+rule TOK_PUSH TOK_NUM %c:c TOK_EQ TOK_CJUMP %l:t
   => TOK_CJUMP_EQ_BYTE $c $t
-  when c >= 0 and c <= 255
-rule TOK_PUSH TOK_NUM %w:c TOK_NEQ TOK_CJUMP %l:t
+rule TOK_PUSH TOK_NUM %c:c TOK_NEQ TOK_CJUMP %l:t
   => TOK_CJUMP_NE_BYTE $c $t
-  when c >= 0 and c <= 255
 rule TOK_PUSH TOK_VAR_LOAD %v:v TOK_GT TOK_CJUMP %l:t
   => TOK_CMP_GT_V $v TOK_BRANCH_NV1 $t
 rule TOK_PUSH TOK_VAR_LOAD %v:v TOK_GT TOK_CNJUMP %l:t
@@ -439,12 +435,10 @@ rule TOK_VAR_LOAD %v:i TOK_USHL TOK_ADD_VAR %v:a TOK_SADDR TOK_VAR_LOAD %v:i2 TO
 #@endif
 
 phase print-char
-rule TOK_NUM %w:x TOK_BYTE_POKE %B:color
+rule TOK_NUM %w:x TOK_BYTE_POKE %K:PRINT_COLOR
   action action_print_color_num
-  guard guard_b1_print_color
-rule TOK_BYTE_POKE %B:color
+rule TOK_BYTE_POKE %K:PRINT_COLOR
   action action_main_color
-  guard guard_b0_print_color
 rule TOK_CSTRING %s:s TOK_PRINT_STR
   action action_print_char_string
   guard guard_str0_short_color
@@ -462,9 +456,8 @@ rule TOK_NUM %w:x
   when x == -1
   native no
 #@endif
-rule TOK_NUM %w:x
+rule TOK_NUM %c:x
   => TOK_BYTE $x:b
-  when x >= 0 and x <= 255
 
 phase fold-push
 #@if MC

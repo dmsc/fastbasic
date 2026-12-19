@@ -28,10 +28,9 @@
 ; That keeps label/reference relocation simple and converges to the same fixed
 ; point as the host engine.
 
-        .export         mc_peep_run
+        .export         mc_peep_run, mc_append_span
         .export         mc_apply_rule, mc_apply_empty
         .exportzp       mc_m_op, mc_m_op_hi
-        .export         action_append_span
         .exportzp       mc_m_span_start, mc_m_span_end
         .exportzp       mc_m_rule, mc_m_end, mc_m_new_len
         .exportzp       mc_cap_lo, mc_cap_hi
@@ -40,13 +39,13 @@
         .export         mc_label_target_ptr, mc_label_mul3
         .export         mc_add_delta
         .exportzp       mc_m_delta
-        .export         match_fail, action_add_num, action_sub_neg, action_poke_byte_const, action_poke_num, action_for_var, action_neg
+        .export         match_fail, action_add_num, action_sub_neg, action_neg
         .export         action_ushl, action_shl8, action_sub, action_and, action_or, action_xor
         .export         action_gt_not, action_lt_not, action_mul, action_div, action_mod, action_iochn_call, action_iochn_num, action_iochn
-        .export         action_main_color_num, action_main_color, action_print_color_num, action_num_poke_dedup, action_retarget_jump, action_retarget_cjump
+        .export         action_main_color_num, action_main_color, action_print_color_num, action_retarget_jump, action_retarget_cjump
         .export         action_retarget_cnjump, action_keep, action_print_char_string, guard_fail, guard_v0_v1, guard_w0_eq_256
-        .export         guard_w0_eq_4, guard_w0_eq_2, guard_w0_eq_1, guard_w0_eq_0, guard_w0_1_v1_v2, guard_w1_1_v0_v2, guard_w2_1_v0_v1, guard_w0_byte
-        .export         guard_w0_ne_0, guard_b1_print_color, guard_b0_print_color, guard_w0_w2_low_eq, guard_w0_gt_255, guard_can_retarget, guard_l0_eq_l1, guard_v1_zero_l0_eq_l2
+        .export         guard_w0_eq_4, guard_w0_eq_2, guard_w0_eq_1, guard_w0_eq_0, guard_w0_1_v1_v2, guard_w1_1_v0_v2, guard_w2_1_v0_v1
+        .export         guard_w0_ne_0, guard_w0_byte, guard_w0_w2_low_eq, guard_w0_gt_255, guard_can_retarget, guard_l0_eq_l1, guard_v1_zero_l0_eq_l2
         .export         guard_str0_short_color
 
         .importzp       mc_ir_end, mc_ir_page, mc_target_base, mc_ref_base
@@ -83,7 +82,6 @@
         .importzp       TOK_USR_CALL
         .import         mul_fixup, divmod_fixup
         .importzp       sptr
-        .importzp       PRINT_COLOR
         .import         mc_tok_class_get, mc_lay_label
         .import         mc_rule_bkt_tok, mc_rule_bkt_addr_h
         .import         mc_rule_bkt_addr_l, mc_rule_page_start
@@ -505,57 +503,6 @@ action_add_num:
         adc     mc_cap_hi+1
         jmp     action_num_done
 
-; Append the captured %e span to mc_new_ir.
-action_append_span:
-        sec
-        lda     mc_m_span_end
-        sbc     mc_m_span_start
-        sta     tmp1
-        lda     mc_m_span_end+1
-        sbc     mc_m_span_start+1
-        sta     tmp1+1
-        clc
-        lda     mc_m_new_len
-        adc     tmp1
-        sta     tmp2
-        lda     #0
-        adc     tmp1+1
-        bne     action_span_fail
-        lda     tmp2
-        ; Every caller appends at most three bytes, and mc_apply_rule rejects
-        ; a final length of 32 or more.  Reject earlier to keep the temporary
-        ; replacement inside mc_new_ir.
-        cmp     #32
-        bcs     action_span_fail
-        lda     mc_m_span_start
-        sta     move_source
-        lda     mc_m_span_start+1
-        adc     mc_ir_page
-        sta     move_source+1
-        lda     #<mc_new_ir
-        clc
-        adc     mc_m_new_len
-        sta     move_dest
-        lda     #>mc_new_ir
-        adc     #0
-        sta     move_dest+1
-        ldy     tmp1
-        beq     action_span_done
-        dey
-action_span_copy:
-        lda     (move_source),y
-        sta     (move_dest),y
-        dey
-        bpl     action_span_copy
-action_span_done:
-        lda     tmp2
-        sta     mc_m_new_len
-        sec
-        rts
-action_span_fail:
-        clc
-        rts
-
 ; NUM x NEG -> NUM -x
 action_neg:
         sec
@@ -808,12 +755,13 @@ action_main_color_num:
 mc_state_num:
         lda     mc_cap_lo
         cmp     mc_state_color,x
-        bne     :+
+        bne     mc_state_store
         ; fall through to shared zero-length return
 action_zero_len:
         sec
         rts
-:       sta     mc_state_color,x
+mc_state_store:
+        sta     mc_state_color,x
         lda     #1
         sta     mc_state_color+1,x
         bne     action_keep
@@ -842,36 +790,8 @@ mc_state_unknown:
 ; color for following short strings.
 action_print_color_num:
         lda     mc_cap_lo
-        sta     mc_state_color
-        lda     #1
-        sta     mc_state_color_pending
-        bne     action_keep
-
-;;; NUM x NUM_POKE a NUM y NUM_POKE b, with equal low bytes: drop NUM y.
-action_num_poke_dedup:
-        clc
-        lda     mc_m_start
-        sta     tmp1
-        lda     mc_m_start+1
-        adc     mc_ir_page
-        sta     tmp1+1
-        ldy     #5
-:       lda     (tmp1),y
-        sta     mc_new_ir,y
-        dey
-        bpl     :-
-        lda     #TOK_NUM_POKE
-        sta     mc_new_ir+6
-        ldy     #10
-        lda     (tmp1),y
-        sta     mc_new_ir+7
-        iny
-        lda     (tmp1),y
-        sta     mc_new_ir+8
-        lda     #9
-        sta     mc_m_new_len
-        sec
-        rts
+        ldx     #0
+        beq     mc_state_store
 
 ;----------------------------------------------------------------------
 ; Label-target support.  All IR label operands are label numbers.
@@ -983,23 +903,18 @@ action_retarget_emit:
 action_ret:
         rts
 
+; The guard already ran mc_retarget_info and set mc_ret_new.
 action_retarget_jump:
-        jsr     mc_retarget_info
-        bcc     action_ret
         lda     #TOK_JUMP
         ldy     #TOK_RET
         bne     action_retarget_emit
 
 action_retarget_cjump:
-        jsr     mc_retarget_info
-        bcc     action_ret
         lda     #TOK_CJUMP
         ldy     #TOK_CRET
         bne     action_retarget_emit
 
 action_retarget_cnjump:
-        jsr     mc_retarget_info
-        bcc     action_ret
         lda     #TOK_CNJUMP
         ldy     #TOK_CNRET
         bne     action_retarget_emit
@@ -1036,44 +951,6 @@ apcs_done:
         sec
 action_ret_2:
         rts
-
-; NUM x SADDR <span> POKE -> <span> BYTE_POKE x
-action_poke_byte_const:
-        jsr     action_append_span
-        bcc     action_ret_2
-        sec
-        lda     #TOK_BYTE_POKE
-; Emit A then the low byte of the current capture.  A is the token and carry
-; is preserved, so callers can request a success return with SEC.
-mc_emit_token_var:
-        jsr     mc_emit_byte
-        lda     mc_cap_lo
-        jmp     mc_emit_byte
-
-; NUM x SADDR <span> POKE -> <span> NUM_POKE x
-action_poke_num:
-        jsr     action_append_span
-        bcc     action_ret_2
-        sec
-        lda     #TOK_NUM_POKE
-        jsr     mc_emit_token_var
-        lda     mc_cap_hi
-        jmp     mc_emit_byte
-
-; VAR_ADDR v SADDR PUSH <span> DPOKE DPOKE -> FOR_VAR v ... VAR_STORE v
-action_for_var:
-        lda     #TOK_FOR_VAR
-        jsr     mc_emit_token_var
-        lda     #TOK_VAR_ADDR
-        jsr     mc_emit_token_var
-        lda     #TOK_PUSH
-        jsr     mc_emit_byte
-        jsr     action_append_span
-        bcc     :+
-        sec
-        lda     #TOK_VAR_STORE
-        jsr     mc_emit_token_var
-:       rts
 
 ; %v:x == %v:y
 guard_v0_v1:
@@ -1157,18 +1034,6 @@ guard_w0_byte:
         lda     mc_cap_hi
         beq     sec_ret
         clc
-        rts
-
-; capture 0/1 is the PRINT_COLOR byte operand
-guard_b0_print_color:
-        lda     mc_cap_lo
-        cmp     #PRINT_COLOR       ; equality leaves carry set
-        bne     guard_fail
-        rts
-guard_b1_print_color:
-        lda     mc_cap_lo+1
-        cmp     #PRINT_COLOR
-        bne     guard_fail
         rts
 
 ; low bytes of word captures 0 and 2 are equal
@@ -1262,13 +1127,13 @@ match_loop:
         rts
 
 match_tab_lo:
-        .byte   <(match_end-1), <(match_c-1), <(match_b-1), <(match_b-1)
+        .byte   <(match_end-1), <(match_c-1), <(match_b-1), <(match_b_lit-1)
         .byte   <(match_l-1), <(match_L-1), <(match_s-1), <(match_span-1)
         .repeat 19
         .byte   <(match_compact-1)
         .endrepeat
 match_tab_hi:
-        .byte   >(match_end-1), >(match_c-1), >(match_b-1), >(match_b-1)
+        .byte   >(match_end-1), >(match_c-1), >(match_b-1), >(match_b_lit-1)
         .byte   >(match_l-1), >(match_L-1), >(match_s-1), >(match_span-1)
         .repeat 19
         .byte   >(match_compact-1)
@@ -1395,7 +1260,6 @@ match_compact:
 match_span:
         jsr     mc_pat_fetch
         sta     mc_m_span_term
-        jsr     mc_pat_fetch
         jsr     mc_walk_next
         beq     match_not_item
         bmi     match_not_item
@@ -1520,6 +1384,18 @@ no_guard_2:
 
 match_fail = match_fail_3
 
+; Match a byte operand against the literal byte embedded in the pattern.
+match_b_lit:
+        jsr     mc_pat_fetch
+        sta     tmp1
+        jsr     mc_operand_byte
+        cmp     tmp1
+        beq     :+
+        clc
+        rts
+:       inc     mc_m_caps
+        jmp     match_loop
+
 ;----------------------------------------------------------------------
 ; Guard dispatch.  Y=2 selects the guard address; sharing the read below
 ; with the action path keeps the handler jump sequence small.
@@ -1590,6 +1466,8 @@ build_special:
         beq     build_b
         cmp     #208
         beq     build_raw
+        cmp     #209
+        beq     mc_append_span
         clc
         rts
 build_b:
@@ -1623,6 +1501,53 @@ build_raw_word:
         bne     build_loop
 build_done:
         sec
+        rts
+; Append the captured %e span to mc_new_ir and continue the replacement
+; build.  Jumped to from build_raw with the span capture slot in X.
+mc_append_span:
+        sec
+        lda     mc_m_span_end
+        sbc     mc_m_span_start
+        sta     tmp1
+        lda     mc_m_span_end+1
+        sbc     mc_m_span_start+1
+        sta     tmp1+1
+        clc
+        lda     mc_m_new_len
+        adc     tmp1
+        sta     tmp2
+        lda     #0
+        adc     tmp1+1
+        bne     mc_append_span_fail
+        lda     tmp2
+        cmp     #32
+        bcs     mc_append_span_fail
+        lda     mc_m_span_start
+        sta     move_source
+        lda     mc_m_span_start+1
+        adc     mc_ir_page
+        sta     move_source+1
+        lda     #<mc_new_ir
+        clc
+        adc     mc_m_new_len
+        sta     move_dest
+        lda     #>mc_new_ir
+        adc     #0
+        sta     move_dest+1
+        ldy     tmp1
+        beq     mc_append_span_done
+        dey
+mc_append_span_copy:
+        lda     (move_source),y
+        sta     (move_dest),y
+        dey
+        bpl     mc_append_span_copy
+mc_append_span_done:
+        lda     tmp2
+        sta     mc_m_new_len
+        jmp     build_loop
+mc_append_span_fail:
+        clc
         rts
 
 mc_rep_fetch:

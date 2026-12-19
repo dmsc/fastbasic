@@ -119,6 +119,7 @@ class peep_pattern
             byte_range,
             byte,
             byte_any,
+            byte_symbol,
             varn,
             label,
             label_marker,
@@ -165,6 +166,14 @@ class peep_pattern
                     i.type = item::byte;
                 else if(type == "B")
                     i.type = item::byte_any;
+                else if(type == "K")
+                {
+                    i.type = item::byte_symbol;
+                    i.value = rest;
+                    i.name.clear();
+                    items.push_back(i);
+                    continue;
+                }
                 else if(type == "v")
                     i.type = item::varn;
                 else if(type == "l")
@@ -218,6 +227,7 @@ class peep_pattern
             case item::byte_range: type = 'c'; break;
             case item::byte: type = 'b'; break;
             case item::byte_any: type = 'B'; break;
+            case item::byte_symbol: type = 'K'; break;
             case item::varn: type = 'v'; break;
             case item::label: type = 'l'; break;
             case item::label_marker: type = 'L'; break;
@@ -287,6 +297,11 @@ class peep_pattern
                     code[pos].is_byte() ? code[pos].get_val() : 0,
                     code[pos].is_byte(),
                     code[pos].is_byte() ? std::string() : code[pos].get_str()};
+                pos++;
+                break;
+            case item::byte_symbol:
+                if(pos >= code.size() || !code[pos].is_sbyte(i.value))
+                    return false;
                 pos++;
                 break;
             case item::varn:

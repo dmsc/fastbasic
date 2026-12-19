@@ -47,7 +47,8 @@ rule TOK_CSTRING %s:s TOK_PRINT_STR
 Attributes:
 
 - `=> replacement` — static token replacement.  `$name`, `$name:w`,
-  `$name:b` and `#123` are supported.
+  `$name:b` and `#123` are supported.  A raw `$name` for a `%e` span
+  capture copies all tokens in the span.
 - `action name` — call a named host action.  The same name is also used for
   the native action, so it must match a native action label unless the rule
   has `native no`.
@@ -83,6 +84,9 @@ Patterns use the same syntax as before:
   `expand-number` phase turns every `TOK_BYTE` value into `TOK_NUM` before
   `main`.  Rules that match symbolic `TOK_BYTE` operands are therefore
   host-only.
+- `%K:name` — a byte operand whose value is the named byte symbol/constant
+  (for example `%K:PRINT_COLOR`).  The host matches the symbolic operand name;
+  the native rule table embeds the symbol value, resolved by the assembler.
 - `%v:name` — a variable number.
 - `%l:name` — a label operand.
 - `%L:name` — a label definition.

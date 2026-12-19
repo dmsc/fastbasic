@@ -178,7 +178,8 @@ native_issue native_unsupported_reason(const phase &ph, const rule &r)
         case 'b':
         case 'B':
         case 'L':
-        case 's': pattern_bytes += 2; break;
+        case 's':
+        case 'K': pattern_bytes += 2; break;
         case 'e': pattern_bytes += 3; break;
         default: break;
         }
