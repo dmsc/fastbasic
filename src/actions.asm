@@ -1018,15 +1018,11 @@ no_elif:
         sec
         lda     tmp3
         sbc     #5
-        sta     tmp3
+        ldy     #0
+        sta     (tmp2),y
         lda     tmp3+1
         sbc     #0
-        sta     tmp3+1
-        ldy     #0
-        lda     tmp3
-        sta     (tmp2),y
         iny
-        lda     tmp3+1
         sta     (tmp2),y
 backpatch_ret:
         lda     tmp1

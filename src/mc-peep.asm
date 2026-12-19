@@ -722,8 +722,7 @@ action_main_color:
 mc_state_unknown:
         lda     mc_state_color+1,x
         beq     :+
-        lda     #0
-        sta     mc_state_color+1,x
+        dec     mc_state_color+1,x  ; pending flag is 1; sets Z
         beq     action_keep
 :       lda     #$FF
         sta     mc_state_color,x
@@ -781,13 +780,11 @@ action_retarget_cnjump:
 
 ; Emit A (jump opcode) or Y (ret opcode) using mc_ret_new.
 action_retarget_emit:
-        tax
+        sta     mc_new_ir           ; jump opcode; overwritten on RET path
         lda     mc_ret_new
         cmp     #$FF
         beq     :+
         sta     mc_new_ir+1
-        txa
-        sta     mc_new_ir
         lda     #0
         sta     mc_new_ir+2
         jmp     action_len3_done
@@ -850,19 +847,18 @@ guard_w0_eq_x:
         bne     guard_fail
         rts
 guard_w0_eq_256:
-        lda     mc_cap_lo
-        bne     guard_fail
         lda     mc_cap_hi
-        cmp     #1
+        eor     #1
+        ora     mc_cap_lo
         bne     guard_fail
+        sec
         rts
 
 ; word2 == 1 and varn0 == varn1
 guard_w2_1_v0_v1:
         lda     mc_cap_lo+2
-        cmp     #1
-        bne     guard_fail
-        lda     mc_cap_hi+2
+        eor     #1
+        ora     mc_cap_hi+2
         bne     guard_fail
         ; fall through
 
@@ -891,9 +887,8 @@ mc_guard_branch:
 ; word1 == 1 and varn0 == varn2
 guard_w1_1_v0_v2:
         lda     mc_cap_lo+1
-        cmp     #1
-        bne     guard_fail
-        lda     mc_cap_hi+1
+        eor     #1
+        ora     mc_cap_hi+1
         bne     guard_fail
         lda     mc_cap_lo
         cmp     mc_cap_lo+2
@@ -964,7 +959,7 @@ mc_retarget_info:
         cmp     label_count
         bcs     retarget_no
         jsr     mc_label_target_ptr
-        ldy     #0
+        dey                     ; guard dispatch enters with Y=1
         lda     (tmp1),y
         tax
         iny
@@ -974,8 +969,7 @@ mc_retarget_info:
         lda     (tmp1),y
         bne     retarget_no
         ; Convert the target offset to an absolute pointer, then bound it.
-        txa
-        sta     tmp1
+        stx     tmp1
         lda     tmp2
         clc
         adc     mc_ir_page
@@ -1190,21 +1184,19 @@ match_not_item:
 
 match_s:
         jsr     mc_pat_slot
-        ; The preceding literal must have been TOK_CSTRING.
+        ; The only native %s rule follows TOK_CSTRING directly, so mc_m_last
+        ; already points at that token and only the length byte is needed.
         clc
         lda     mc_m_last
         sta     tmp1
         lda     mc_m_last+1
         adc     mc_ir_page
         sta     tmp1+1
-        ldy     #0
-        lda     (tmp1),y
-        cmp     #TOK_CSTRING
-        bne     match_not_item
-        iny
+        ldy     #1
         lda     (tmp1),y
         ldx     mc_m_tmp
         sta     mc_cap_len,x
+        sec                     ; pointer value is token offset + 1
         lda     mc_m_last
         adc     #0
         sta     tmp2
@@ -1382,8 +1374,7 @@ mc_operand_byte:
         ldy     #0
         lda     (mc_m_op),y
         sta     tmp2
-        ldx     #0
-        stx     tmp2+1
+        sty     tmp2+1
         inc     mc_m_op
         bne     :+
         inc     mc_m_op_hi
@@ -1525,11 +1516,9 @@ mc_apply_rule:
         bne     apply_noop
         cpx     #32
         bcs     apply_noop
-        lda     mc_m_new_len
-        cmp     #32
-        bcs     apply_noop
 
-        ; Carry is clear after the new-length check above.
+        ; Carry is clear after the length check above; native replacement
+        ; builders and actions always produce fewer than 32 bytes.
         txa
         eor     #$FF
         sec

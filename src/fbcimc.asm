@@ -139,7 +139,7 @@ mc_open_iocb:
         lda     #OPEN
         sta     ICCOM,x
         jsr     CIOV
-        bmi     mf_io_error_jmp
+        bmi     mc_file_error
         rts
 
 mc_close_output:
@@ -150,10 +150,16 @@ mc_close_output:
         stx     IOCHN              ; EXE_CLOSE returns X=0
         pla
         ora     IOERROR
-        bmi     mf_io_error_jmp
+        bmi     mc_file_error
         rts
-mf_io_error_jmp:
-        jmp     mc_file_error
+
+mc_file_error:
+        lda     #1
+        jsr     EXE_CLOSE
+        stx     IOCHN              ; EXE_CLOSE returns X=0
+        lda     #<file_error_msg
+        ldx     #>file_error_msg
+        jmp     error_msg
 
 ; Print a counted prompt in AX and obtain one filename.  Sparta CRNAME
 ; returns an EOL-terminated name; console input uses EXE_INPUT_STR's counted
@@ -248,13 +254,5 @@ mf_finish:
         sta     mc_file_name,x
         stx     mc_file_str
         rts
-
-mc_file_error:
-        lda     #1
-        jsr     EXE_CLOSE
-        stx     IOCHN              ; EXE_CLOSE returns X=0
-        lda     #<file_error_msg
-        ldx     #>file_error_msg
-        jmp     error_msg
 
         .include        "mc-next-line.inc"

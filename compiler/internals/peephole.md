@@ -117,10 +117,12 @@ that do not start with a literal token, and rules that do not fit in 31 bytes.
 The matcher and the generated table use at most eight capture slots.
 
 Rules using `%a` are always host-only.  Rules using `%s` are host-only except
-the `print-char` rule that uses `action_print_char_string`.  The two `main`
-rules that match `CJUMP`/`CNJUMP` followed by `JUMP` and a label are also
-host-only because the native matcher cannot encode their label guard.  These
-rules carry an explicit `native no` in the DSL.
+the `print-char` rule that uses `action_print_char_string`; this is the only
+native `%s` rule and its string capture directly follows `TOK_CSTRING`, which
+the matcher relies on.  The two `main` rules that match `CJUMP`/`CNJUMP`
+followed by `JUMP` and a label are also host-only because the native matcher
+cannot encode their label guard.  These rules carry an explicit `native no`
+in the DSL.
 
 ## Replacement encoding
 

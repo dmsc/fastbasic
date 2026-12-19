@@ -48,7 +48,8 @@ mc_move_ir_to_top:
         jsr     mc_setup_scratch
         bcc     mc_ir_ready
 mc_ir_fail:
-        jmp     mc_ir_no_room
+        sec
+        rts
 mc_ir_ready:
 
         lda     #<__HEAP_RUN__

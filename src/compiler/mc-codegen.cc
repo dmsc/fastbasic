@@ -1296,6 +1296,7 @@ int dump_mc_codegen(const std::string &input, const std::string &asm_out,
     std::vector<std::vector<Item>> selected_tails =
         select_shared_tails(tail_templates, tail_uses);
 
+    std::vector<std::pair<std::string, std::string>> template_aliases;
     std::map<std::string, size_t> template_sizes;
     for (int i = 0; i < count; i++) {
       if (!by_id[i])
@@ -1305,6 +1306,12 @@ int dump_mc_codegen(const std::string &input, const std::string &asm_out,
         if(saddr_tail && names[i] == "SADDR")
             asm_file << "mc_tpl_SADDR = mc_tpl_VAR_SADDR + "
                      << saddr_offset << "\n";
+        else if(names[i] == "POKE" && table.find("BYTE_POKE_SADDR"))
+            template_aliases.emplace_back("mc_tpl_POKE",
+                                          "mc_tpl_BYTE_POKE_SADDR + 2");
+        else if(names[i] == "JUMP" && table.find("CJUMP_BYTE_Z"))
+            template_aliases.emplace_back("mc_tpl_JUMP",
+                                          "mc_tpl_CJUMP_BYTE_Z + 2");
         else
         {
             int tail_slot = -1;
@@ -1315,8 +1322,16 @@ int dump_mc_codegen(const std::string &input, const std::string &asm_out,
                 tail_slot = use->second.slot;
                 tail_prefix = use->second.prefix;
             }
-            template_sizes[names[i]] = emit_template(
-                asm_file, names[i], by_id[i]->items, tail_slot, tail_prefix);
+            if(tail_slot >= 0 && tail_prefix == 0 &&
+               final_literal_run(by_id[i]->items).size() == by_id[i]->items.size())
+            {
+                template_aliases.emplace_back(
+                    "mc_tpl_" + names[i],
+                    "mc_tail_" + std::to_string(tail_slot));
+            }
+            else
+                template_sizes[names[i]] = emit_template(
+                    asm_file, names[i], by_id[i]->items, tail_slot, tail_prefix);
         }
       }
     }
@@ -1383,6 +1398,8 @@ int dump_mc_codegen(const std::string &input, const std::string &asm_out,
     asm_file << "mc_tail_end:\n"
              << ".assert mc_tail_end - mc_tail_0 < 256, error, "
                 "\"MC tail table crosses a page\"\n";
+    for(const auto &alias : template_aliases)
+        asm_file << alias.first << " = " << alias.second << "\n";
 
     asm_file << "\n.segment \"MCGEN\"\n.export mc_tpl_seq_tab\n"
              << "mc_tpl_seq_tab:\n        .byte ";

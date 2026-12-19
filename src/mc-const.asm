@@ -102,16 +102,12 @@ mc_cp_store_value:
         beq     cps_zero
         cmp     #TOK_1
         beq     cps_one
-        cmp     #TOK_BYTE
-        beq     cps_byte
         cmp     #TOK_NUM
-        bne     cps_bad
-        lda     #$FD
-        bne     cps_adjacent
-cps_byte:
-        lda     #$FE
-cps_adjacent:
-        ; Both entries arrive with C=1, so this adds one more than the value in A
+        bcc     cps_bad
+        cmp     #TOK_BYTE + 1
+        bcs     cps_bad
+        ; A is NUM (1) or BYTE (2) and C=0: form -2 or -1 in A.
+        adc     #$FD
         adc     mc_w_off
         sta     tmp1
         lda     mc_w_off+1
@@ -196,8 +192,7 @@ cp_scan_token:
         bcs     :+
         stx     mc_cp_prefix    ; non-zero: we no longer are in the prefix
 :       lda     mc_lay_varn0,y
-        cmp     #$FF
-        beq     cp_scan_advance
+        bmi     cp_scan_advance
 
         sty     tmp3
         ; Plain reads.
@@ -217,13 +212,11 @@ cp_scan_token:
         beq     cp_scan_advance
         ; Anything else with varn operands marks them bad (A = varn0 offset).
         jsr     mc_cp_note_bad
-        ldx     mc_lay_varn1,y
-        inx
-        beq     cp_scan_advance
+        lda     mc_lay_varn1,y
+        bmi     cp_scan_advance
         jsr     mc_cp_note_bad
-        ldx     mc_lay_varn2,y
-        inx
-        beq     cp_scan_advance
+        lda     mc_lay_varn2,y
+        bmi     cp_scan_advance
         jsr     mc_cp_note_bad
         bne     cp_scan_advance ; the class has a varn0 operand, so Y != 0
 cp_scan_read:
@@ -264,8 +257,7 @@ cp_rewrite_loop:
         cpx     #TOK_PUSH_VAR_LOAD
         bne     cp_rewrite_next
 cp_rewrite_read:
-        jsr     mc_tok_class_get
-        lda     mc_lay_varn0,y
+        lda     #0              ; both read tokens have varn0 at operand 0
         jsr     mc_cp_get_varn  ; X = variable
         bcs     cp_rewrite_next
         ; A valid read leaves CP_READ, CP_WRITTEN or CP_BAD.  The value table

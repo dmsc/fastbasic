@@ -197,10 +197,10 @@ mc_for_build_test:
         lda     mc_for_step_is_var
         beq     for_test_const_step
         ; VAR_FOR_CMP_V/W step, loop, limit, exit
-        ldy     #TOK_VAR_FOR_CMP_W
-        lda     mc_for_limit_is_var
-        beq     :+
         ldy     #TOK_VAR_FOR_CMP_V
+        lda     mc_for_limit_is_var
+        bne     :+
+        iny
 :       sty     mc_new_ir
         lda     mc_for_step_var
         sta     mc_new_ir+1
@@ -423,6 +423,7 @@ for_val_set:
         jsr     mc_for_varn0
         cmp     mc_for_var
         bne     for_init_complex_ready
+for_init_end1:
         lda     #1
         bne     for_init_end_add
 
@@ -449,8 +450,7 @@ for_init_store:
         jsr     mc_for_varn0
         cmp     mc_for_var
         bne     for_init_complex_next
-        lda     #1
-        bne     for_init_end_add
+        beq     for_init_end1  ; always: Z set by equal compare
 for_init_addsub:
         ldy     #2
         lda     (mc_w_ptr),y
@@ -772,6 +772,7 @@ for_no_value:
 .assert TOK_DECVAR = TOK_INCVAR + 1, error, "INCVAR/DECVAR order"
 .assert TOK_CMP_LT_W = TOK_CMP_GT_W + 2, error, "compare token order"
 .assert TOK_BRANCH_NV1 = TOK_BRANCH_NV0 + 1, error, "compare token order"
+.assert TOK_VAR_FOR_CMP_W = TOK_VAR_FOR_CMP_V + 1, error, "VAR_FOR compare order"
 for_init_value_tab:
         .byte TOK_VAR_LOAD, TOK_NUM, TOK_BYTE, TOK_0, TOK_1
 
