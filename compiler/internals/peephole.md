@@ -59,8 +59,14 @@ bit 7       main-phase rule
 
 The header is followed by:
 
-- the guard address minus one, if bit 6 is set (RTS dispatch);
-- the action address minus one, if bit 5 is set;
+- the relative branch offset to the guard handler, if bit 6 is set.  The
+  offset is exported from `src/mc-peep.asm` as a `guard_off_<name>` byte
+  constant relative to the patched `BCC` at `mc_guard_branch`; the inlined
+  guard check in `mc_match_rule` patches that branch operand and reaches it
+  with a `JSR` and carry clear.  All guard handlers form one contiguous block
+  below 254 bytes and are within the branch's signed range (asserted in
+  `src/mc-peep.asm`);
+- the action address minus one (two bytes), if bit 5 is set;
 - the phase number, for non-main rules;
 - the pattern bytes after the first literal token;
 - the replacement bytes, when the rule has no action.

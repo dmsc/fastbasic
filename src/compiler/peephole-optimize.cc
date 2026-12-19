@@ -191,7 +191,7 @@ native_issue native_unsupported_reason(const phase &ph, const rule &r)
             replacement_bytes += i.capture ? 2 : 1;
 
     int total_bytes = pattern_bytes + replacement_bytes +
-                      (r.value.condition ? 2 : 0) +
+                      (r.value.condition ? 1 : 0) +
                       (r.value.action ? 2 : 0) +
                       (ph.name == "main" ? 0 : 1);
     if(total_bytes > 31)

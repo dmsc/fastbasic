@@ -561,6 +561,15 @@ bool capture_is_operand(char kind, char cap)
 }
 } // namespace
 
+// Return the exported offset symbol for a native guard handler label.
+static std::string guard_off_name(const char *label)
+{
+    std::string name(label);
+    if(name.compare(0, 6, "guard_") == 0)
+        name.erase(0, 6);
+    return "guard_off_" + name;
+}
+
 // Emit the MC peephole rule tables directly from the loaded DSL program.
 static int dump_mc_rules_dsl(const std::string &outfile,
                              const syntax::sm_list &sl,
@@ -643,7 +652,7 @@ static int dump_mc_rules_dsl(const std::string &outfile,
                     return 1;
                 }
                 guard_label = it->second;
-                imports.insert(guard_label);
+                zp_imports.insert(guard_off_name(guard_label));
             }
             else if(!entry.guard_name.empty())
             {
@@ -863,7 +872,7 @@ static int dump_mc_rules_dsl(const std::string &outfile,
             int data_len = (int)pattern_bytes.size() - 1 +
                            (int)replacement_bytes.size();
             int total_len = data_len + (phase_number != 5 ? 1 : 0) +
-                            (guard_label ? 2 : 0) + (action_label ? 2 : 0);
+                            (guard_label ? 1 : 0) + (action_label ? 2 : 0);
             if(total_len > 31)
             {
                 std::cerr << "mc-dump-rules: " << entry.source << ":"
@@ -967,7 +976,7 @@ static int dump_mc_rules_dsl(const std::string &outfile,
         int data_len = (int)r.pattern.size() - 1 +
                        (int)r.replacement.size();
         int total_len = data_len + (r.main ? 0 : 1) +
-                        (r.guard_label ? 2 : 0) +
+                        (r.guard_label ? 1 : 0) +
                         (r.action_label ? 2 : 0);
         int header = total_len | (r.action_label ? 0x20 : 0) |
                      (r.guard_label ? 0x40 : 0) |
@@ -976,8 +985,7 @@ static int dump_mc_rules_dsl(const std::string &outfile,
         out << "mc_rule_" << pos << ":\n\t; " << r.comment
             << "\n\t.byte " << header << "\n";
         if(r.guard_label)
-            out << "\t.byte <(" << r.guard_label << "-1), >("
-                << r.guard_label << "-1)\n";
+            out << "\t.byte <" << guard_off_name(r.guard_label) << "\n";
         if(r.action_label)
             out << "\t.byte <(" << r.action_label << "-1), >("
                 << r.action_label << "-1)\n";

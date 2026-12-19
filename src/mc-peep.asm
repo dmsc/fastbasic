@@ -43,10 +43,7 @@
         .export         action_ushl, action_shl8, action_sub, action_and, action_or, action_xor
         .export         action_gt_not, action_lt_not, action_mul, action_div, action_mod, action_iochn_call, action_iochn_num, action_iochn
         .export         action_main_color_num, action_main_color, action_print_color_num, action_retarget_jump, action_retarget_cjump
-        .export         action_retarget_cnjump, action_keep, action_print_char_string, guard_fail, guard_v0_v1, guard_w0_eq_256
-        .export         guard_w0_eq_4, guard_w0_eq_2, guard_w0_eq_1, guard_w0_eq_0, guard_w0_1_v1_v2, guard_w1_1_v0_v2, guard_w2_1_v0_v1
-        .export         guard_w0_ne_0, guard_w0_byte, guard_w0_w2_low_eq, guard_w0_gt_255, guard_can_retarget, guard_l0_eq_l1, guard_v1_zero_l0_eq_l2
-        .export         guard_str0_short_color
+        .export         action_retarget_cnjump, action_keep, action_print_char_string
 
         .importzp       mc_ir_end, mc_ir_page, mc_target_base, mc_ref_base
         .importzp       end_ptr, buf_ptr
@@ -285,7 +282,6 @@ try_rule:
 no_action:
         bcc     no_guard
         iny
-        iny
 no_guard:
         bit     mc_main_phase
         bmi     no_phase
@@ -345,7 +341,6 @@ rebuild_ref_token:
         lda     mc_lay_label,y
         cmp     #$FF
         beq     rebuild_ref_next
-        sta     tmp2
 
         ; capacity check
         lda     mc_ref_count
@@ -357,7 +352,7 @@ rebuild_ref_token:
         ; patch = mc_w_off + 1 + label operand offset
         sec
         lda     mc_w_off
-        adc     tmp2
+        adc     mc_lay_label,y
         sta     mc_ref_patch
         lda     mc_w_off+1
         adc     #0
@@ -400,7 +395,7 @@ rebuild_ref_token:
         adc     tmp1+1
         sta     tmp3+1
 
-        ldy     #0
+        dey
         lda     mc_ref_patch
         sta     (tmp3),y
         iny
@@ -430,23 +425,19 @@ rebuild_ref_done:
 mc_remove_unused_labels:
         ; Mark targets referenced by the rebuilt reference table.
         lda     mc_ref_base
-        sta     tmp1
+        sta     move_source
         lda     mc_ref_base+1
-        sta     tmp1+1
+        sta     move_source+1
         lda     mc_ref_count
         sta     tmp2
         lda     mc_ref_count+1
         sta     tmp2+1
+        ldy     #2
 unused_ref_loop:
         lda     tmp2
         ora     tmp2+1
         beq     unused_ref_done
-        ldy     #2
-        lda     tmp1
-        sta     move_source
-        lda     tmp1+1
-        sta     move_source+1
-        lda     (tmp1),y
+        lda     (move_source),y
         jsr     mc_label_target_ptr
         lda     (tmp1),y
         ora     #$80
@@ -454,15 +445,15 @@ unused_ref_loop:
         clc
         lda     move_source
         adc     #3
-        sta     tmp1
+        sta     move_source
         lda     move_source+1
         adc     #0
-        sta     tmp1+1
+        sta     move_source+1
         lda     tmp2
         bne     :+
         dec     tmp2+1
 :       dec     tmp2
-        bcc     unused_ref_loop ; C=0 if tmp1/tmp+1 < $FFFF
+        bcc     unused_ref_loop ; C=0 if pointer did not overflow
 unused_ref_done:
 
         ; Bit 7 marks referenced targets.  Drop the others and clear the bit.
@@ -475,16 +466,15 @@ unused_drop_loop:
         jsr     mc_label_target_ptr
         pla
         tax
-        ldy     #2
         lda     (tmp1),y
         cmp     #$FE
         beq     unused_drop_next
         bmi     unused_drop_used
         lda     #$FE
-        sta     (tmp1),y
-        bne     unused_drop_next
+        bne     unused_drop_store
 unused_drop_used:
         and     #$7F
+unused_drop_store:
         sta     (tmp1),y
 unused_drop_next:
         inx
@@ -525,12 +515,11 @@ action_len3_done:
 
 ; NUM x USHL -> NUM 2x
 action_ushl:
-        clc
         lda     mc_cap_lo
-        adc     mc_cap_lo
+        asl
         tay
         lda     mc_cap_hi
-        adc     mc_cap_hi
+        rol
         jmp     action_num_done
 
 ; NUM x SHL8 -> NUM x*256
@@ -604,9 +593,9 @@ action_lt_not:
         bne     action_len4_done
 
 action_overflow_bool:
+        .assert TOK_NUM = 1, lderror, "TOK_NUM value"
         lda     #TOK_NUM
         sta     mc_new_ir
-        lda     #1
         sta     mc_new_ir+1
         lda     #0
         sta     mc_new_ir+2
@@ -627,9 +616,7 @@ action_sub_neg:
         sta     mc_new_ir+1
         lda     #0
         sbc     mc_cap_hi
-        sta     mc_new_ir+2
         ldy     #TOK_ADD
-        bne     action_len4_done
 
 action_len4_done:
         sta     mc_new_ir+2
@@ -641,51 +628,36 @@ action_len4_done:
         sec
         rts
 
-; Common result writer: A/X (low/high) -> NUM.
-action_store_num:
-        tay
-        txa
-        jmp     action_num_done
-
 ; Compiler-only arithmetic wrappers.  These enter the runtime fixups after
 ; their interpreter-stack reads, so constant folding does not touch stack_l/h.
 
 ; Load dividend from capture 0 and divisor from capture 1.
 do_divmod_setup:
-        lda     mc_cap_lo+1
-        sta     tmp1
-        lda     mc_cap_hi+1
-        sta     tmp1+1
-        lda     mc_cap_lo
-        ldx     mc_cap_hi
-        sta     tmp2
-        stx     tmp2+1
-        lda     tmp1
-        ldx     tmp1+1
         ldy     #0
-        cpx     #$80
-        bcc     do_divmod_divisor_pos
+        lda     mc_cap_lo+1
+        ldx     mc_cap_hi+1
+        bpl     do_divmod_divisor_pos
         ldy     #$80
         jsr     neg_AX
 do_divmod_divisor_pos:
         sta     tmp1
         stx     tmp1+1
         sty     divmod_sign
-        lda     tmp2
-        ldx     tmp2+1
+        lda     mc_cap_lo
+        ldx     mc_cap_hi
         jmp     divmod_fixup
 
 ; NUM x PUSH NUM y MUL -> NUM x*y
 action_mul:
-        lda     mc_cap_lo
-        sta     tmp1
         lda     mc_cap_hi
+        lsr
         sta     tmp1+1
+        lda     mc_cap_lo
+        ror
+        sta     tmp1
         lda     mc_cap_lo+1
         ldx     mc_cap_hi+1
         sta     tmp3
-        lsr     tmp1+1
-        ror     tmp1
         jsr     mul_fixup
         dec     sptr                 ; mul_fixup executed NEXT_INCSP
         jmp     action_store_num
@@ -696,7 +668,7 @@ action_div:
         lda     tmp3
         ldx     tmp3+1
         bit     divmod_sign
-        bpl     do_rts
+        bpl     action_store_num
 do_neg: jsr     neg_AX
         jmp     action_store_num
 
@@ -706,9 +678,20 @@ action_mod:
         ldx     tmp2+1
         bit     divmod_sign
         bvs     do_neg
-do_rts: jmp     action_store_num
+
+; Common result writer: A/X (low/high) -> NUM.
+action_store_num:
+        tay
+        txa
+        jmp     action_num_done
 
 ;;; Side-effect helpers.
+
+; TOK_CALL: default channel.
+action_iochn_call:
+        lda     #0
+        sta     mc_state_ioch
+        sta     mc_state_ioch_pending
 
 ; Copy the matched range unchanged; used by state-tracking actions.
 action_keep:
@@ -734,12 +717,6 @@ action_keep_done:
         sec
         rts
 
-; TOK_CALL: default channel.
-action_iochn_call:
-        lda     #0
-        sta     mc_state_ioch
-        sta     mc_state_ioch_pending
-        beq     action_keep
 
 ; IOCH state is four bytes above COLOR state, so both can share an
 ; update tail selected by X = 0 (color) or 4 (channel).
@@ -760,6 +737,12 @@ mc_state_num:
 action_zero_len:
         sec
         rts
+
+; TOK_NUM x TOK_BYTE_POKE PRINT_COLOR in the print-char phase: remember the
+; color for following short strings.
+action_print_color_num:
+        lda     mc_cap_lo
+        ldx     #0
 mc_state_store:
         sta     mc_state_color,x
         lda     #1
@@ -785,13 +768,6 @@ mc_state_unknown:
 :       lda     #$FF
         sta     mc_state_color,x
         bne     action_keep
-
-; TOK_NUM x TOK_BYTE_POKE PRINT_COLOR in the print-char phase: remember the
-; color for following short strings.
-action_print_color_num:
-        lda     mc_cap_lo
-        ldx     #0
-        beq     mc_state_store
 
 ;----------------------------------------------------------------------
 ; Label-target support.  All IR label operands are label numbers.
@@ -828,81 +804,6 @@ mc_label_target_ptr:
         rts
         .segment "MCGEN"
 
-; Guard/action helper.  Uses label capture 0.  Returns carry set when the
-; target falls through to RET or another JUMP with a different label.
-; mc_ret_new is the new label number, or $FF for RET.
-mc_retarget_info:
-        lda     mc_cap_lo
-        cmp     label_count
-        bcs     retarget_no
-        jsr     mc_label_target_ptr
-        ldy     #0
-        lda     (tmp1),y
-        sta     tmp2
-        iny
-        lda     (tmp1),y
-        sta     tmp2+1
-        iny
-        lda     (tmp1),y
-        bne     retarget_no
-        ; Convert the target offset to an absolute pointer, then bound it.
-        lda     tmp2
-        sta     tmp1
-        lda     tmp2+1
-        clc
-        adc     mc_ir_page
-        sta     tmp1+1
-        lda     tmp1
-        cmp     mc_ir_end
-        lda     tmp1+1
-        sbc     mc_ir_end+1
-        bcs     retarget_no
-        ldy     #0
-        lda     (tmp1),y
-        cmp     #TOK_RET
-        beq     retarget_ret
-        cmp     #TOK_JUMP
-        bne     retarget_no
-        iny
-        lda     (tmp1),y
-        sta     tmp2
-        iny
-        lda     (tmp1),y
-        bne     retarget_no
-        lda     tmp2
-        cmp     mc_ret_label
-        beq     retarget_no
-retarget_sto:
-        sta     mc_ret_new
-        sec
-        rts
-retarget_ret:
-        lda     #$FF
-        bne     retarget_sto
-retarget_no:
-        clc
-        rts
-
-; Emit A (jump opcode) or Y (ret opcode) using mc_ret_new.
-action_retarget_emit:
-        sta     tmp2
-        lda     mc_ret_new
-        cmp     #$FF
-        beq     :+
-        sta     mc_new_ir+1
-        lda     tmp2
-        sta     mc_new_ir
-        lda     #0
-        sta     mc_new_ir+2
-        jmp     action_len3_done
-:       tya
-        sta     mc_new_ir
-        lda     #1
-        sta     mc_m_new_len
-        sec
-action_ret:
-        rts
-
 ; The guard already ran mc_retarget_info and set mc_ret_new.
 action_retarget_jump:
         lda     #TOK_JUMP
@@ -917,7 +818,25 @@ action_retarget_cjump:
 action_retarget_cnjump:
         lda     #TOK_CNJUMP
         ldy     #TOK_CNRET
-        bne     action_retarget_emit
+
+; Emit A (jump opcode) or Y (ret opcode) using mc_ret_new.
+action_retarget_emit:
+        tax
+        lda     mc_ret_new
+        cmp     #$FF
+        beq     :+
+        sta     mc_new_ir+1
+        txa
+        sta     mc_new_ir
+        lda     #0
+        sta     mc_new_ir+2
+        jmp     action_len3_done
+:       tya
+        sta     mc_new_ir
+        inc     mc_m_new_len
+        sec
+action_ret:
+        rts
 
 ; TOK_CSTRING s TOK_PRINT_STR -> BYTE_PUT chars, when s is short and
 ; the print color is known.
@@ -952,26 +871,10 @@ apcs_done:
 action_ret_2:
         rts
 
-; %v:x == %v:y
-guard_v0_v1:
-        lda     mc_cap_lo
-        cmp     mc_cap_lo+1        ; equality leaves carry set
-        bne     guard_fail
-        rts
-
 ; %w:slot == constant
 guard_w0_eq_0:
-        lda     mc_cap_lo
-        ora     mc_cap_hi
-        bne     guard_fail
-        sec
-        rts
-guard_w0_ne_0:
-        lda     mc_cap_lo
-        ora     mc_cap_hi
-        beq     guard_fail
-        sec
-        rts
+        ldx     #0
+        beq     guard_w0_eq_x
 guard_w0_eq_1:
         ldx     #1
         bne     guard_w0_eq_x
@@ -981,8 +884,7 @@ guard_w0_eq_2:
 guard_w0_eq_4:
         ldx     #4
 guard_w0_eq_x:
-        txa
-        cmp     mc_cap_lo          ; equality leaves carry set
+        cpx     mc_cap_lo          ; equality leaves carry set
         bne     guard_fail
         lda     mc_cap_hi
         bne     guard_fail
@@ -992,9 +894,7 @@ guard_w0_eq_256:
         bne     guard_fail
         lda     mc_cap_hi
         cmp     #1
-        beq     sec_ret
-guard_fail:
-        clc
+        bne     guard_fail
         rts
 
 ; word2 == 1 and varn0 == varn1
@@ -1004,7 +904,14 @@ guard_w2_1_v0_v1:
         bne     guard_fail
         lda     mc_cap_hi+2
         bne     guard_fail
-        jmp     guard_v0_v1
+        ; fall through
+
+; %v:x == %v:y
+guard_v0_v1:
+        lda     mc_cap_lo
+        cmp     mc_cap_lo+1        ; equality leaves carry set
+        bne     guard_fail
+        rts
 
 ; word0 == 1 and varn1 == varn2
 guard_w0_1_v1_v2:
@@ -1014,6 +921,12 @@ guard_w0_1_v1_v2:
         cmp     mc_cap_lo+2        ; equality leaves carry set
         bne     guard_fail
         rts
+
+; Guard dispatch branch: operand patched inline in mc_match_rule with the
+; rule's guard_off_* relative offset.  Keep it near the middle of the
+; contiguous guard block so all guard handlers fit in its signed branch range.
+mc_guard_branch:
+        .byte   $90, $00
 
 ; word1 == 1 and varn0 == varn2
 guard_w1_1_v0_v2:
@@ -1025,30 +938,30 @@ guard_w1_1_v0_v2:
         lda     mc_cap_lo
         cmp     mc_cap_lo+2
         bne     guard_fail
-sec_ret:
-        sec
         rts
 
 ; word0 fits in a byte (host m.word() range 0..255)
 guard_w0_byte:
         lda     mc_cap_hi
-        beq     sec_ret
-        clc
+        bne     guard_fail
+sec_ret:
+        sec
         rts
 
-; low bytes of word captures 0 and 2 are equal
-guard_w0_w2_low_eq:
+; word0 != 0
+guard_w0_ne_0:
         lda     mc_cap_lo
-        cmp     mc_cap_lo+2        ; equality leaves carry set
-        bne     guard_fail
-        rts
+        ora     mc_cap_hi
+        bne     sec_ret             ; falls through to fail when zero
 
 ; capture 0 is a positive word greater than 255
 guard_w0_gt_255:
         lda     mc_cap_hi
         beq     guard_fail
         bpl     sec_ret
-        jmp     guard_fail
+guard_fail:
+        clc
+        rts
 
 ; label target can be retargeted
 guard_can_retarget = mc_retarget_info
@@ -1062,7 +975,14 @@ guard_v1_zero_l0_eq_l2:
         lda     mc_cap_lo+1
         ora     mc_cap_hi+1
         bne     guard_fail
-        jmp     guard_w0_w2_low_eq
+        ; fall through
+
+; low bytes of word captures 0 and 2 are equal
+guard_w0_w2_low_eq:
+        lda     mc_cap_lo
+        cmp     mc_cap_lo+2        ; equality leaves carry set
+        bne     guard_fail
+        rts
 
 ; string capture 0 is shorter than 3 and print color is known
 guard_str0_short_color:
@@ -1075,6 +995,93 @@ guard_str0_short_color:
         sec
         rts
 
+
+; Guard/action helper.  Uses label capture 0.  Returns carry set when the
+; target falls through to RET or another JUMP with a different label.
+; mc_ret_new is the new label number, or $FF for RET.
+mc_retarget_info:
+        lda     mc_cap_lo
+        cmp     label_count
+        bcs     retarget_no
+        jsr     mc_label_target_ptr
+        ldy     #0
+        lda     (tmp1),y
+        tax
+        iny
+        lda     (tmp1),y
+        sta     tmp2
+        iny
+        lda     (tmp1),y
+        bne     retarget_no
+        ; Convert the target offset to an absolute pointer, then bound it.
+        txa
+        sta     tmp1
+        lda     tmp2
+        clc
+        adc     mc_ir_page
+        sta     tmp1+1
+        lda     tmp1
+        cmp     mc_ir_end
+        lda     tmp1+1
+        sbc     mc_ir_end+1
+        bcs     retarget_no
+        ldy     #0
+        lda     (tmp1),y
+        cmp     #TOK_RET
+        beq     retarget_ret
+        cmp     #TOK_JUMP
+        bne     retarget_no
+        iny
+        lda     (tmp1),y
+        sta     tmp2
+        iny
+        lda     (tmp1),y
+        bne     retarget_no
+        lda     tmp2
+        cmp     mc_ret_label
+        beq     retarget_no
+retarget_sto:
+        sta     mc_ret_new
+        sec
+        rts
+retarget_ret:
+        lda     #$FF
+        bne     retarget_sto
+retarget_no:
+        clc
+        rts
+
+        .assert mc_restore_walk - guard_w0_eq_0 < 254, lderror, "guard block too large"
+        .assert guard_w0_eq_0 - mc_guard_branch - 2 >= -128, lderror, "guard branch range"
+        .assert guard_can_retarget - mc_guard_branch - 2 <= 127, lderror, "guard branch range"
+
+; Relative offsets from the patched branch in mc_match_rule; these are
+; exported as byte constants for the generated MC rule table.
+        .exportzp guard_off_fail, guard_off_v0_v1
+        .exportzp guard_off_w0_eq_256, guard_off_w0_eq_4, guard_off_w0_eq_2
+        .exportzp guard_off_w0_eq_1, guard_off_w0_eq_0
+        .exportzp guard_off_w0_1_v1_v2, guard_off_w1_1_v0_v2, guard_off_w2_1_v0_v1
+        .exportzp guard_off_w0_byte, guard_off_w0_ne_0, guard_off_w0_w2_low_eq
+        .exportzp guard_off_w0_gt_255, guard_off_can_retarget, guard_off_l0_eq_l1
+        .exportzp guard_off_v1_zero_l0_eq_l2, guard_off_str0_short_color
+guard_off_fail = <(guard_fail - mc_guard_branch - 2)
+guard_off_v0_v1 = <(guard_v0_v1 - mc_guard_branch - 2)
+guard_off_w0_eq_256 = <(guard_w0_eq_256 - mc_guard_branch - 2)
+guard_off_w0_eq_4 = <(guard_w0_eq_4 - mc_guard_branch - 2)
+guard_off_w0_eq_2 = <(guard_w0_eq_2 - mc_guard_branch - 2)
+guard_off_w0_eq_1 = <(guard_w0_eq_1 - mc_guard_branch - 2)
+guard_off_w0_eq_0 = <(guard_w0_eq_0 - mc_guard_branch - 2)
+guard_off_w0_1_v1_v2 = <(guard_w0_1_v1_v2 - mc_guard_branch - 2)
+guard_off_w1_1_v0_v2 = <(guard_w1_1_v0_v2 - mc_guard_branch - 2)
+guard_off_w2_1_v0_v1 = <(guard_w2_1_v0_v1 - mc_guard_branch - 2)
+guard_off_w0_byte = <(guard_w0_byte - mc_guard_branch - 2)
+guard_off_w0_ne_0 = <(guard_w0_ne_0 - mc_guard_branch - 2)
+guard_off_w0_w2_low_eq = <(guard_w0_w2_low_eq - mc_guard_branch - 2)
+guard_off_w0_gt_255 = <(guard_w0_gt_255 - mc_guard_branch - 2)
+guard_off_can_retarget = <(guard_can_retarget - mc_guard_branch - 2)
+guard_off_l0_eq_l1 = <(guard_l0_eq_l1 - mc_guard_branch - 2)
+guard_off_v1_zero_l0_eq_l2 = <(guard_v1_zero_l0_eq_l2 - mc_guard_branch - 2)
+guard_off_str0_short_color = <(guard_str0_short_color - mc_guard_branch - 2)
 
 ;----------------------------------------------------------------------
 ; Walker state restore.  Only the label-order index is saved separately.
@@ -1116,28 +1123,25 @@ mc_match_rule:
 
 match_loop:
         jsr     mc_pat_fetch
-        cmp     #192
-        bcc     match_literal
+        bpl     match_literal
         eor     #192
         tax
+        cpx     #8
+        bcs     match_compact_dispatch
         lda     match_tab_hi,x
         pha
         lda     match_tab_lo,x
         pha
         rts
+match_compact_dispatch:
+        jmp     match_compact
 
 match_tab_lo:
         .byte   <(match_end-1), <(match_c-1), <(match_b-1), <(match_b_lit-1)
         .byte   <(match_l-1), <(match_L-1), <(match_s-1), <(match_span-1)
-        .repeat 19
-        .byte   <(match_compact-1)
-        .endrepeat
 match_tab_hi:
         .byte   >(match_end-1), >(match_c-1), >(match_b-1), >(match_b_lit-1)
         .byte   >(match_l-1), >(match_L-1), >(match_s-1), >(match_span-1)
-        .repeat 19
-        .byte   >(match_compact-1)
-        .endrepeat
 
 ; Record the token just consumed and reset per-literal capture state.
 ; Both callers arrive with carry set by a successful token comparison.
@@ -1178,6 +1182,16 @@ match_literal_ok:
         jsr     mc_match_literal_state
         jmp     match_loop
 
+; Match a byte operand against the literal byte embedded in the pattern.
+match_b_lit:
+        jsr     mc_pat_fetch
+        sta     tmp1
+        jsr     mc_operand_byte
+        cmp     tmp1
+        bne     match_not_item
+        inc     mc_m_caps
+        bne     match_loop          ; capture count is below 256
+
 match_l:
         jsr     mc_pat_slot
 match_l_after_slot:
@@ -1185,8 +1199,17 @@ match_l_after_slot:
         lda     #4
         bne     match_store_capture ; always taken: A != 0
 
-match_w:
+match_L:
         jsr     mc_pat_slot
+        jsr     mc_walk_next
+        bpl     match_not_item
+        lda     mc_w_label
+        sta     tmp2
+        lda     #0
+        sta     tmp2+1
+        lda     #5
+        bne     match_store_capture
+
 match_w_after_slot:
         jsr     mc_operand_word
         lda     #1
@@ -1205,18 +1228,6 @@ match_not_item:
         clc
         rts
 
-match_L:
-        jsr     mc_pat_slot
-        jsr     mc_walk_next
-        bpl     match_not_item
-        ldx     mc_m_tmp
-        lda     #5
-        sta     mc_cap_kind,x
-        lda     mc_w_label
-        sta     mc_cap_lo,x
-        lda     #0
-        sta     mc_cap_hi,x
-        jmp     match_loop
 match_s:
         jsr     mc_pat_slot
         ; The preceding literal must have been TOK_CSTRING.
@@ -1234,15 +1245,14 @@ match_s:
         lda     (tmp1),y
         ldx     mc_m_tmp
         sta     mc_cap_len,x
-        lda     #6
-        sta     mc_cap_kind,x
         lda     mc_m_last
         adc     #0
-        sta     mc_cap_lo,x
+        sta     tmp2
         lda     mc_m_last+1
         adc     #0
-        sta     mc_cap_hi,x
-        jmp     match_loop
+        sta     tmp2+1
+        lda     #6
+        bne     match_store_capture
 
 ; Compact capture operators share the low three table-index bits.  Every
 ; group starts at a multiple of eight, so the slot is X & 7.
@@ -1256,6 +1266,25 @@ match_compact:
         cpx     #24
         bcc     match_w_after_slot
         bcs     match_l_after_slot
+
+match_v_after_slot:
+        jsr     mc_operand_byte
+        lda     #3
+        bne     match_store_capture ; always taken: A != 0
+
+match_c:
+        jsr     mc_pat_slot
+        jsr     mc_operand_word
+        lda     tmp2+1
+        bne     match_fail_3
+        lda     #1
+        bne     match_store_capture ; always taken: A != 0
+
+match_b:
+        jsr     mc_pat_slot
+        jsr     mc_operand_byte
+        lda     #2
+        bne     match_store_capture ; always taken: A != 0
 
 match_span:
         jsr     mc_pat_fetch
@@ -1296,35 +1325,6 @@ span_found:
         inc     mc_m_caps
         jmp     match_loop
 
-match_v:
-        jsr     mc_pat_slot
-match_v_after_slot:
-        jsr     mc_operand_byte
-        lda     #3
-; A = capture kind, tmp2 = low value, high value is zero.
-match_store_capture0:
-        ldx     mc_m_tmp
-        sta     mc_cap_kind,x
-        lda     tmp2
-        sta     mc_cap_lo,x
-        lda     #0
-        sta     mc_cap_hi,x
-        jmp     match_loop
-
-match_b:
-        jsr     mc_pat_slot
-        jsr     mc_operand_byte
-        lda     #2
-        bne     match_store_capture0 ; always taken: A != 0
-
-match_c:
-        jsr     mc_pat_slot
-        jsr     mc_operand_word
-        lda     tmp2+1
-        bne     match_fail_3
-        lda     #1
-        bne     match_store_capture0 ; always taken: A != 0
-
 match_end:
         lda     mc_m_caps
         beq     end_token_only
@@ -1356,8 +1356,12 @@ end_range:
         ; channel state, and a guard failure must not leave those updates.
         bit     mc_m_flags
         bpl     end_no_guard
-        jsr     mc_guard_check
-        bcc     match_fail
+        ldy     #1
+        lda     (m_ptr),y
+        sta     mc_guard_branch+1
+        clc
+        jsr     mc_guard_branch
+        bcc     match_fail_3
 end_no_guard:
         bit     mc_m_flags
         bvc     mc_build_replacement
@@ -1373,7 +1377,6 @@ mc_action_build:
         bit     mc_m_flags
         bpl     no_guard_2
         iny
-        iny
 no_guard_2:
         lda     (m_ptr),y
         pha
@@ -1384,31 +1387,11 @@ no_guard_2:
 
 match_fail = match_fail_3
 
-; Match a byte operand against the literal byte embedded in the pattern.
-match_b_lit:
-        jsr     mc_pat_fetch
-        sta     tmp1
-        jsr     mc_operand_byte
-        cmp     tmp1
-        beq     :+
-        clc
-        rts
-:       inc     mc_m_caps
-        jmp     match_loop
-
-;----------------------------------------------------------------------
-; Guard dispatch.  Y=2 selects the guard address; sharing the read below
-; with the action path keeps the handler jump sequence small.
-;----------------------------------------------------------------------
-mc_guard_check:
-        ldy     #2
-        bne     no_guard_2
-
 ; Fetch pattern byte and advance the pattern pointer.
 mc_pat_fetch:
         ldy     mc_m_pat
-        lda     (m_ptr),y
         inc     mc_m_pat
+        lda     (m_ptr),y
         rts
 
 ; Fetch a capture slot number into mc_m_tmp.
@@ -1439,6 +1422,8 @@ mc_operand_byte:
         ldy     #0
         lda     (mc_m_op),y
         sta     tmp2
+        ldx     #0
+        stx     tmp2+1
         inc     mc_m_op
         bne     :+
         inc     mc_m_op_hi
@@ -1454,7 +1439,8 @@ mc_build_replacement:
 build_loop:
         lda     mc_m_rep_left
         bmi     build_done     ; $FF is the zero-replacement sentinel
-        jsr     mc_rep_fetch
+        jsr     mc_pat_fetch
+        dec     mc_m_rep_left
         cmp     #192
         bcs     build_special
         jsr     mc_emit_byte
@@ -1472,27 +1458,21 @@ build_special:
         rts
 build_b:
         jsr     mc_rep_slot
-        ldx     mc_m_tmp
-        lda     mc_cap_lo,x
-        jsr     mc_emit_byte
-        bne     build_loop
+        bpl     build_single_byte ; capture slots are below 8
 build_raw:
         jsr     mc_rep_slot
-        ldx     mc_m_tmp
         lda     mc_cap_kind,x
         cmp     #5
         beq     build_loop
-        cmp     #1
+        and     #2                 ; kind 2/3/6 are bytes, 1/4 words
         beq     build_raw_word
-        cmp     #4
-        beq     build_raw_word
+build_single_byte:
         lda     mc_cap_lo,x
         jsr     mc_emit_byte
         bne     build_loop
 build_w:
         ; REPL_W shares the word tail below.
         jsr     mc_rep_slot
-        ldx     mc_m_tmp
 build_raw_word:
         lda     mc_cap_lo,x
         jsr     mc_emit_byte
@@ -1550,14 +1530,11 @@ mc_append_span_fail:
         clc
         rts
 
-mc_rep_fetch:
+mc_rep_slot:
         jsr     mc_pat_fetch
         dec     mc_m_rep_left
-        rts
-
-mc_rep_slot:
-        jsr     mc_rep_fetch
         sta     mc_m_tmp
+        ldx     mc_m_tmp
         rts
 
 ; Append A to mc_new_ir, increment mc_m_new_len.
@@ -1584,9 +1561,11 @@ mc_apply_empty:
 mc_apply_rule:
         sec
         lda     mc_m_end
+        sta     mc_m_old_end
         sbc     mc_m_start
         tax
         lda     mc_m_end+1
+        sta     mc_m_old_end+1
         sbc     mc_m_start+1
         bne     apply_noop
         cpx     #32
@@ -1594,11 +1573,6 @@ mc_apply_rule:
         lda     mc_m_new_len
         cmp     #32
         bcs     apply_noop
-
-        lda     mc_m_end
-        sta     mc_m_old_end
-        lda     mc_m_end+1
-        sta     mc_m_old_end+1
 
         ; Carry is clear after the new-length check above.
         txa
@@ -1613,8 +1587,8 @@ mc_apply_rule:
         ; Move [old_end, tables_end) down by -mc_m_delta bytes.
         jsr     mc_get_move_ptr
         jsr     move_up
+        bne     apply_copy     ; move_up returns Z clear
 
-        jmp     apply_copy
 
 apply_grow:
         ; Reject growth that would reach or exceed the parser's memory top.
@@ -1739,29 +1713,26 @@ target_loop:
         beq     target_done
         ldy     #2
         lda     (tmp1),y
+        stx     mc_m_tmp            ; preserve label index across the call
         cmp     #$FE
         beq     target_next
         ldy     #0
         lda     (tmp1),y
-        sta     tmp2
         cmp     mc_m_old_end
         iny
         lda     (tmp1),y
-        sta     tmp2+1
+        tax
         sbc     mc_m_old_end+1
         bcc     target_next
-        ; X is the label index; preserve it across the AX arithmetic call.
-        stx     mc_m_tmp
-        lda     tmp2
-        ldx     tmp2+1
-        jsr     mc_add_delta
         dey
+        lda     (tmp1),y
+        jsr     mc_add_delta
         sta     (tmp1),y
         iny
         txa
         sta     (tmp1),y
-        ldx     mc_m_tmp
 target_next:
+        ldx     mc_m_tmp
         clc
         lda     tmp1
         adc     #3
