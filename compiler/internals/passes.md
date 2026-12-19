@@ -151,8 +151,8 @@ conversion turns that list into compact target and reference tables:
 
 - a target slot is `{IR offset low, IR offset high, kind}`;
 - a reference slot is `{patch offset low, patch offset high, label number}`;
-- kind 0 is a defined target and `$FE` marks an unused target; bit 7 is
-  temporarily used to mark referenced targets while removing unused labels.
+- kind 0 is a defined target and `$FE` marks an unused target; `mc_rebuild_refs`
+  sets bit 7 on referenced targets and `mc_remove_unused_labels` clears it.
 
 Local labels introduced by FOR/IF rewriting are added before the peephole
 pass.  The reference table is rebuilt from the IR after peephole, so moving or

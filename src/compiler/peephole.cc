@@ -811,24 +811,13 @@ static int dump_mc_rules_dsl(const std::string &outfile,
                             return 1;
                         }
                         if(r.mode == 'w')
-                        {
-                            replacement_bytes.push_back(206);
-                            replacement_bytes.push_back(it->second);
-                        }
+                            replacement_bytes.push_back(208 + it->second);
                         else if(r.mode == 'b')
-                        {
-                            replacement_bytes.push_back(207);
-                            replacement_bytes.push_back(it->second);
-                        }
+                            replacement_bytes.push_back(200 + it->second);
                         else if(slot_kind[r.value] == 'e')
-                        {
-                            replacement_bytes.push_back(209);
-                        }
+                            replacement_bytes.push_back(216);
                         else
-                        {
-                            replacement_bytes.push_back(208);
-                            replacement_bytes.push_back(it->second);
-                        }
+                            replacement_bytes.push_back(192 + it->second);
                         comment += " $" + r.value;
                         if(r.mode)
                             comment += std::string(":") + r.mode;
@@ -1244,24 +1233,13 @@ int dump_mc_peephole(const std::string &outfile, const syntax::sm_list &sl)
                             replacement_text << ':' << r.mode;
                         replacement_text << ' ';
                         if(r.mode == 'w')
-                        {
-                            replacement_bytes.push_back(206);
-                            replacement_bytes.push_back(slots[r.value]);
-                        }
+                            replacement_bytes.push_back(208 + slots[r.value]);
                         else if(r.mode == 'b')
-                        {
-                            replacement_bytes.push_back(207);
-                            replacement_bytes.push_back(slots[r.value]);
-                        }
+                            replacement_bytes.push_back(200 + slots[r.value]);
                         else if(slot_kind[r.value] == 'e')
-                        {
-                            replacement_bytes.push_back(209);
-                        }
+                            replacement_bytes.push_back(216);
                         else
-                        {
-                            replacement_bytes.push_back(208);
-                            replacement_bytes.push_back(slots[r.value]);
-                        }
+                            replacement_bytes.push_back(192 + slots[r.value]);
                     }
                     else
                     {

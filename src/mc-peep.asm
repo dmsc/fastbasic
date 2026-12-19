@@ -121,11 +121,9 @@ mc_ret_new =    mc_total_bytes+1
 mc_main_phase = mc_scan_target
 mc_phase =      mc_scan_target+1
 ; The label-conversion patch cursor is dead after parsing.  The span
-; terminator and pending flag are phase-disjoint, so they share its low byte;
-; the high byte holds the peephole group-changed flag.
+; terminator and pending flag are phase-disjoint, so they share its low byte.
 mc_m_span_term =    mc_patch
 mc_m_span_pending = mc_patch
-mc_group_changed =  mc_patch+1
 
 ; mc_ref_count is only initialized by mc_rebuild_refs after the peephole
 ; passes, so it can hold the current rule bucket's end pointer here.
@@ -186,18 +184,13 @@ phase_loop:
         bcs     peep_done
         stx     mc_phase
         jsr     mc_run_phase
-        ; Host do-while group: mc-pre, label-target, iochn, main.
+        ; Host do-while group: mc-pre, label-target, iochn, main.  Commits
+        ; in phases 2..5 accumulate in mc_phase_changed; rerun from phase 2
+        ; if any phase in the group changed the IR.
         ldx     mc_phase
-        cpx     #2
+        cpx     #5
         bne     :+
-        lda     #0
-        sta     mc_group_changed
-:       lda     mc_phase_changed
-        beq     :+
-        inc     mc_group_changed
-:       cpx     #5
-        bne     :+
-        lda     mc_group_changed
+        lda     mc_phase_changed
         beq     :+
         ldx     #1
 :       inx
@@ -208,12 +201,14 @@ peep_done:
 ; Run one phase (in X) to a fixed point.
 mc_run_phase:
         lda     #0
-        sta     mc_phase_changed
         sta     mc_state_color
         sta     mc_state_color_pending
         sta     mc_state_ioch
         sta     mc_state_ioch_pending
-        cpx     #5
+        cpx     #2
+        bne     :+
+        sta     mc_phase_changed
+:       cpx     #5
         bne     :+
         lda     #$80
 :
@@ -333,6 +328,10 @@ mc_rebuild_refs:
         lda     #0
         sta     mc_ref_count
         sta     mc_ref_count+1
+        lda     mc_ref_base
+        sta     move_source
+        lda     mc_ref_base+1
+        sta     move_source+1
         jsr     mc_walk_first
         jmp     rebuild_ref_loop
 rebuild_ref_token:
@@ -369,41 +368,32 @@ rebuild_ref_token:
         ldy     #0
         lda     (tmp1),y
         sta     tmp2
-        iny
-        lda     (tmp1),y
-        sta     tmp2+1
 
-        ; destination = ref_base + count * 3
-        lda     mc_ref_count
-        asl
-        sta     tmp1
-        lda     mc_ref_count+1
-        rol
-        sta     tmp1+1
-        clc
-        lda     tmp1
-        adc     mc_ref_count
-        sta     tmp1
-        lda     tmp1+1
-        adc     mc_ref_count+1
-        sta     tmp1+1
-        clc
-        lda     mc_ref_base
-        adc     tmp1
-        sta     tmp3
-        lda     mc_ref_base+1
-        adc     tmp1+1
-        sta     tmp3+1
-
-        dey
+        ; Store the reference record through the running destination pointer.
         lda     mc_ref_patch
-        sta     (tmp3),y
+        sta     (move_source),y
         iny
         lda     mc_ref_patch+1
-        sta     (tmp3),y
+        sta     (move_source),y
         iny
         lda     tmp2
-        sta     (tmp3),y
+        sta     (move_source),y
+
+        ; Mark the target as referenced while Y still points at the kind byte.
+        lda     tmp2
+        jsr     mc_label_target_ptr
+        lda     (tmp1),y
+        ora     #$80
+        sta     (tmp1),y
+
+        clc
+        lda     move_source
+        adc     #3
+        sta     move_source
+        lda     move_source+1
+        adc     #0
+        sta     move_source+1
+
         inc     mc_ref_count
         bne     rebuild_ref_next
         inc     mc_ref_count+1
@@ -423,40 +413,9 @@ rebuild_ref_done:
 ; valid.
 ;----------------------------------------------------------------------
 mc_remove_unused_labels:
-        ; Mark targets referenced by the rebuilt reference table.
-        lda     mc_ref_base
-        sta     move_source
-        lda     mc_ref_base+1
-        sta     move_source+1
-        lda     mc_ref_count
-        sta     tmp2
-        lda     mc_ref_count+1
-        sta     tmp2+1
+        ; Bit 7 marks targets referenced during mc_rebuild_refs.  Drop the
+        ; others and clear the bit.  Y=2 selects the kind byte.
         ldy     #2
-unused_ref_loop:
-        lda     tmp2
-        ora     tmp2+1
-        beq     unused_ref_done
-        lda     (move_source),y
-        jsr     mc_label_target_ptr
-        lda     (tmp1),y
-        ora     #$80
-        sta     (tmp1),y
-        clc
-        lda     move_source
-        adc     #3
-        sta     move_source
-        lda     move_source+1
-        adc     #0
-        sta     move_source+1
-        lda     tmp2
-        bne     :+
-        dec     tmp2+1
-:       dec     tmp2
-        bcc     unused_ref_loop ; C=0 if pointer did not overflow
-unused_ref_done:
-
-        ; Bit 7 marks referenced targets.  Drop the others and clear the bit.
         ldx     #0
 unused_drop_loop:
         cpx     label_count
@@ -1446,21 +1405,16 @@ build_loop:
         jsr     mc_emit_byte
         bne     build_loop
 build_special:
-        cmp     #206
-        beq     build_w
-        cmp     #207
-        beq     build_b
-        cmp     #208
-        beq     build_raw
-        cmp     #209
+        cmp     #216
         beq     mc_append_span
-        clc
-        rts
-build_b:
-        jsr     mc_rep_slot
-        bpl     build_single_byte ; capture slots are below 8
+        bcs     build_fail
+        cmp     #208
+        bcs     build_w
+        cmp     #200
+        bcs     build_b
 build_raw:
-        jsr     mc_rep_slot
+        and     #7
+        tax
         lda     mc_cap_kind,x
         cmp     #5
         beq     build_loop
@@ -1470,9 +1424,13 @@ build_single_byte:
         lda     mc_cap_lo,x
         jsr     mc_emit_byte
         bne     build_loop
+build_b:
+        and     #7
+        tax
+        bpl     build_single_byte  ; slots are below 8
 build_w:
-        ; REPL_W shares the word tail below.
-        jsr     mc_rep_slot
+        and     #7
+        tax
 build_raw_word:
         lda     mc_cap_lo,x
         jsr     mc_emit_byte
@@ -1481,6 +1439,9 @@ build_raw_word:
         bne     build_loop
 build_done:
         sec
+        rts
+build_fail:
+        clc
         rts
 ; Append the captured %e span to mc_new_ir and continue the replacement
 ; build.  Jumped to from build_raw with the span capture slot in X.
@@ -1528,13 +1489,6 @@ mc_append_span_done:
         jmp     build_loop
 mc_append_span_fail:
         clc
-        rts
-
-mc_rep_slot:
-        jsr     mc_pat_fetch
-        dec     mc_m_rep_left
-        sta     mc_m_tmp
-        ldx     mc_m_tmp
         rts
 
 ; Append A to mc_new_ir, increment mc_m_new_len.

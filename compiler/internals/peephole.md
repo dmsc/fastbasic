@@ -129,10 +129,10 @@ literals (`#n` in a rule), which are emitted as two raw bytes, low byte first.
 The capture opcodes are:
 
 ```text
-206  REPL_W    + slot   emit the captured 16-bit word
-207  REPL_B    + slot   emit the captured byte
-208  REPL_RAW  + slot   emit the captured item or bytes
-209  REPL_SPAN           emit the captured %e span
+192..199  REPL_RAW slot 0..7  emit the captured item or bytes
+200..207  REPL_B   slot 0..7  emit the captured byte
+208..215  REPL_W   slot 0..7  emit the captured 16-bit word
+216       REPL_SPAN            emit the captured %e span
 ```
 
 Rules with an action do not store replacement bytes.  The action handler

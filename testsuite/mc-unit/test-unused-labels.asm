@@ -34,11 +34,13 @@ mc_test_start:
         sta     test_targets+7
         lda     #$FE
         sta     test_targets+8
-        ; Label 3: referenced label, offset 20.
+        ; Label 3: referenced label, offset 20.  mc_rebuild_refs marks
+        ; referenced targets in the original kind byte with bit 7.
         lda     #20
         sta     test_targets+9
         lda     #0
         sta     test_targets+10
+        lda     #$80
         sta     test_targets+11
 
         ; One reference to label 3.
