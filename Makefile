@@ -453,7 +453,7 @@ MC_A5200_OBJS=$(MC_A5200_AS_SRC:src/%.asm=build/obj/a5200-mc/%.o)
 # Atari-hosted MC compiler front end objects
 MC_COMP_CORE_AS_SRC=\
     src/mc-start.asm\
-    src/fbcimc.asm\
+    src/mc-fbc.asm\
     src/parse.asm\
     src/actions.asm\
     src/errors.asm\
@@ -466,12 +466,12 @@ MC_COMP_CORE_AS_SRC=\
     src/mc-for.asm\
     src/mc-labels.asm\
     src/mc-state.asm\
-    src/mc-memory.asm
+    src/mc-memory.asm\
+    src/mc-data.asm\
+    src/mc-layout.asm
 MC_COMP_XEX_AS_SRC=\
     src/mc-emit.asm\
     src/mc-gen.asm\
-    src/mc-data.asm\
-    src/mc-layout.asm\
     src/mc-xex.asm
 MC_COMP_CORE_OBJS=$(MC_COMP_CORE_AS_SRC:src/%.asm=build/obj/mc-comp/%.o)
 MC_COMP_XEX_OBJS=$(MC_COMP_XEX_AS_SRC:src/%.asm=build/obj/mc-comp/%.o)
@@ -479,18 +479,18 @@ MC_COMP_OBJS=$(MC_COMP_CORE_OBJS) $(MC_COMP_XEX_OBJS)
 MC_COMP_FP_CORE_OBJS=$(MC_COMP_CORE_AS_SRC:src/%.asm=build/obj/mc-comp-fp/%.o)
 MC_COMP_FP_XEX_OBJS=$(MC_COMP_XEX_AS_SRC:src/%.asm=build/obj/mc-comp-fp/%.o)
 MC_COMP_FP_OBJS=$(MC_COMP_FP_CORE_OBJS) $(MC_COMP_FP_XEX_OBJS)
-MC_COMP_DUMP_OBJS=$(MC_COMP_CORE_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-dump.o)
-MC_COMP_DUMPFULL_OBJS=$(MC_COMP_CORE_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-dumpfull.o)
-MC_COMP_PARSE_OBJS=$(MC_COMP_CORE_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-parse.o)
-MC_COMP_ZEROCODE_OBJS=$(MC_COMP_CORE_OBJS:build/obj/mc-comp/fbcimc.o=build/obj/mc-comp/fbcimc-zerocode.o) $(MC_COMP_XEX_OBJS)
-MC_COMP_FP_ZEROCODE_OBJS=$(MC_COMP_FP_CORE_OBJS:build/obj/mc-comp-fp/fbcimc.o=build/obj/mc-comp-fp/fbcimc-zerocode.o) $(MC_COMP_FP_XEX_OBJS)
+MC_COMP_DUMP_OBJS=$(MC_COMP_CORE_OBJS:build/obj/mc-comp/mc-fbc.o=build/obj/mc-comp/mc-stream-dump.o)
+MC_COMP_DUMPFULL_OBJS=$(MC_COMP_CORE_OBJS:build/obj/mc-comp/mc-fbc.o=build/obj/mc-comp/mc-stream-dumpfull.o)
+MC_COMP_PARSE_OBJS=$(MC_COMP_CORE_OBJS:build/obj/mc-comp/mc-fbc.o=build/obj/mc-comp/mc-stream-parse.o) build/obj/mc-comp/mc-debug-stub.o
+MC_COMP_ZEROCODE_OBJS=$(MC_COMP_CORE_OBJS:build/obj/mc-comp/mc-fbc.o=build/obj/mc-comp/mc-fbc-zerocode.o) $(MC_COMP_XEX_OBJS)
+MC_COMP_FP_ZEROCODE_OBJS=$(MC_COMP_FP_CORE_OBJS:build/obj/mc-comp-fp/mc-fbc.o=build/obj/mc-comp-fp/mc-fbc-zerocode.o) $(MC_COMP_FP_XEX_OBJS)
 MC_DEBUG_AS_SRC=\
     src/mc-debug.asm\
-    src/mc-dumpir.asm\
-    src/mc-dumptables.asm\
-    src/mc-dumpwalk.asm
-MC_DEBUG_DUMP_OBJS=$(MC_DEBUG_AS_SRC:src/%.asm=build/obj/mc-debug-dump/%.o)
-MC_DEBUG_DUMPFULL_OBJS=$(MC_DEBUG_AS_SRC:src/%.asm=build/obj/mc-debug-dumpfull/%.o)
+    src/mc-dumpir.asm
+MC_DEBUG_DUMP_OBJS=$(MC_DEBUG_AS_SRC:src/%.asm=build/obj/mc-debug-dump/%.o) \
+    build/obj/mc-debug-dump/mc-dumpops-stub.o
+MC_DEBUG_DUMPFULL_OBJS=$(MC_DEBUG_AS_SRC:src/%.asm=build/obj/mc-debug-dumpfull/%.o) \
+    build/obj/mc-debug-dumpfull/mc-dumpops.o
 MC_TOKEN_OBJS=build/gen/atari-int/mc-tokens.o
 MC_FP_TOKEN_OBJS=build/gen/atari-fp/mc-tokens.o
 MC_TOKEN_DEFS=build/gen/atari-int/mc-tokens.def

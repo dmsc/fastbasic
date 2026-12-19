@@ -54,9 +54,9 @@ Steps 1 to 9 are the `peephole` object plus the constant propagation before
 it; steps 10 and 11 are separate whole-program passes.  The `-n` option
 implies `-bc`, so none of this runs with the optimizer disabled.
 
-The native compiler in `src/mc-passes.inc` and `src/fbcimc.asm` runs:
+The native compiler in `src/mc-passes.inc` and `src/mc-fbc.asm` runs:
 
-1. `mc_reloc_copy` (XEX output only)
+1. `mc_reloc_copy`
 2. `mc_convert_labels`
 3. `mc_add_local_labels`
 4. `mc_sort_label_order`
@@ -76,9 +76,10 @@ The native compiler in `src/mc-passes.inc` and `src/fbcimc.asm` runs:
 18. `mc_gen_code` (pass 2)
 19. `mc_write_xex`
 
-The data steps 5-8 run only for XEX output.  Steps 9, 11 and 12 are built only
-when `MC_RUN_PASSES` is defined; the `fbcimc-dump` tool build leaves them
-out.  Unlike the host, the native compiler does not remove unused labels
+The data steps are part of the shared pass pipeline, so the streaming parse
+and dump tools run them too.  Steps 9, 11 and 12 are built only when
+`MC_RUN_PASSES` is defined; the `fbcimc-dump` tool build leaves them out.
+Unlike the host, the native compiler does not remove unused labels
 inside the peephole loop: `mc_peep_run` repeats the `mc-pre`, `label-target`,
 `iochn` and `main` phases until they stop changing, and unused labels are
 removed once, after the FOR rewrite.  DATA is extracted before the FOR

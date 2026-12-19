@@ -4,7 +4,6 @@
 ; Expands each IR token through the generated token table/actions, emits
 ; program code, and computes the final variable heap page.
 
-.ifdef MC_WRITE_XEX
 .include "mc-defs.inc"
 .include "mc-walker.inc"
 
@@ -22,7 +21,6 @@
         .importzp       tmp1, tmp2, move_source, move_dest, mc_parser_zp
         .import         mc_emit_code, mc_emit_code_2, mc_emit_template
         .import         mc_label_code_ptr
-        .import         mc_err_too_large
         .import         mc_data_base
 
         .export         mc_gen_code, mc_finish_layout, mc_gen_cstring
@@ -289,5 +287,3 @@ mc_finish_layout:
         beq     :+
         inc     mc_heap_page
 :       rts
-
-.endif

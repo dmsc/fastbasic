@@ -75,10 +75,8 @@ mc_reloc_copy:
 ; Returns carry set when the converted tables do not fit in memory.
 ;----------------------------------------------------------------------
 mc_convert_labels:
-.ifndef MC_WRITE_XEX
         lda     label_count
         sta     mc_global_labels
-.endif
         ; IR end = prog_ptr + opos
         clc
         lda     prog_ptr

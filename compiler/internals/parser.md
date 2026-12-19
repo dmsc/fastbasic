@@ -112,6 +112,6 @@ scratch area and issues one CIO `GETREC` request on IOCB #1 per source line.
 error 137 without an EOL so the normal parser reports "line too long".  A
 final unterminated line returned with EOF (136) gets an EOL appended here.  A
 non-EOF read error sets `mc_io_error`, which shares the walker token byte
-while parsing.  The file front end (`fbcimc.asm`) opens the source file on
-IOCB #1, and the streaming front end (`fbcimc-stream.asm`, used by the parse
+while parsing.  The file front end (`mc-fbc.asm`) opens the source file on
+IOCB #1, and the streaming front end (`mc-stream.asm`, used by the parse
 and dump tools) opens `E:` on IOCB #1.

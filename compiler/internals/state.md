@@ -23,8 +23,9 @@ The phase codes below are used in the lifetime tables.  A range such as
 | `G` | Code generation | `mc_gen_code` (both passes), `mc_finish_layout` |
 | `X` | XEX output | `mc_write_xex` |
 
-`R`, `D`, `T`, `G`, and `X` are part of the native XEX path.  `B` and the
-whole native pipeline are Atari-hosted-compiler specific.
+`R`, `D`, `T`, `G`, and `X` are part of the native XEX path; `R` and `D`
+also run in the streaming parse/dump tools.  `B` and the whole native
+pipeline are Atari-hosted-compiler specific.
 
 The live ranges are conservative: a range also covers helpers that use a
 pointer indirectly.  When in doubt, check the routines listed in the phase
@@ -91,7 +92,7 @@ Only state whose lifetime starts after the parse is safe there.
 | `mc_err_kind` | MCZP | `D..G` | Data-extraction and code-generation errors. |
 | `mc_parser_zp` as CSTRING start | IDEZP | `T..G` | Start of the extracted CSTRING area; parser/peephole state is dead after the passes. |
 | `mc_str_addr` | `MCZP_EXT2` | `T..G` | Current CSTRING offset. |
-| `mc_global_labels` | BSS | `L` | Parse/dump builds only. |
+| `mc_global_labels` | BSS | `L` | Saved by label conversion for the stream report. |
 
 ## Analysis-pass state
 

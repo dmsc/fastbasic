@@ -177,11 +177,7 @@ mc_m_delta:     .res    1
 mc_peep_run:
         ldx     #0
 phase_loop:
-.ifdef MC_PEEP_PHASE_LIMIT
-        cpx     #MC_PEEP_PHASE_LIMIT
-.else
         cpx     #mc_phase_count
-.endif
         bcs     peep_done
         stx     mc_phase
         jsr     mc_run_phase

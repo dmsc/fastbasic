@@ -17,7 +17,7 @@
 ; 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 ;
 
-; fbcimc.asm: file-interface MC compiler front end
+; mc-fbc.asm: file-interface MC compiler front end
 ; ------------------------------------------------
 ;
 ; Reads a BASIC source filename and writes the generated XEX.  The common
@@ -31,7 +31,6 @@
         .include        "atari.inc"
         .segment        "MCGEN"
         .include        "mc-defs.inc"
-.ifdef MC_WRITE_XEX
         .import         bytecode_start, __HEAP_RUN__
         .import         __MCTPL_RUN__, __MCTPL_SIZE__
         .import         __MCGEN_RUN__, __MCGEN_SIZE__
@@ -45,7 +44,6 @@
 .assert __HEAP_RUN__ >= __BSS_RUN__ + __BSS_SIZE__, lderror, "HEAP overlaps BSS"
 .assert <__HEAP_RUN__ = 0, lderror, "IR heap must be page aligned"
 .assert <MC_LABEL_SIZE = 0, lderror, "label scratch must be page aligned"
-.endif
 
         .include        "mc-next-line.inc"
 
@@ -110,6 +108,34 @@ mc_data_error:
         jmp     error_msg
 
         .include        "mc-errors.inc"
+
+.ifdef MC_DEBUG_ZERO_CODE
+        .importzp       tmp1
+; Poison the CODE staging segment with BRK after all analysis.  Debug builds
+; only: any call into a CODE routine during generation stops at a zero opcode.
+; mc_gen_code reinitializes the label and fix overlays after this returns.
+mc_debug_zero_code:
+        lda     #<__CODE_RUN__
+        sta     tmp1
+        lda     #>__CODE_RUN__
+        sta     tmp1+1
+        ldy     #0
+zero_code_loop:
+        lda     #0
+        sta     (tmp1),y
+        inc     tmp1
+        bne     :+
+        inc     tmp1+1
+:       lda     tmp1+1
+        cmp     #>(__CODE_RUN__ + __CODE_SIZE__)
+        bcc     zero_code_loop
+        bne     zero_code_done
+        lda     tmp1
+        cmp     #<(__CODE_RUN__ + __CODE_SIZE__)
+        bcc     zero_code_loop
+zero_code_done:
+        rts
+.endif
 
 ; Error kind to message pointer (kinds 1..3).
 err_tab_lo:

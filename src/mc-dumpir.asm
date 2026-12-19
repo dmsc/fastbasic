@@ -20,20 +20,11 @@
 ; MC IR dump routines.  Linked only into explicit dump compiler variants.
 
         .import         putc
-        .importzp       move_source
-        .import         dbg_print_hex8
-        .import         mc_dump_i, mc_dump_size, mc_dump_lab
+        .import         dbg_print_hex8, mc_dump_operands
         .include        "mc-walker.inc"
-.ifdef MC_DUMP_IR
-        .import         mc_tok_class_get, mc_lay_size, mc_lay_label
-.endif
-.ifdef MC_LABEL_DEBUG
-        .import         __HEAP_RUN__
-.endif
 
         .segment "MCGEN"
 
-.ifdef MC_DUMP_IR
 ; Compact post-optimization item stream for the conformance harness.
 mc_dump_items:
         jsr     mc_walk_first
@@ -52,9 +43,7 @@ dump_item_token:
         jsr     putc
         lda     mc_w_tok
         jsr     dbg_print_hex8
-.ifdef MC_DUMP_OPERANDS
         jsr     mc_dump_operands
-.endif
         lda     #' '
         jsr     putc
 dump_item_next:
@@ -64,99 +53,5 @@ dump_item_done:
         lda     #$9B
         jmp     putc
 .export mc_dump_items
-
-.ifdef MC_DUMP_OPERANDS
-; Print the current token's operands as :XX, with :L for label operands.
-mc_dump_operands:
-        lda     mc_w_ptr
-        sta     move_source
-        lda     mc_w_ptr+1
-        sta     move_source+1
-        ldx     mc_w_tok
-        jsr     mc_tok_class_get
-        lda     mc_lay_size,y
-        cmp     #$FF
-        beq     dump_ops_string
-        cmp     #$FE
-        beq     dump_ops_data
-        sbc     #0
-        sta     mc_dump_size
-        lda     mc_lay_label,y
-        sta     mc_dump_lab
-        lda     #0
-        sta     mc_dump_i
-dump_ops_loop:
-        lda     mc_dump_i
-        cmp     mc_dump_size
-        beq     dump_ops_done
-        cmp     mc_dump_lab
-        bne     dump_ops_byte
-        lda     #':'
-        jsr     putc
-        lda     #'L'
-        jsr     putc
-        lda     mc_dump_i
-        clc
-        adc     #2
-        sta     mc_dump_i
-        jmp     dump_ops_loop
-dump_ops_byte:
-        lda     #':'
-        jsr     putc
-        ldy     mc_dump_i
-        iny
-        lda     (move_source),y
-        jsr     dbg_print_hex8
-        inc     mc_dump_i
-        jmp     dump_ops_loop
-dump_ops_string:
-        lda     #':'
-        jsr     putc
-        ldy     #1
-        lda     (move_source),y
-        sta     mc_dump_size
-        jsr     dbg_print_hex8
-        lda     #2
-        sta     mc_dump_i
-dump_ops_str_loop:
-        lda     mc_dump_size
-        beq     dump_ops_done
-        lda     #':'
-        jsr     putc
-        ldy     mc_dump_i
-        lda     (move_source),y
-        jsr     dbg_print_hex8
-        inc     mc_dump_i
-        dec     mc_dump_size
-        jmp     dump_ops_str_loop
-dump_ops_data:
-        lda     #':'
-        jsr     putc
-        lda     #'?'
-        jmp     putc
-dump_ops_done:
-        rts
-.endif
-.endif
-
-.ifdef MC_LABEL_DEBUG
-mc_dump_ir:
-        lda     #<__HEAP_RUN__
-        sta     move_source
-        lda     #>__HEAP_RUN__
-        sta     move_source+1
-        ldy     #0
-:       lda     (move_source),y
-        jsr     dbg_print_hex8
-        lda     #' '
-        jsr     putc
-        iny
-        cpy     #$60
-        bne     :-
-        lda     #$9B
-        jsr     putc
-        rts
-.export mc_dump_ir
-.endif
 
 ; vi:syntax=asm_ca65

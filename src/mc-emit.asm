@@ -5,7 +5,6 @@
 ; and implements the operand replacement callbacks used by the generated
 ; template tables.
 
-.ifdef MC_WRITE_XEX
 .include "mc-defs.inc"
 .include "mc-walker.inc"
 
@@ -34,7 +33,7 @@
         .import         mc_add_fix
         .importzp       mc_label_code
         .importzp       mc_heap_page
-        .export         mc_err_too_large
+        .import         mc_err_too_large
 
         .segment "MCGEN"
 
@@ -58,9 +57,7 @@ mc_emit_store:
         inc     mc_code_ptr+1
 :       rts
 mc_emit_full:
-mc_err_too_large:
-        lda     #MC_ERR_TOO_LARGE
-        sta     mc_err_kind
+        jmp     mc_err_too_large
 mc_emit_full_done:
         rts
 
@@ -213,5 +210,3 @@ mc_emit_var_hi:
         lda     mc_heap_page
         adc     #0
         jmp     mc_emit_code
-
-.endif

@@ -5,7 +5,6 @@
 ; then just after the extracted DATA for the passes, and finally back to the
 ; top for CSTRING extraction and code generation.
 
-.ifdef MC_WRITE_XEX
 .include "mc-defs.inc"
 
         .import         mc_num_reloc_labels
@@ -225,5 +224,3 @@ mc_move_ir_to_top_final:
 mc_ir_no_room:
         sec
         rts
-
-.endif

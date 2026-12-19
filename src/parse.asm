@@ -56,7 +56,7 @@
         .importzp       ERR_PARSE, ERR_NO_ELOOP, ERR_LABEL, ERR_TOO_LONG
 
 .ifdef FB_MC
-        ; Streaming source reader (fbcimc-stream.asm)
+        ; Streaming source reader (mc-stream.asm)
         .import         mc_next_line
 .endif
 

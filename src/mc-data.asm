@@ -5,7 +5,6 @@
 ; the IR keeps code markers.  mc_patch_data resolves the recorded DATA address
 ; words once the final output layout is known.
 
-.ifdef MC_WRITE_XEX
 .include "mc-defs.inc"
 .include "mc-walker.inc"
 
@@ -257,5 +256,3 @@ patch_next:
         bne     patch_loop
 patch_done:
         rts
-
-.endif

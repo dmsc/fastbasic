@@ -6,6 +6,9 @@
 ; order: mc_ir_end, mc_ref_base, mc_label_order_base, mc_tables_end,
 ; mc_w_ir_len.
 
+        .include        "mc-defs.inc"
+
+        .export         mc_err_too_large
         .export         mc_num_reloc_labels
         .export         mc_reloc_base
         .export         mc_reloc_old_top
@@ -35,9 +38,7 @@ mc_reloc_old_top: .res 2
 ; Saved start of the parser label-address table.  parse_eof advances
 ; laddr_buf to the end of the table, so the reader saves the start at EOF.
 mc_laddr_start: .res    2
-.ifndef MC_WRITE_XEX
 mc_global_labels: .res 1
-.endif
 ; Code generation state is defined by the codegen modules, so parse-only
 ; builds do not reserve it.
 
@@ -77,3 +78,9 @@ mc_label_order_count: .res 1
 mc_code_ptr = saddr
 ; DATA length is live only after label conversion, when mem_end is dead.
 mc_data_len = mem_end
+
+        .segment "MCGEN"
+mc_err_too_large:
+        lda     #MC_ERR_TOO_LARGE
+        sta     mc_err_kind
+        rts

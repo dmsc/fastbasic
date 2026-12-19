@@ -17,7 +17,7 @@
 ; 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 ;
 
-; fbcimc-stream.asm: streaming MC compiler front end
+; mc-stream.asm: streaming MC compiler front end
 ; ---------------------------------------------------
 ;
 ; Used by the parse and dump tools.  Source is read from E: on IOCB #1 and the
@@ -27,14 +27,10 @@
         .export         mc_compiler_start
 
         .import         parser_start, EXE_PRINT_STR
-        .import         mc_global_labels
-        .import         __HEAP_RUN__
-        .importzp       mc_ir_end, mc_ref_count
+        .import         mc_global_labels, mc_debug_after_passes
+        .importzp       mc_ir_end, mc_ir_page, mc_ref_count
         .importzp       opos, var_count, label_count
         .importzp       tmp1, tmp2
-.ifdef MC_DEBUG
-        .import         mc_debug_after_passes
-.endif
         .include        "atari.inc"
         .segment        "MCGEN"
         .include        "mc-next-line.inc"
@@ -66,13 +62,16 @@ mc_compiler_start:
         jmp     mc_io_error_msg
 :
         .include        "mc-passes.inc"
-
-.ifdef MC_DEBUG
+        jmp     mc_passes_done
+mc_data_error:
+        lda     #<err_too_large_msg
+        ldx     #>err_too_large_msg
+        jmp     error_msg
+mc_passes_done:
         jsr     mc_debug_after_passes
         bcc     debug_after_passes
         jmp     mc_exit
 debug_after_passes:
-.endif
 
         ; Success: report the parser state for the conformance harness.
         lda     #<ok_msg
@@ -87,7 +86,7 @@ debug_after_passes:
         sta     tmp1
         lda     mc_ir_end+1
         sec
-        sbc     #>__HEAP_RUN__
+        sbc     mc_ir_page
         sta     tmp2
         lda     tmp1
         ldx     tmp2
@@ -130,4 +129,5 @@ mc_io_error_msg:
         bne     error_msg
 
 err_io_msg:    .byte 10, "I/O error", $9B
+err_too_large_msg: .byte 18, "program too large", $9B
 e_device:      .byte "E:", $9B

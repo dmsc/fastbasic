@@ -4,7 +4,6 @@
 ; The runtime image is written first, followed by the contiguous
 ; DATA/CSTRING/generated-code block, then the small interpreter chunk at $0080.
 
-.ifdef MC_WRITE_XEX
 .include "mc-defs.inc"
 
         .importzp       mc_code_ptr, mc_data_len
@@ -104,5 +103,3 @@ xex_len_lo:
 xex_len_hi:
         .byte >__INTERP_SIZE__, 0, 0
         .byte >(MC_FINAL_DATA - __RUNTIME_LOAD__), 0
-
-.endif
