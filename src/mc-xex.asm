@@ -7,43 +7,30 @@
 .ifdef MC_WRITE_XEX
 .include "mc-defs.inc"
 
-        .importzp       mc_code_ptr
+        .importzp       mc_code_ptr, mc_data_len
+        .importzp       IOERROR
 
-        .import         putc
-        .import         EXE_PRINT_STR
         .importzp       var_count
-        .importzp       move_source
         .import         compiled_var_page, compiled_num_vars
         .import         compiled_entry_lo, compiled_entry_hi
         .import         __RUNTIME_LOAD__, __INTERP_RUN__, __INTERP_SIZE__
-        .import         __CODE_RUN__, __CODE_SIZE__
         .import         mc_open_output, mc_close_output
-        .importzp       tmp1, tmp2, tmp3
         .importzp       mc_heap_page
-        .import         mc_code_base
 
         .export         mc_write_xex
 
-; XEX writer chunk counter.
-mc_xex_end = tmp1
-
+        .include "atari.inc"
         .segment "MCGEN"
 
         .assert __RUNTIME_LOAD__ = $2000, error, "MC runtime must start at $2000"
         .assert MC_FINAL_DATA <= bytecode_start, error, "MC runtime data overlaps code"
 
-; AX -> four-byte start/end address pair.
-xex_write_header:
-        ldy     #3
-        sta     tmp1
-        stx     tmp1+1
-:       lda     (tmp1),y
-        jsr     putc
-        dey
-        bpl     :-
-        rts
+; Main and interpreter chunk headers.  DATA is part of the main chunk.
+xex_main_header:   .word $FFFF, __RUNTIME_LOAD__, 0
+xex_interp_header: .word __INTERP_RUN__, __INTERP_RUN__ + __INTERP_SIZE__ - 1
 
-; Write the runtime chunk and the generated code chunk.
+; Write the runtime chunk and the generated code chunk through one bulk CIOV
+; PUTCHR per XEX chunk.
 mc_write_xex:
         jsr     mc_open_output
 
@@ -53,80 +40,69 @@ mc_write_xex:
         sta     compiled_var_page
         lda     var_count
         sta     compiled_num_vars
-        lda     mc_code_base
+        clc
+        lda     mc_data_len
+        adc     #<MC_FINAL_DATA
         sta     compiled_entry_lo
-        lda     mc_code_base+1
+        lda     mc_data_len+1
+        adc     #>MC_FINAL_DATA
         sta     compiled_entry_hi
 
         ; Main chunk: runtime followed by the contiguous output buffer.  The
         ; output buffer is staged at CODE but loads at MC_FINAL_DATA.
-        lda     #<xex_main_header
-        ldx     #>xex_main_header
-        jsr     xex_write_header
-
         clc
         lda     mc_code_ptr
         adc     #<(MC_FINAL_DATA-bytecode_start-1)
-        php
-        jsr     putc
-        plp
+        sta     xex_main_header+4
         lda     mc_code_ptr+1
         adc     #>(MC_FINAL_DATA-bytecode_start-1)
-        jsr     putc
+        sta     xex_main_header+5
 
-        ; Runtime image, including its DATA segment.
-        lda     #>__RUNTIME_LOAD__
-        sta     move_source+1
-        ldy     #<__RUNTIME_LOAD__
-        ldx     #<MC_FINAL_DATA
-        lda     #>MC_FINAL_DATA
-        jsr     xex_write_bytes
-
-        ; DATA, CSTRINGs and generated code in one block.
-        lda     #>bytecode_start
-        sta     move_source+1
-        ldy     #<bytecode_start
-        ldx     mc_code_ptr
+        ; DATA, CSTRINGs and generated code in one block: patch its length.
+        sec
+        lda     mc_code_ptr
+        sbc     #<bytecode_start
+        sta     xex_len_lo+2
         lda     mc_code_ptr+1
-        jsr     xex_write_bytes
+        sbc     #>bytecode_start
+        sta     xex_len_hi+2
 
-        ; Interpreter chunk at $0080.
-        lda     #<xex_interp_header
-        ldx     #>xex_interp_header
-        jsr     xex_write_header
-        ldy     #0
-xex_interp_loop:
-        lda     __INTERP_RUN__,y
-        jsr     putc
-        iny
-        cpy     #<__INTERP_SIZE__
-        bne     xex_interp_loop
-
-xex_done:
+        ; mc_open_output leaves X=$10 for IOCB #1; CIOV preserves it and
+        ; returns the write status in Y.
+        lda     #PUTCHR
+        sta     ICCOM+$10
+        ldy     #5
+xex_chunk_loop:
+        tya
+        pha
+        lda     xex_start_lo-1,y
+        sta     ICBAL+$10
+        lda     xex_start_hi-1,y
+        sta     ICBAH+$10
+        lda     xex_len_lo-1,y
+        sta     ICBLL+$10
+        lda     xex_len_hi-1,y
+        sta     ICBLH+$10
+        jsr     CIOV
+        sty     IOERROR
+        pla
+        tay
+        dey
+        bne     xex_chunk_loop
         jmp     mc_close_output
 
-; Copy from move_source to mc_xex_end.  Y stays zero; putc preserves Y.
-xex_write_bytes:
-        stx     mc_xex_end
-        sta     mc_xex_end+1
-        lda     #0
-        sta     move_source
-xex_bytes_loop:
-        lda     (move_source),y
-        jsr     putc
-        iny
-        bne     :+
-        inc     move_source+1
-:       cpy     mc_xex_end
-        bne     xex_bytes_loop
-        lda     move_source+1
-        cmp     mc_xex_end+1
-        bne     xex_bytes_loop
-        rts
-
-; Main and interpreter chunk headers.  DATA is part of the main chunk.
-; This bytes are reversed to simplify writing
-xex_main_header:   .dbyt __RUNTIME_LOAD__, $FFFF
-xex_interp_header: .dbyt __INTERP_RUN__ + __INTERP_SIZE__ - 1, __INTERP_RUN__
+; Chunk descriptors in reverse write order, Y counts down from 5.
+xex_start_lo:
+        .byte <__INTERP_RUN__, <xex_interp_header, <bytecode_start
+        .byte <__RUNTIME_LOAD__, <xex_main_header
+xex_start_hi:
+        .byte >__INTERP_RUN__, >xex_interp_header, >bytecode_start
+        .byte >__RUNTIME_LOAD__, >xex_main_header
+xex_len_lo:
+        .byte <__INTERP_SIZE__, 4, 0
+        .byte <(MC_FINAL_DATA - __RUNTIME_LOAD__), 6
+xex_len_hi:
+        .byte >__INTERP_SIZE__, 0, 0
+        .byte >(MC_FINAL_DATA - __RUNTIME_LOAD__), 0
 
 .endif

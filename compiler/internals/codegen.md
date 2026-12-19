@@ -187,6 +187,11 @@ into the runtime image before writing the file.
 2. a small interpreter chunk at `$0080`;
 3. the normal XEX chunk headers and end marker.
 
+Each chunk is submitted in one `PUTCHR` CIOV call.  A small descriptor table
+holds each chunk's start address and length; the generated code length is
+patched before writing, and the last write status is stored in `IOERROR` so
+`mc_close_output` can still report write errors.
+
 The generated program does not contain the bytecode interpreter loop; the
 small `$0080` chunk only holds the shared zero-page runtime support.
 

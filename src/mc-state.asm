@@ -70,7 +70,7 @@ mc_err_kind:    .res    1
 mc_final_pass:  .res    1
 mc_label_order_count: .res 1
 
-; mc_code_ptr is the staging pointer; mc_code_base is defined by mc-gen.
+; mc_code_ptr is the staging pointer.
         .importzp       saddr, mem_end
 mc_code_ptr = saddr
 ; DATA length is live only after label conversion, when mem_end is dead.

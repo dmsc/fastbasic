@@ -144,13 +144,12 @@ mc_open_iocb:
 
 mc_close_output:
         lda     IOERROR
-        sta     mc_io_error
+        pha
         lda     #1
         jsr     EXE_CLOSE
         stx     IOCHN              ; EXE_CLOSE returns X=0
-        lda     mc_io_error
-        bmi     mf_io_error_jmp
-        lda     IOERROR
+        pla
+        ora     IOERROR
         bmi     mf_io_error_jmp
         rts
 mf_io_error_jmp:

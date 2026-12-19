@@ -30,12 +30,10 @@
         .export         mc_gen_float
 .endif
         .export         mc_gen_usr_addr, mc_gen_usr_call, mc_add_fix
-        .export         mc_code_base
         .import         mc_cstr_start
         .importzp       mc_str_addr
 
         .segment "BSS"
-mc_code_base:   .res    2
 mc_usr_fix_lo:  .res    1
 mc_usr_fix_hi:  .res    1
         .segment "MCGEN"
@@ -48,13 +46,6 @@ mc_gen_code:
         lda     #>bytecode_start
         adc     mc_data_len+1
         sta     mc_code_ptr+1
-        clc
-        lda     #<MC_FINAL_DATA
-        adc     mc_data_len
-        sta     mc_code_base
-        lda     #>MC_FINAL_DATA
-        adc     mc_data_len+1
-        sta     mc_code_base+1
         lda     #0
         sta     mc_err_kind
         sta     mc_usr_depth

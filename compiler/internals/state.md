@@ -124,12 +124,10 @@ Only state whose lifetime starts after the parse is safe there.
 | State | Storage | Live | Notes |
 |:--|:--|:--|:--|
 | Walker state `mc_w_*` | MCZP | `D..G` | Token stream position and current item. |
-| `mc_data_len` (`mem_end`) | RTZP tail | `D..G` | DATA/CSTRING staging length; reinitialized in `D`. |
+| `mc_data_len` (`mem_end`) | RTZP tail | `D..G`, `X` | DATA/CSTRING staging length; reinitialized in `D`; also gives the generated code load address. |
 | `mc_code_ptr` (`saddr`) | RTZP | `G`, `X` | Staging output pointer. |
-| `mc_code_base` | `mc-gen` BSS | `G`, `X` | Final load address of generated code. |
 | `mc_usr_fix_lo/hi` | `mc-gen` BSS | `G` | USR continuation fixup. |
 | `mc_final_pass` | MCZP | `G` | Selects first or final generation pass. |
-| `mc_xex_end` (`tmp1`) | RTZP | `X` | XEX chunk counter. |
 
 ## Overlaid locations
 
