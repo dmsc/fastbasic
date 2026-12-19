@@ -50,12 +50,8 @@ mc_compiler_start:
         php
         lda     #1
         jsr     EXE_CLOSE
-        lda     #0
-        sta     mc_input_iocb
         plp
-        bcc     :+
-        jmp     mc_error
-:
+        bcs     mc_error
         lda     mc_io_error
         beq     :+
         jmp     mc_file_error
@@ -87,20 +83,17 @@ mc_compiler_start:
 
 mc_data_error:
         ldy     mc_err_kind
-        lda     err_tab_lo,y
-        ldx     err_tab_hi,y
-        bne     error_msg
-
-; Error kind to message pointer.  All messages live in CODE, so the high
-; byte is non-zero and the BNE above is unconditional.
-err_tab_lo:
-        .byte   <xex_internal, <xex_internal, <xex_internal
-        .byte   <xex_too_large, <xex_internal, <xex_internal, <xex_nested_usr
-err_tab_hi:
-        .byte   >xex_internal, >xex_internal, >xex_internal
-        .byte   >xex_too_large, >xex_internal, >xex_internal, >xex_nested_usr
+        lda     err_tab_lo-1,y
+        ldx     err_tab_hi-1,y
+        jmp     error_msg
 
         .include        "mc-errors.inc"
+
+; Error kind to message pointer (kinds 1..3).
+err_tab_lo:
+        .byte   <xex_internal, <xex_too_large, <xex_nested_usr
+err_tab_hi:
+        .byte   >xex_internal, >xex_too_large, >xex_nested_usr
 
 ; Code-generation error messages in runtime counted-string format.
 xex_internal:  .byte 15, "internal error", $9B
@@ -122,10 +115,7 @@ mc_open_output:
         jsr     mc_get_filename
         ldy     #OPNOT
         jsr     mc_open_iocb
-        lda     #$10
-        sta     IOCHN
-        lda     #0
-        sta     IOERROR
+        stx     IOCHN              ; mc_open_iocb leaves X=$10
         rts
 
 mc_open_input:
@@ -149,10 +139,7 @@ mc_open_iocb:
         lda     #OPEN
         sta     ICCOM,x
         jsr     CIOV
-        cpy     #1
-        bne     mf_io_error_jmp
-        lda     #$10
-        sta     mc_input_iocb
+        bmi     mf_io_error_jmp
         rts
 
 mc_close_output:
@@ -160,17 +147,14 @@ mc_close_output:
         sta     mc_io_error
         lda     #1
         jsr     EXE_CLOSE
-        lda     #0
-        sta     IOCHN
-        ldx     mc_io_error
-        dex
-        bne     mf_io_error_jmp
-        ldx     IOERROR
-        dex
-        beq     :+
+        stx     IOCHN              ; EXE_CLOSE returns X=0
+        lda     mc_io_error
+        bmi     mf_io_error_jmp
+        lda     IOERROR
+        bmi     mf_io_error_jmp
+        rts
 mf_io_error_jmp:
         jmp     mc_file_error
-:       rts
 
 ; Print a counted prompt in AX and obtain one filename.  Sparta CRNAME
 ; returns an EOL-terminated name; console input uses EXE_INPUT_STR's counted
@@ -227,9 +211,8 @@ mf_console:
         lda     #' '
         jsr     putc
         jsr     EXE_INPUT_STR
-        ldy     IOERROR
-        dey
-        bne     mc_file_error
+        lda     IOERROR
+        bmi     mc_file_error
         ldx     mc_file_str
         bmi     mc_file_error
 
@@ -259,22 +242,18 @@ mf_insert:
         sta     mc_file_name
         lda     #':'
         sta     mc_file_name+1
-        txa
-        clc
-        adc     #2
-        tax
+        inx
+        inx
 mf_finish:
         lda     #$9B
         sta     mc_file_name,x
         stx     mc_file_str
-        clc
         rts
 
 mc_file_error:
         lda     #1
         jsr     EXE_CLOSE
-        lda     #0
-        sta     IOCHN
+        stx     IOCHN              ; EXE_CLOSE returns X=0
         lda     #<file_error_msg
         ldx     #>file_error_msg
         jmp     error_msg

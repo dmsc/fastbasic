@@ -32,18 +32,17 @@ mc_next_line:
         lda     mc_have_line
         beq     mc_scan
 
-        ; consumed = buf_ptr - mc_buf
+        ; consumed = buf_ptr - mc_buf; mc_buf is page aligned.
         lda     buf_ptr
-        sec
-        sbc     #<mc_buf
         sta     tmp1
         lda     buf_ptr+1
+        sec
         sbc     #>mc_buf
         sta     tmp1+1
 
-        ; remaining = mc_len - consumed
+        ; remaining = mc_len - consumed.  Carry is set because buf_ptr is
+        ; always at or above mc_buf.
         lda     mc_len
-        sec
         sbc     tmp1
         sta     tmp2
         lda     mc_len+1
@@ -53,27 +52,26 @@ mc_next_line:
         ; Move the unprocessed bytes to the front.  Copy forwards: the
         ; destination is below the source, so a forward copy cannot overwrite
         ; unread bytes.
-        lda     tmp2
-        sta     mc_len
         lda     tmp2+1
         sta     mc_len+1
         lda     tmp2
+        sta     mc_len
         ora     tmp2+1
         beq     mc_compacted
         lda     #<mc_buf
+        sta     move_dest
         clc
         adc     tmp1
         sta     move_source
         lda     #>mc_buf
+        sta     move_dest+1
         adc     tmp1+1
         sta     move_source+1
-        lda     #<mc_buf
-        sta     move_dest
-        lda     #>mc_buf
-        sta     move_dest+1
 
         ; A normal line consumes at least one byte from the 256-byte buffer,
-        ; so the non-zero remainder always fits in tmp2 alone.
+        ; so the non-zero remainder always fits in tmp2 alone.  Copy forwards:
+        ; the destination is below the source, so copying backwards would
+        ; overwrite unread bytes.
         ldy     #0
 mc_copy_loop:
         lda     (move_source), y
@@ -82,37 +80,34 @@ mc_copy_loop:
         cpy     tmp2
         bne     mc_copy_loop
 mc_compacted:
-        lda     #0
-        sta     mc_have_line
+        dec     mc_have_line
 
 ; Scan the buffered bytes for an end of line.  The parser uses X as its
 ; quoted-string state and relies on mc_next_line returning with X = 0.
 mc_scan:
         ldx     #0
-        lda     #<mc_buf
-        sta     tmp1
-        lda     #>mc_buf
-        sta     tmp1+1
+        stx     tmp1
+        clc
         lda     mc_len
         sta     tmp2
-        lda     mc_len+1
+        lda     #>mc_buf
+        sta     tmp1+1
+        adc     mc_len+1
         sta     tmp2+1
-mc_scan_loop:
-        lda     tmp2
-        ora     tmp2+1
-        beq     mc_no_line
         ldy     #0
+mc_scan_loop:
+        lda     tmp1
+        cmp     tmp2
+        lda     tmp1+1
+        sbc     tmp2+1
+        bcs     mc_no_line
         lda     (tmp1), y
         cmp     #$9B
         beq     mc_found
         inc     tmp1
-        bne     :+
+        bne     mc_scan_loop
         inc     tmp1+1
-:       lda     tmp2
-        bne     :+
-        dec     tmp2+1
-:       dec     tmp2
-        jmp     mc_scan_loop
+        bne     mc_scan_loop
 
 mc_found:
         lda     tmp1
@@ -122,12 +117,10 @@ mc_found:
         adc     #0
         sta     end_ptr+1
 mc_line_ret:
-        lda     #<mc_buf
-        sta     buf_ptr
+        stx     buf_ptr           ; X=0 is <mc_buf
         lda     #>mc_buf
         sta     buf_ptr+1
-        lda     #1
-        sta     mc_have_line
+        inc     mc_have_line
         clc
         rts
 
@@ -135,8 +128,16 @@ mc_no_line:
         lda     mc_eof
         bne     mc_eof_line
         lda     mc_len+1
-        bne     mc_long_line
-        jmp     mc_read
+        beq     mc_read
+
+mc_long_line:
+        ; No EOL in 256 bytes: hand the first 256 bytes to the parser, which
+        ; reports the normal "line too long" error.
+        .assert (>(mc_buf+256)) <> 0, lderror, "mc_buf above zero page"
+        stx     end_ptr              ; X=0 is <(mc_buf+256)
+        lda     #>(mc_buf+256)
+        sta     end_ptr+1
+        bne     mc_line_ret          ; high byte is non-zero
 
 mc_eof_line:
         ; A full final line cannot receive an EOL inside the buffer.
@@ -153,72 +154,50 @@ mc_eof_line:
         rts
 
 mc_final_line:
-        ; Append an EOL to the final unterminated line.
-        lda     #<mc_buf
-        clc
-        adc     mc_len
-        sta     tmp1
-        lda     #>mc_buf
-        adc     mc_len+1
-        sta     tmp1+1
-        ldy     #0
+        ; Append an EOL to the final unterminated line; tmp1 already points
+        ; at mc_buf + mc_len from the scan loop and Y is still 0.
         lda     #$9B
         sta     (tmp1), y
         inc     mc_len
         bne     mc_found
         inc     mc_len+1
-        jmp     mc_found
-
-mc_long_line:
-        ; No EOL in 256 bytes: hand the first 256 bytes to the parser, which
-        ; reports the normal "line too long" error.
-        lda     #<(mc_buf+256)
-        sta     end_ptr
-        lda     #>(mc_buf+256)
-        sta     end_ptr+1
-        jmp     mc_line_ret
+        bne     mc_found
 
 mc_read:
         ; CIO GETCHR on the selected input IOCB, length = 256 - mc_len.
-        ldx     mc_input_iocb
-        lda     #<mc_buf
-        clc
-        adc     mc_len
+        ; Entry has mc_buf page aligned and mc_len+1 = 0.
+        ldx     #$10              ; IOCB #1
+        lda     mc_len
         sta     ICBAL,x
         lda     #>mc_buf
-        adc     mc_len+1
         sta     ICBAH,x
         sec
         lda     #0
         sbc     mc_len
         sta     ICBLL,x
         lda     #1
-        sbc     mc_len+1
+        sbc     #0
         sta     ICBLH,x
         lda     #GETCHR
         sta     ICCOM,x
         jsr     CIOV
 
-        ; Y is the CIO status: 1 = ok, 136 = EOF.  Any other status is an
-        ; I/O error; partial data from an EOF read is still processed.
-        cpy     #1
-        beq     mc_read_status
+        ; CIOV sets N on error with Y holding the error code; Y=136 is EOF.
+        ; Partial data from an EOF read is still processed.
+        bpl     mc_read_status
         cpy     #136
         beq     mc_read_eof
-        lda     #1
-        sta     mc_io_error
-        jmp     mc_read_set_eof
+        inc     mc_io_error
+        bne     mc_read_set_eof
 mc_read_eof:
-        lda     #1
-        sta     mc_eof
+        inc     mc_eof
 mc_read_status:
-        ldx     mc_input_iocb
         lda     ICBLL,x
         ora     ICBLH,x
         bne     mc_read_got
-        lda     #1
 mc_read_set_eof:
-        sta     mc_eof
+        inc     mc_eof
+mc_scan_jmp:
         jmp     mc_scan
 mc_read_got:
         clc
@@ -229,9 +208,7 @@ mc_read_got:
         adc     ICBLH,x
         sta     mc_len+1
         ; Preserve 256 as non-zero so it is not mistaken for an empty buffer.
-        lda     mc_len
-        ora     mc_len+1
+        ora     mc_len
         bne     :+
-        lda     #1
-        sta     mc_len+1
-:       jmp     mc_scan
+        inc     mc_len+1
+:       bne     mc_scan_jmp

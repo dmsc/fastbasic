@@ -98,6 +98,7 @@
 ; and leaves LBUFF available for runtime string formatting on error paths.
         .import         __MCSCRATCH_CP_START__
 mc_buf = __MCSCRATCH_CP_START__ + $200
+.assert <mc_buf = 0, lderror, "source buffer must be page aligned"
 .assert mc_buf >= LBUFF + 128, lderror, "source buffer overlaps parser LBUFF"
 .assert mc_buf >= $480 + 80, lderror, "source buffer overlaps runtime stack"
 
@@ -106,6 +107,5 @@ mc_len:         .res    2
 mc_have_line:   .res    1
 mc_eof:         .res    1
 mc_io_error:    .res    1
-mc_input_iocb:  .res    1
 
         .segment "MCGEN"

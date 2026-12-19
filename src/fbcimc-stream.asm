@@ -20,7 +20,7 @@
 ; fbcimc-stream.asm: streaming MC compiler front end
 ; ---------------------------------------------------
 ;
-; Used by the parse and dump tools.  Source is read from IOCB #0 and the
+; Used by the parse and dump tools.  Source is read from E: on IOCB #1 and the
 ; result is reported on the console.  The common compiler core is included
 ; directly so the front end can fall through into it.
 
@@ -31,7 +31,22 @@
 ; Entry point from the MC runtime startup.
 mc_compiler_start:
         .include        "mc-init.inc"
-        jsr     parser_start
+        ; Open the console E: device for source input on IOCB #1.
+        ldx     #$10
+        lda     #<e_device
+        sta     ICBAL,x
+        lda     #>e_device
+        sta     ICBAH,x
+        lda     #OPNIN
+        sta     ICAX1,x
+        lda     #0
+        sta     ICAX2,x
+        lda     #OPEN
+        sta     ICCOM,x
+        jsr     CIOV
+        bpl     :+
+        jmp     mc_io_error_msg
+:       jsr     parser_start
         bcc     :+
         jmp     mc_error
 :
@@ -104,5 +119,6 @@ mc_io_error_msg:
         bne     error_msg
 
 err_io_msg:    .byte 10, "I/O error", $9B
+e_device:      .byte "E:", $9B
 
         .include        "mc-next-line.inc"

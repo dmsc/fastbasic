@@ -24,7 +24,7 @@ MC_LABEL_SIZE  = 512
 
 ; Error messages for the compiler
 MC_ERR_INTERNAL = 1
-MC_ERR_TOO_LARGE = 3
-MC_ERR_NESTED_USR = 6
+MC_ERR_TOO_LARGE = 2
+MC_ERR_NESTED_USR = 3
 
 .endif

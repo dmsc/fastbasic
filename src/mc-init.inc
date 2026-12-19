@@ -25,7 +25,7 @@
 
         lda     #0
         sta     mc_num_reloc_labels
-        ldx     #5
+        ldx     #4
 :       sta     mc_len,x
         dex
         bpl     :-
