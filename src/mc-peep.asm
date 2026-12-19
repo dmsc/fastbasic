@@ -1183,6 +1183,7 @@ guard_w0_gt_255:
         lda     mc_cap_hi
         beq     guard_fail
         bpl     sec_ret
+        jmp     guard_fail
 
 ; label target can be retargeted
 guard_can_retarget = mc_retarget_info
