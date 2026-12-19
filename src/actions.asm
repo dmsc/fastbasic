@@ -33,8 +33,6 @@
         .exportzp       VT_ARRAY_WORD, VT_ARRAY_BYTE, VT_ARRAY_STRING, VT_ARRAY_FLOAT
         .exportzp       LT_PROC_DATA, LT_PROC_2, LT_DO_LOOP, LT_REPEAT, LT_WHILE_1, LT_WHILE_2, LT_FOR_1, LT_FOR_2, LT_EXIT, LT_IF, LT_ELSE, LT_ELIF
         .importzp       var_sp, loop_sp, bpos, bptr, tmp1, tmp2, tmp3, opos
-        .exportzp       reloc_addr
-        .exportzp       mc_parser_reloc, mc_parser_laddr
         ; From runtime.asm
         .import         read_word
         ; From vars.asm
@@ -123,15 +121,17 @@ var_stk         =       $480
 
 ;----------------------------------------------------------
         .segment "IDEZP": zeropage
+.ifndef FB_MC
         ; Relocation amount
+        .exportzp       reloc_addr
 reloc_addr:     .res    2
+.else
+        .exportzp       mc_parser_laddr
+mc_parser_laddr = laddr_search_num
+.endif
+
 laddr_search_num: .res  1
 loop_exit_comp = laddr_search_num
-
-; Parser-only scratch, dead after parse.
-mc_parser_reloc = reloc_addr
-mc_parser_laddr = laddr_search_num
-.assert laddr_search_num = reloc_addr + 2, lderror, "parser scratch layout"
 
 
         .code
@@ -683,6 +683,7 @@ nfound: lda     #0
 .endproc        ; Fall through
 ; Emits address into codep, relocating if necessary.
 .proc   emit_addr
+.ifndef FB_MC
      ;  clc     ; get_codep clears carry and emit_addr is called with C=0
         adc     reloc_addr
         pha
@@ -690,6 +691,7 @@ nfound: lda     #0
         adc     reloc_addr+1
         tax
         pla
+.endif
 .endproc        ; Fall through
 ;
 ; Emits 16bit AX into codep
@@ -962,11 +964,15 @@ no_elif:
         jsr     get_codep
         ldy     #0
      ;  clc     ; get_codep clears carry
+.ifndef FB_MC
         adc     reloc_addr
+.endif
         sta     (tmp2),y
         iny
         txa
+.ifndef FB_MC
         adc     reloc_addr+1
+.endif
         sta     (tmp2),y
         clc
         rts     ; C is cleared on exit!

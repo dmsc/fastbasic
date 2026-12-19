@@ -57,8 +57,9 @@ Only state whose lifetime starts after the parse is safe there.
 | `mc_buf` source-line buffer | `MCSCRATCH_CP+$200` | `P` | Overlaps the DATA table; parsing finishes before DATA extraction. |
 | `name`, `var`, `len`, `search_count`, `save_x` | `IDEZP` | `P` | Parser name search.  Overlaid by pass state in `C..F`. |
 | `pptr`, `pptr_hi` | `IDEZP` | `P` | Parser byte pointer.  Overlaid by `mc_m_last` in `H`. |
-| `loop_sp`, `var_sp` | `IDEZP` | `P` | Parser stacks.  Overlaid by COLOR/IOCH state in `H`. |
-| `reloc_addr`, `laddr_search_num` | `IDEZP` | `P` | Parser relocation and label search.  Overlaid by IOCH state in `H`. |
+| `loop_sp`, `var_sp` | `IDEZP` | `P` | Parser stacks.  Overlaid by COLOR state in `H`. |
+| `laddr_search_num` | `IDEZP` | `P` | Parser label search.  Overlaid by `mc_sv_next` in `H`. |
+| `mc_parser_reloc` | `IDEZP` | `H` | Two-byte parser scratch slot reserved in MC builds (the `reloc_addr` slot in bytecode builds); holds IOCH state in `H`. |
 | `buf_ptr` | `IDEZP` | `P`, `H`, `S` | Source buffer pointer; `m_ptr` in `H`, SADDR counters in `S`. |
 | `bmax`, `parse_err` | `IDEZP` | `P`, `S` | `bmax` is also kept for the error column. |
 | `end_ptr` .. `mem_end` | RTZP tail | `P`, `L` | Parser pointers; label conversion resets them. |
@@ -139,8 +140,8 @@ segments overlapping and rejects a segment that exceeds its area.
 | `$0600-$06FF` (`MCSCRATCH_LTAB+$200`) | `mc_buf` in `P` | DATA address table in `D` |
 | `IDEZP` `name..save_x` | parser name search in `P` | `mc_m_end`/`mc_m_new_len`/`mc_m_pat` state in `C..F` |
 | `IDEZP` `pptr`, `pptr_hi` | parser pointer in `P` | `mc_m_last` in `H` |
-| `IDEZP` `loop_sp`, `var_sp` | parser stacks in `P` | COLOR/IOCH state in `H` |
-| `IDEZP` `reloc_addr`, `laddr_search_num` | parser state in `P` | IOCH/`mc_sv_next` state in `H` |
+| `IDEZP` `loop_sp`, `var_sp` | parser stacks in `P` | COLOR state in `H` |
+| `IDEZP` `mc_parser_reloc`, `laddr_search_num` | reserved parser scratch and label search | IOCH/`mc_sv_next` state in `H` |
 | `IDEZP` `buf_ptr` | source reader in `P` | `m_ptr` in `H`, SADDR state in `S` |
 | `IDEZP` `bmax`, `parse_err` | parser state in `P` | SADDR overflow/live state in `S` |
 | MCZP `mc_m_op`, `mc_m_op_hi` | `C`, `H` | `mc_ref_patch` in `B`; `mc_heap_page`, `mc_usr_depth` in `G` |

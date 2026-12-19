@@ -20,6 +20,7 @@
 ; mc-init.inc: common compiler setup
 ; ----------------------------------
 
+        .import         parser_alloc_init, __HEAP_RUN__
         .import         mc_num_reloc_labels, mc_reloc_base, mc_reloc_old_top
         .importzp       mc_ir_page
 
@@ -30,11 +31,6 @@
         dex
         bpl     :-
 
-        ; The linker addresses the IR at __HEAP_RUN__, so labels are stored
-        ; relative to that base.  The command-line compiler uses reloc_addr;
-        ; the MC compiler keeps it zero.
-        sta     reloc_addr
-        sta     reloc_addr+1
         ; Reserve the top 512 bytes for the E_LABEL relocation list.  The
         ; parser must not grow into it, so lower the memory top while parsing.
         ldx     MEMTOP

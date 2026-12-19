@@ -21,6 +21,20 @@
 ; -----------------------------------------
 
         .importzp       mc_err_kind
+.ifdef MC_WRITE_XEX
+        .include        "mc-defs.inc"
+        .import         mc_reloc_copy
+        .import         mc_move_ir_to_top, mc_extract_data, mc_patch_data
+        .import         mc_move_ir_to_data_end
+.endif
+.ifdef MC_DEBUG
+        .import         mc_debug_convert
+.endif
+        .import         mc_convert_labels, mc_add_local_labels, mc_sort_label_order
+        .import         mc_peep_run, mc_rebuild_refs, mc_remove_unused_labels
+.ifdef MC_RUN_PASSES
+        .import         mc_const_prop, mc_remove_saddr_saves, mc_for_rewrite
+.endif
 
         ; Keep the DATA relocation list below the IR.
 .ifdef MC_WRITE_XEX
@@ -75,9 +89,9 @@ move_ir_error:
         bcs     mc_nomem_jmp
         jsr     mc_remove_unused_labels
 
-.ifdef MC_WRITE_XEX
-
 .ifdef MC_DEBUG_ZERO_CODE
+        .import         __CODE_RUN__, __CODE_SIZE__
+        .importzp       tmp1
 ; Poison the CODE staging segment with BRK after all analysis.  Debug builds
 ; only: any call into a CODE routine during generation stops at a zero opcode.
 ; mc_gen_code reinitializes the label and fix overlays after this returns.
@@ -102,6 +116,4 @@ zero_code_loop:
         bcc     zero_code_loop
 zero_code_done:
         rts
-.endif
-
 .endif

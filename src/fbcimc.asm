@@ -24,8 +24,27 @@
 ; compiler core is included directly so the front end can fall through into it.
 
         .export         mc_open_output, mc_close_output
-        .importzp       IOCHN, IOERROR, mc_data_len, mc_err_kind, mc_final_pass
+        .import         parser_start, EXE_PRINT_STR, EXE_CLOSE, EXE_INPUT_STR, putc
+        .import         mc_move_ir_to_top_final, mc_extract_cstrings
+        .import         mc_gen_code, mc_finish_layout, mc_write_xex
+        .importzp       IOERROR, mc_err_kind, mc_final_pass
         .include        "mc-common.inc"
+        .include        "mc-defs.inc"
+.ifdef MC_WRITE_XEX
+        .import         bytecode_start, __HEAP_RUN__
+        .import         __MCTPL_RUN__, __MCTPL_SIZE__
+        .import         __MCGEN_RUN__, __MCGEN_SIZE__
+        .import         __BSS_RUN__, __BSS_SIZE__
+        .import         __CODE_RUN__, __CODE_SIZE__
+.assert bytecode_start = __CODE_RUN__, lderror, "bytecode_start must start CODE"
+.assert __MCTPL_RUN__ + __MCTPL_SIZE__ <= __MCGEN_RUN__, lderror, "MCGEN must follow MCTPL"
+.assert __MCGEN_RUN__ + __MCGEN_SIZE__ <= __BSS_RUN__, lderror, "BSS must follow MCGEN"
+.assert __BSS_RUN__ + __BSS_SIZE__ <= __CODE_RUN__, lderror, "CODE must follow BSS"
+.assert __CODE_RUN__ + __CODE_SIZE__ <= __HEAP_RUN__, lderror, "HEAP must follow CODE"
+.assert __HEAP_RUN__ >= __BSS_RUN__ + __BSS_SIZE__, lderror, "HEAP overlaps BSS"
+.assert <__HEAP_RUN__ = 0, lderror, "IR heap must be page aligned"
+.assert <MC_LABEL_SIZE = 0, lderror, "label scratch must be page aligned"
+.endif
 
 ; Filenames are needed only before parsing or after code generation, when the
 ; $0400 pass overlays are dead.  LBUFF is also EXE_INPUT_STR's string buffer.
@@ -112,28 +131,25 @@ file_error_msg:.byte 11, "FILE ERROR", $9B
 mc_open_output:
         lda     #<output_prompt
         ldx     #>output_prompt
-        jsr     mc_get_filename
         ldy     #OPNOT
-        jsr     mc_open_iocb
-        stx     IOCHN              ; mc_open_iocb leaves X=$10
-        rts
+        bne     mc_open_iocb
 
 mc_open_input:
         lda     #<basic_prompt
         ldx     #>basic_prompt
-        jsr     mc_get_filename
         ldy     #OPNIN
         ; Fall through
 
-; Open the filename in mc_file_name with access mode in Y.
+; Gets the filename into mc_file_name and then opens with access mode in Y.
 mc_open_iocb:
+        sty     ICAX1+$10       ; Always IOCB#1
+        jsr     mc_get_filename
+
         ldx     #$10
         lda     #<mc_file_name
         sta     ICBAL,x
         lda     #>mc_file_name
         sta     ICBAH,x
-        tya
-        sta     ICAX1,x
         lda     #0
         sta     ICAX2,x
         lda     #OPEN
@@ -147,7 +163,6 @@ mc_close_output:
         pha
         lda     #1
         jsr     EXE_CLOSE
-        stx     IOCHN              ; EXE_CLOSE returns X=0
         pla
         ora     IOERROR
         bmi     mc_file_error
@@ -156,7 +171,6 @@ mc_close_output:
 mc_file_error:
         lda     #1
         jsr     EXE_CLOSE
-        stx     IOCHN              ; EXE_CLOSE returns X=0
         lda     #<file_error_msg
         ldx     #>file_error_msg
         jmp     error_msg
@@ -173,42 +187,33 @@ mc_get_filename:
         ; Call Sparta CRNAME at (DOSVEC)+3.  Its RTS returns to our caller.
         lda     DOSVEC
         adc     #(ZCRNAME - 1)
-        sta     tmp1
+        sta     mf_crname+1
         lda     DOSVEC+1
         adc     #0
-        sta     tmp1+1
-        jsr     mf_crname
+        sta     mf_crname+2
+mf_crname:
+        jsr     $FFFF
 
-        lda     DOSVEC
-        sta     tmp1
-        lda     DOSVEC+1
-        sta     tmp1+1
         ldy     #COMFNAM
         ldx     #0
 mf_cmd_copy:
-        lda     (tmp1),y
-        cmp     #$9B
-        beq     mf_cmd_done
+        lda     (DOSVEC),y
         sta     mc_file_name,x
         inx
+        cmp     #$9B
+        beq     mf_cmd_done
         iny
         cpx     #28
         bcc     mf_cmd_copy
 mf_cmd_done:
-        stx     mc_file_str
-        cpx     #4
+        cpx     #5
         bcc     mf_console
+        stx     mc_file_str
         lda     #<mc_file_str
         ldx     #>mc_file_str
         jsr     EXE_PRINT_STR
-        lda     #$9B
-        jsr     putc
         ldx     mc_file_str
-        jmp     mf_prefix
-
-; CRNAME tail call; tmp1 holds its address.
-mf_crname:
-        jmp     (tmp1)
+        bne     mf_finish       ; CRNAME returns a device-qualified name
 
 mf_console:
         lda     #'?'

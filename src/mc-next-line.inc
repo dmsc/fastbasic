@@ -20,7 +20,18 @@
 ; mc-next-line.inc: source buffering for the parser
 ; -------------------------------------------------
 
-        .import         mc_laddr_start
+        .import         mc_laddr_start, __MCSCRATCH_CP_START__
+        .importzp       buf_ptr, end_ptr, laddr_buf
+        .importzp       tmp1, tmp2, move_source, move_dest
+
+; The streaming source buffer overlaps the pass-private scratch overlay.
+; Filename input finishes before source reading starts, and parsing finishes
+; before any pass reuses this area.  This keeps 256 bytes out of persistent BSS
+; and leaves LBUFF available for runtime string formatting on error paths.
+mc_buf = __MCSCRATCH_CP_START__ + $200
+.assert <mc_buf = 0, lderror, "source buffer must be page aligned"
+.assert mc_buf >= LBUFF + 128, lderror, "source buffer overlaps parser LBUFF"
+.assert mc_buf >= $480 + 80, lderror, "source buffer overlaps runtime stack"
 
 ;----------------------------------------------------------------------
 ; mc_next_line: present the next source line to the parser.

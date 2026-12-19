@@ -20,6 +20,9 @@
 ; mc-errors.inc: shared compiler error reporting
 ; ----------------------------------------------
 
+        .import         EXE_PRINT_STR, EXE_INT_STR
+        .importzp       linenum, bmax
+
 mc_error:
         lda     #<err_line
         ldx     #>err_line
@@ -33,8 +36,10 @@ mc_error:
         lda     bmax
         jsr     mc_print_dec8
 mc_eol_exit:
-        lda     #$9B
-        jsr     putc
+        lda     #<err_eol
+        ldx     #>err_eol
+error_msg:
+        jsr     EXE_PRINT_STR
 mc_exit:
         jmp     (DOSVEC)
 
@@ -43,9 +48,6 @@ mc_nomem:
         ldx     #>err_nomem_msg
         bne     error_msg
 
-error_msg:
-        jsr     EXE_PRINT_STR
-        jmp     (DOSVEC)
 
 ; AX -> decimal string -> console, using the runtime's existing formatter.
 mc_print_dec8:
@@ -58,3 +60,4 @@ mc_print_dec16:
 err_line:  .byte 9, " at line "
 err_pos:   .byte 8, " column "
 err_nomem_msg: .byte 14, "out of memory", $9B
+err_eol:   .byte 1, $9B

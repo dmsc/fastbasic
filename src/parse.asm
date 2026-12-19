@@ -23,7 +23,10 @@
         ; Parser state
         .exportzp       bptr, bpos, bmax, linenum, buf_ptr
         .exportzp       loop_sp, var_sp, parse_err
+.ifdef FB_MC
         .exportzp       mc_parser_tail, mc_parser_loop
+        .exportzp       mc_parser_reloc
+.endif
         ; Output state
         .exportzp       opos
         ; From actions.asm
@@ -37,7 +40,7 @@
         ; From vars.asm
         .exportzp       var_count, label_count
         ; From runtime.asm
-        .importzp       IOCHN, COLOR, IOERROR, PRINT_COLOR, PRINT_RTAB_ARG
+        .importzp       COLOR, IOERROR, PRINT_COLOR, PRINT_RTAB_ARG
         .import         putc
         ; From interpreter.asm
         .importzp       DEGFLAG, DEGFLAG_DEG, DEGFLAG_RAD, saved_cpu_stack
@@ -74,12 +77,18 @@ label_count:    .res 1
 var_count:      .res 1
 zp_clear_end:
 
+.ifdef FB_MC
 ; Parser-only scratch, dead after parse.  Exported as blocks so later
 ; compiler passes can overlay their own zero-page state.
 mc_parser_tail = pptr
 mc_parser_loop = loop_sp
 .assert pptr_hi = pptr + 1, lderror, "parser scratch layout"
 .assert var_sp = loop_sp + 1, lderror, "parser scratch layout"
+; The MC compiler has no bytecode relocation amount; reserve the same
+; two-byte parser scratch slot for peephole state.
+mc_parser_reloc:.res 2
+.assert mc_parser_reloc = mc_parser_loop + 4, lderror, "parser scratch layout"
+.endif
 
         .code
         .include "atari.inc"
