@@ -472,12 +472,8 @@ rebuild_order_loop:
         cmp     #$FE
         beq     rebuild_order_next
         ldy     mc_label_order_count
-        lda     mc_label_order_base
-        sta     tmp1
-        lda     mc_label_order_base+1
-        sta     tmp1+1
         txa
-        sta     (tmp1),y
+        sta     (mc_label_order_base),y
         inc     mc_label_order_count
 rebuild_order_next:
         inx

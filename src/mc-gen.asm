@@ -12,7 +12,6 @@
         .importzp       mc_heap_page, mc_usr_depth
 
         .import         mc_tok_tab_l, mc_tok_tab_h
-        .import         bytecode_start
         .importzp       TOK_USR_ADDR, TOK_USR_CALL
         .importzp       sptr, usr_vec
 .ifdef FASTBASIC_FP
@@ -20,38 +19,31 @@
         .import         mc_fp_const
 .endif
         .importzp       TOK_CSTRING, label_count
-        .importzp       tmp1, tmp2, move_source, move_dest
+        .importzp       tmp1, tmp2, move_source, move_dest, mc_parser_zp
         .import         mc_emit_code, mc_emit_code_2, mc_emit_template
         .import         mc_label_code_ptr
         .import         mc_err_too_large
+        .import         mc_data_base
 
         .export         mc_gen_code, mc_finish_layout, mc_gen_cstring
 .ifdef FASTBASIC_FP
         .export         mc_gen_float
 .endif
         .export         mc_gen_usr_addr, mc_gen_usr_call, mc_add_fix
-        .import         mc_cstr_start
         .importzp       mc_str_addr
 
-        .segment "BSS"
-mc_usr_fix_lo:  .res    1
-mc_usr_fix_hi:  .res    1
         .segment "MCGEN"
 
 mc_gen_code:
-        clc
-        lda     #<bytecode_start
-        adc     mc_data_len
-        sta     mc_code_ptr
-        lda     #>bytecode_start
-        adc     mc_data_len+1
+        jsr     mc_data_base
+        stx     mc_code_ptr
         sta     mc_code_ptr+1
         lda     #0
         sta     mc_err_kind
         sta     mc_usr_depth
-        lda     mc_cstr_start
+        lda     mc_parser_zp
         sta     mc_str_addr
-        lda     mc_cstr_start+1
+        lda     mc_parser_zp+1
         sta     mc_str_addr+1
         ; Pass 1 starts from unknown labels and records their offsets.  Pass 2
         ; reuses those offsets so forward references can be emitted directly.
@@ -107,8 +99,7 @@ mc_gen_action:
         jmp     (tmp1)
 mc_gen_bad_token:
         lda     #MC_ERR_INTERNAL
-        sta     mc_err_kind
-        rts
+        bne     mc_gen_set_err
 mc_gen_runtime:
         and     #$7F
         pha
@@ -147,17 +138,18 @@ mc_gen_usr_addr:
         ldx     #$4C            ; JMP abs, patched at USR_CALL
         jsr     mc_emit_code_2
         lda     mc_code_ptr
-        sta     mc_usr_fix_lo
+        sta     move_dest
         lda     mc_code_ptr+1
-        sta     mc_usr_fix_hi
+        sta     move_dest+1
         lda     #0
         tax
         jsr     mc_emit_code_2
         jmp     mc_gen_next
 mc_gen_usr_nested:
         lda     #MC_ERR_NESTED_USR
+mc_gen_set_err:
         sta     mc_err_kind
-        jmp     mc_gen_next
+        rts
 mc_gen_usr_call:
         dec     mc_usr_depth
         ; Call the routine through usr_vec.  The continuation starts right
@@ -171,11 +163,7 @@ mc_gen_usr_call:
         bne     mc_gen_usr_call_done
         ; Patch the JMP emitted by USR_ADDR.  The continuation is the next
         ; instruction, which is loaded at mc_code_ptr + MC_FINAL_DELTA.
-        lda     mc_usr_fix_lo
-        sta     move_dest
-        lda     mc_usr_fix_hi
-        sta     move_dest+1
-        ldy     #0
+        ; A successful mc_emit_code_2 above leaves Y=0.
         clc
         lda     mc_code_ptr
         adc     #<MC_FINAL_DELTA
@@ -214,26 +202,24 @@ mc_gen_float_loop:
 ; placeholders; pass 2 uses the offsets collected by pass 1, so no fixup list
 ; is needed.
 mc_add_fix:
-        tax
-        lda     mc_final_pass
+        ldy     mc_final_pass
         bne     add_fix_final
         lda     #0
         tax
         jmp     mc_emit_code_2
 add_fix_final:
-        txa
         jsr     mc_label_code_ptr
-        ldy     #0
-        lda     (tmp1),y
-        sta     tmp2
-        iny
+        ldy     #1
         lda     (tmp1),y
         tax
-        and     tmp2
+        dey
+        lda     (tmp1),y
+        cpx     #$FF
+        bne     add_fix_emit
         cmp     #$FF
-        bne     :+
+        bne     add_fix_emit
         jmp     mc_gen_bad_token
-:       lda     tmp2
+add_fix_emit:
         jmp     mc_emit_code_2
 
 mc_gen_label:
@@ -244,7 +230,7 @@ mc_gen_label:
         clc
         lda     mc_code_ptr
         adc     #<MC_FINAL_DELTA
-        ldy     #0
+        ; The walker returns IR_LABEL with Y=0.
         sta     (tmp1),y
         iny
         lda     mc_code_ptr+1

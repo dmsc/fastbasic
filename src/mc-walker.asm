@@ -35,17 +35,18 @@
         .export         mc_walk_first, mc_walk_next, mc_walk_seek, mc_sort_label_order
         .export         mc_order_offset
         .exportzp       mc_w_off, mc_w_ptr, mc_w_tok, mc_w_have
-        .exportzp       mc_w_next, mc_w_label, mc_w_ir_len, mc_sort_i, mc_sort_j
+        .exportzp       mc_w_next, mc_w_label, mc_sort_i, mc_sort_j
 
         .importzp       mc_ir_page
-        .importzp       mc_ir_end, mc_target_base
+        .importzp       mc_ir_end, mc_target_base, mc_w_ir_len
         .importzp       mc_label_order_base
         .importzp       mc_label_order_count
         .import         mc_label_target_ptr
         .import         mc_tok_class_packed, mc_lay_size
         .export         mc_tok_class_get
         .importzp       TOK_DATA, TOK_CSTRING
-        .importzp       tmp1, tmp2, tmp3, move_source
+        .importzp       tmp1, tmp2, tmp3
+        .import         mc_for_word0
 
 ; This module defines the walker entry points; the include imports them for
 ; the other users.
@@ -59,12 +60,8 @@ mc_w_tok:       .res    1
 mc_w_have:      .res    1
 mc_w_next:      .res    1
 mc_w_label:     .res    1
-mc_w_ir_len:    .res    2
 mc_sort_i:      .res    1
 mc_sort_j:      .res    1
-
-        .segment "BSS"
-mc_sort_off:    .res    2
 
         .segment "MCGEN"
 ;----------------------------------------------------------------------
@@ -98,39 +95,35 @@ mc_sort_label_order:
         lda     mc_label_order_count
         cmp     #2
         bcc     sort_done
-        lda     mc_label_order_base
-        sta     move_source
-        lda     mc_label_order_base+1
-        sta     move_source+1
         ldy     #1
 sort_outer:
-        lda     (move_source),y
+        lda     (mc_label_order_base),y
         sty     mc_sort_i
         pha
         jsr     mc_order_offset
-        stx     mc_sort_off
-        sta     mc_sort_off+1
+        stx     tmp2
+        sta     tmp2+1
         ldy     mc_sort_i
 sort_inner:
         ; Y is the insertion slot; compare the item immediately before it.
         sty     mc_sort_j
         dey
-        lda     (move_source),y
+        lda     (mc_label_order_base),y
         jsr     mc_order_offset
         ; Low-first 16-bit compare; CPX supplies the borrow for SBC.
-        cpx     mc_sort_off
-        sbc     mc_sort_off+1
+        cpx     tmp2
+        sbc     tmp2+1
         ldy     mc_sort_j
         bcc     sort_place
         dey
-        lda     (move_source),y
+        lda     (mc_label_order_base),y
         iny
-        sta     (move_source),y
+        sta     (mc_label_order_base),y
         dey
         bne     sort_inner
 sort_place:
         pla
-        sta     (move_source),y
+        sta     (mc_label_order_base),y
 sort_next:
         ldy     mc_sort_i
         iny
@@ -141,26 +134,12 @@ sort_done:
 
 ; A = label number; returns A = high byte, X = low byte of the target offset.
 mc_order_offset:
-        ldy     mc_target_base
-        sty     tmp1
-        ldy     mc_target_base+1
-        sty     tmp1+1
-        tay
-        asl
-        bcc     skip1
-        inc     tmp1+1
-        clc
-skip1:  adc     tmp1
-        sta     tmp1
-        bcc     skip2
-        inc     tmp1+1
-skip2:  lda     (tmp1),y
+        jsr     mc_label_target_ptr
+        ldy     #0
+        lda     (tmp1),y
         tax
         iny
-        bne     :+
-        ; Label 255 wraps Y; the high byte is one page above the pointer.
-        inc     tmp1+1
-:       lda     (tmp1),y
+        lda     (tmp1),y
         rts
 
 ;----------------------------------------------------------------------
@@ -172,15 +151,11 @@ mc_walk_seek:
         stx     mc_w_off+1
         ; Refresh the IR length after a rewrite.  The heap is page aligned.
         jsr     mc_reset_walk
-        lda     mc_label_order_base
-        sta     tmp2
-        lda     mc_label_order_base+1
-        sta     tmp2+1
 seek_loop:
         ldy     mc_w_next
         cpy     mc_label_order_count
         bcs     seek_ptr
-        lda     (tmp2),y
+        lda     (mc_label_order_base),y
         sta     mc_w_label
         jsr     mc_label_target_ptr
         ldy     #0
@@ -205,26 +180,23 @@ mc_walk_next:
 
         ; Advance over the token returned by the previous call.
         lda     mc_w_tok
-        cmp     #TOK_DATA
-        beq     walk_data
-        cmp     #TOK_CSTRING
-        beq     walk_string
-
         tax
         jsr     mc_tok_class_get
         lda     mc_lay_size,y
+        bmi     walk_special
         sta     tmp2
         lda     #0
         sta     tmp3
         beq     walk_advance
 
+walk_special:
+        ; TOK_DATA is 254 (carry clear), TOK_CSTRING is 255 (carry set).
+        lsr
+        bcs     walk_string
 walk_data:
         ; TOK_DATA, length word, opaque bytes.
-        ldy     #1
-        lda     (mc_w_ptr),y
-        sta     tmp2
-        iny
-        lda     (mc_w_ptr),y
+        jsr     mc_for_word0
+        stx     tmp2
         sta     tmp3
         ; $FFFF is the reserved code-label marker: the body follows it, so
         ; advance over only the three marker bytes.
@@ -274,11 +246,7 @@ mc_check_labels:
         bcs     mc_check_end
 
         ; target label number = order[next]
-        lda     mc_label_order_base
-        sta     tmp2
-        lda     mc_label_order_base+1
-        sta     tmp2+1
-        lda     (tmp2),y
+        lda     (mc_label_order_base),y
         sta     mc_w_label
 
         ; Compare target high, then low, without temporary stores.

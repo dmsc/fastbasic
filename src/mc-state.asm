@@ -2,8 +2,9 @@
 ; Shared MC compiler state.
 ; ----------------------------------------------
 ;
-; Keep the four heap-table boundary words contiguous and in this order:
-; mc_ir_end, mc_ref_base, mc_label_order_base, mc_tables_end.
+; Keep the heap-table boundary words and cached IR length contiguous in this
+; order: mc_ir_end, mc_ref_base, mc_label_order_base, mc_tables_end,
+; mc_w_ir_len.
 
         .export         mc_num_reloc_labels
         .export         mc_reloc_base
@@ -16,7 +17,7 @@
         .exportzp       mc_target_base
         .exportzp       mc_ref_base
         .exportzp       mc_label_order_base
-        .exportzp       mc_tables_end
+        .exportzp       mc_tables_end, mc_w_ir_len
         .exportzp       mc_patch
         .exportzp       mc_label_order_count
         .export         mc_global_labels
@@ -61,6 +62,7 @@ mc_ir_end:      .res    2
 mc_ref_base:    .res    2
 mc_label_order_base: .res 2
 mc_tables_end:  .res    2
+mc_w_ir_len:    .res    2
 mc_target_base = mc_ir_end
 ; Page of the current IR base.  The IR starts page-aligned and may be moved
 ; to the top of RAM before code generation.

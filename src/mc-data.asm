@@ -11,6 +11,7 @@
 
         .import         mc_num_reloc_labels
         .importzp       mc_data_len
+        .import         mc_for_word0
 
         .importzp       TOK_DATA, TOK_CSTRING
         .import         bytecode_start
@@ -19,8 +20,9 @@
         .importzp       tmp1, tmp2, tmp3, move_source, move_dest
 
         .export         mc_extract_data, mc_patch_data, mc_extract_cstrings
-        .export         mc_cstr_start
+        .export         mc_data_base
         .exportzp       mc_str_addr
+        .importzp       mc_parser_zp
         .importzp       mc_ir_delta_pages
         .importzp       mc_out_max
 
@@ -31,9 +33,6 @@ mc_data_map_count = mc_sort_i
 ; The patcher runs immediately after extraction and does not use the walker;
 ; the next mc_walk_first resets this offset.
 mc_reloc_idx = mc_w_off
-
-        .segment "BSS"
-mc_cstr_start:  .res    2
 
         .segment "MCZP_EXT2": zeropage
 ; Current CSTRING offset in the extracted data area; advanced in IR order.
@@ -57,11 +56,8 @@ mc_data_scan:
         cmp     #TOK_DATA
         bne     mc_data_scan_next
         ; Length at mc_w_ptr+1/+2.
-        ldy     #1
-        lda     (mc_w_ptr),y
-        sta     tmp2
-        iny
-        lda     (mc_w_ptr),y
+        jsr     mc_for_word0
+        stx     tmp2
         sta     tmp2+1
         ; Valid DATA lengths are below 256 pages; $FFxx is the code marker.
         cmp     #$FF
@@ -148,17 +144,23 @@ mc_copy_data:
 mc_jmp_overflow:
         jmp     mc_err_too_large
 
+; Return the staging base bytecode_start + mc_data_len in X (low) / A (high).
+mc_data_base:
+        clc
+        lda     #<bytecode_start
+        adc     mc_data_len
+        tax
+        lda     #>bytecode_start
+        adc     mc_data_len+1
+        rts
+
 ; Set move_dest to the staging address for the current mc_data_len, then
 ; advance mc_data_len by tmp2/tmp2+1.  Returns carry set when the new end reaches
 ; the output limit below the heap scratch tables.  The length is dead on
 ; overflow, so it is committed before the check.
 mc_data_dest_advance:
-        clc
-        lda     #<bytecode_start
-        adc     mc_data_len
-        sta     move_dest
-        lda     #>bytecode_start
-        adc     mc_data_len+1
+        jsr     mc_data_base
+        stx     move_dest
         sta     move_dest+1
         clc
         lda     mc_data_len
@@ -176,11 +178,9 @@ mc_data_dest_advance:
 ; the same order and advances mc_str_addr by one length byte plus characters.
 mc_extract_cstrings:
         lda     mc_data_len
-        sta     mc_cstr_start
-        sta     mc_str_addr
+        sta     mc_parser_zp
         lda     mc_data_len+1
-        sta     mc_cstr_start+1
-        sta     mc_str_addr+1
+        sta     mc_parser_zp+1
         jsr     mc_walk_first
 mc_cstr_scan:
         beq     mc_data_scan_done

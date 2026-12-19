@@ -80,14 +80,14 @@ Only state whose lifetime starts after the parse is safe there.
 | `mc_scan_target` | `MCZP_EXT` | `L` | Current target-table scan pointer. |
 | `mc_total_bytes` | `MCZP_EXT2` | `L` | Size of the converted tables. |
 | `mc_sort_i` | MCZP | `L`, `D` | Insertion-sort index; reused as the DATA map count in `D`. |
-| `mc_sort_j`, `mc_sort_off` | MCZP/BSS | `L` | Insertion-sort scratch. |
+| `mc_sort_j` | MCZP | `L` | Insertion-sort scratch slot; comparison temp uses `tmp2`. |
 | `mc_data_copy_len` | `MCZP_EXT` | `D` | Size moved with the IR. |
 | `mc_out_max` | `MCZP_EXT2` | `D` | Output limit. |
 | `mc_ir_delta_pages` | `MCZP_EXT` | `D` | IR page delta. |
 | `mc_code_end`, `mc_label_code` | `MCZP_EXT` | `D..G` | Final code limits and code-offset table. |
 | `mc_reloc_label_lo/hi`, `mc_data_src_*`, `mc_data_final_*` | `MCSCRATCH_LTAB` | `R`, `D` | Relocation list and DATA address tables. |
 | `mc_err_kind` | MCZP | `D..G` | Data-extraction and code-generation errors. |
-| `mc_cstr_start` | `mc-data` BSS | `T..G` | Start of the extracted CSTRING area. |
+| `mc_parser_zp` as CSTRING start | IDEZP | `T..G` | Start of the extracted CSTRING area; parser/peephole state is dead after the passes. |
 | `mc_str_addr` | `MCZP_EXT2` | `T..G` | Current CSTRING offset. |
 | `mc_global_labels` | BSS | `L` | Parse/dump builds only. |
 
@@ -126,7 +126,6 @@ Only state whose lifetime starts after the parse is safe there.
 | Walker state `mc_w_*` | MCZP | `D..G` | Token stream position and current item. |
 | `mc_data_len` (`mem_end`) | RTZP tail | `D..G`, `X` | DATA/CSTRING staging length; reinitialized in `D`; also gives the generated code load address. |
 | `mc_code_ptr` (`saddr`) | RTZP | `G`, `X` | Staging output pointer. |
-| `mc_usr_fix_lo/hi` | `mc-gen` BSS | `G` | USR continuation fixup. |
 | `mc_final_pass` | MCZP | `G` | Selects first or final generation pass. |
 
 ## Overlaid locations

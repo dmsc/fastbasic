@@ -32,7 +32,7 @@
         .export         mc_repl_var_lo, mc_repl_var_hi
         .export         mc_repl_var_addr, mc_repl_var_addr_p1
         .import         mc_add_fix
-        .importzp       mc_code_end, mc_label_code
+        .importzp       mc_label_code
         .importzp       mc_heap_page
         .export         mc_err_too_large
 
@@ -45,13 +45,10 @@ mc_emit_code_2:
 mc_emit_code:
         ldy     mc_err_kind
         bne     mc_emit_full_done
-        ; Check mc_code_ptr >= mc_code_end before storing.
+        ; The code buffer ends at mc_label_code, which is page aligned, so
+        ; any pointer on or above its page is outside the buffer.
         ldy     mc_code_ptr+1
-        cpy     mc_code_end+1
-        bcc     mc_emit_store
-        bne     mc_emit_full
-        ldy     mc_code_ptr
-        cpy     mc_code_end
+        cpy     mc_label_code+1
         bcs     mc_emit_full
 mc_emit_store:
         ldy     #0
@@ -68,18 +65,12 @@ mc_emit_full_done:
         rts
 
 ; A = label number; tmp1 = address of its 2-byte code offset.
+; mc_label_code is page aligned, so only the high byte needs the carry.
 mc_label_code_ptr:
         asl
         sta     tmp1
-        lda     #0
-        rol
-        sta     tmp2
-        ;clc    C=0 from above
-        lda     mc_label_code
-        adc     tmp1
-        sta     tmp1
         lda     mc_label_code+1
-        adc     tmp2
+        adc     #0
         sta     tmp1+1
         rts
 
@@ -219,9 +210,8 @@ mc_repl_var_addr_p1:
 ; page carry and is discarded; the final pass adds the heap page directly.
 mc_emit_var_hi:
         asl
-        lda     #0
-        rol     a
-        adc     mc_heap_page
+        lda     mc_heap_page
+        adc     #0
         jmp     mc_emit_code
 
 .endif

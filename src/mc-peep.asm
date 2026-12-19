@@ -46,6 +46,7 @@
         .export         action_retarget_cnjump, action_keep, action_print_char_string
 
         .importzp       mc_ir_end, mc_ir_page, mc_target_base, mc_ref_base
+        .importzp       mc_w_ir_len
         .importzp       end_ptr, buf_ptr
         .importzp       mc_label_order_base
         .import         mc_label_order_count
@@ -1581,14 +1582,13 @@ apply_offsets:
 
 ; Shift all heap-table boundaries and the cached IR length by signed delta.
 ;
-; The four absolute heap boundaries are contiguous words:
+; Five contiguous words are shifted (Y indexes their high byte):
 ; mc_ir_end:          end of IR / start of targets (mc_target_base aliases it)
 ; mc_ref_base:        start of the reference/fixup table
 ; mc_label_order_base: start of the label-order byte list
 ; mc_tables_end:      end of all IR and metadata tables in the heap
-;
-; mc_w_ir_len is the walker's cached IR length and lives in zero page.
-        ldy     #6
+; mc_w_ir_len:        walker's cached IR length
+        ldy     #8
 shift_state_loop:
         lda     mc_ir_end,y
         ldx     mc_ir_end+1,y
@@ -1599,12 +1599,6 @@ shift_state_loop:
         dey
         dey
         bpl     shift_state_loop
-
-        lda     mc_w_ir_len
-        ldx     mc_w_ir_len+1
-        jsr     mc_add_delta
-        sta     mc_w_ir_len
-        stx     mc_w_ir_len+1
 
         sec
         rts

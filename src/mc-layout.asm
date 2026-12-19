@@ -18,8 +18,9 @@
         .importzp       tmp1, tmp2, move_source, move_dest
 
         .export         mc_move_ir_to_top, mc_move_ir_to_data_end
+        .import         mc_data_base
         .export         mc_move_ir_to_top_final
-        .importzp       mc_code_end, mc_label_code
+        .importzp       mc_label_code
         .exportzp       mc_ir_delta_pages
         .exportzp       mc_out_max
 
@@ -39,11 +40,7 @@ mc_move_ir_to_top:
         lda     #>__HEAP_RUN__
         sta     mc_ir_page
         jsr     mc_set_copy_len
-        sec
-        lda     MEMTOP
-        sbc     mc_data_copy_len
-        lda     MEMTOP+1
-        sbc     mc_data_copy_len+1
+        jsr     mc_get_top_page
         sta     mc_ir_page
         bcc     mc_ir_fail
         cmp     #>(__HEAP_RUN__ + 1)
@@ -72,21 +69,30 @@ mc_ir_ready:
         sta     mc_ir_delta_pages
         tax
         ; Relocation locations move with the IR; delta is page aligned.
-        ldy     #0
-adj_ir_reloc_loop:
-        cpy     mc_num_reloc_labels
+        ldy     mc_num_reloc_labels
         beq     adj_ir_reloc_done
+        dey
+adj_ir_reloc_loop:
         clc
         txa
         adc     mc_reloc_label_hi,y
         sta     mc_reloc_label_hi,y
-        iny
-        bne     adj_ir_reloc_loop
+        dey
+        bpl     adj_ir_reloc_loop
 adj_ir_reloc_done:
         ; Adjust:
         ; mc_ir_end, mc_ref_base, mc_label_order_base, mc_tables_end
         jsr     mc_adjust_ir_high
         clc
+        rts
+
+; Return the page below MEMTOP - mc_data_copy_len in A with carry valid.
+mc_get_top_page:
+        sec
+        lda     MEMTOP
+        sbc     mc_data_copy_len
+        lda     MEMTOP+1
+        sbc     mc_data_copy_len+1
         rts
 
 ; mc_data_copy_len = tables_end - the current IR page.
@@ -125,11 +131,8 @@ mc_setup_scratch:
         cmp     #>(bytecode_start + 1)
         bcc     mc_setup_fail
         sta     mc_label_code+1
-        sta     mc_code_end+1
         lda     #0
         sta     mc_label_code
-        sta     mc_code_end
-        sec
         sbc     #<bytecode_start
         sta     mc_out_max
         lda     mc_label_code+1
@@ -146,6 +149,7 @@ mc_setup_fail:
 ; Both callers set mc_data_copy_len to the table block length first.
 mc_move_ir_to_page:
         sta     mc_ir_delta_pages
+        sta     move_dest+1
 
         lda     #0
         sta     move_source
@@ -153,9 +157,6 @@ mc_move_ir_to_page:
 
         lda     mc_ir_page
         sta     move_source+1
-
-        lda     mc_ir_delta_pages
-        sta     move_dest+1
 
         lda     mc_data_copy_len
         ldx     mc_data_copy_len+1
@@ -165,7 +166,7 @@ mc_move_ir_to_page:
         bcc     move_page_down
 
         jsr     move_up
-        jmp     move_page_cont
+        bne     move_page_cont
 
 move_page_down:
         jsr     move_dwn
@@ -188,12 +189,8 @@ move_page_done:
 ; above it free for peephole growth.  The compiler's CODE segment below is
 ; dead by now, so the IR can use that space.
 mc_move_ir_to_data_end:
-        clc
-        lda     #<bytecode_start
-        adc     mc_data_len
-        sta     tmp1
-        lda     #>bytecode_start
-        adc     mc_data_len+1
+        jsr     mc_data_base
+        stx     tmp1
         sta     tmp2
         lda     tmp1
         beq     :+
@@ -216,11 +213,7 @@ mc_move_ir_to_data_end:
 ; layout used by CSTRING extraction and code generation.
 mc_move_ir_to_top_final:
         jsr     mc_set_copy_len
-        sec
-        lda     MEMTOP
-        sbc     mc_data_copy_len
-        lda     MEMTOP+1
-        sbc     mc_data_copy_len+1
+        jsr     mc_get_top_page
         bcc     mc_ir_no_room
         jsr     mc_move_ir_to_page
         jsr     mc_setup_scratch
