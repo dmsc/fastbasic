@@ -18,7 +18,7 @@
         .import         __HEAP_RUN__
         .include        "atari.inc"
         .import         mc_tok_class_get, mc_lay_label, mc_lay_size
-        .import         mc_label_target_ptr, mc_label_mul3
+        .import         mc_label_mul3
         .importzp       label_count, var_count, prog_ptr, opos, mem_end
         .importzp       var_buf, label_buf, laddr_buf, bpos, bmax, linenum
         .importzp       TOK_DATA, TOK_CSTRING
@@ -240,7 +240,7 @@ conv_scan:
         clc
         adc     #>__HEAP_RUN__
         sta     tmp2+1
-        ldy     #0
+        dey                     ; Y is 1 after reading the entry type
         lda     tmp3
         sta     (tmp2),y
 
@@ -276,7 +276,7 @@ conv_target:
         adc     mc_scan_target+1
         sta     tmp2+1
 
-        ldy     #0
+        dey                     ; Y is 1 after reading the entry type
         lda     mc_patch
         sta     (tmp2),y
         iny
@@ -299,9 +299,7 @@ conv_scan_end:
         cmp     mem_end
         lda     move_source+1
         sbc     mem_end+1
-        bcs     :+
-        bcc     conv_scan       ; carry is clear after the not-taken BCS
-:
+        bcc     conv_scan
 conv_copy:
         ; Move the converted tables down over the now-unused name tables.
         ; The target table alone makes mc_total_bytes nonzero.
@@ -345,16 +343,14 @@ conv_copy:
         sta     mc_label_order_base+1
 
         ; The parser memory now starts after the converted tables.
+        ; var_buf..mem_end are four contiguous pointers.
         lda     mc_tables_end
-        sta     var_buf
-        sta     label_buf
-        sta     laddr_buf
-        sta     mem_end
-        lda     mc_tables_end+1
-        sta     var_buf+1
-        sta     label_buf+1
-        sta     laddr_buf+1
-        sta     mem_end+1
+        ldx     #0
+:       sta     var_buf,x
+        inx
+        inx
+        cpx     #8
+        bne     :-
         lda     mc_ir_end
         sta     prog_ptr
         lda     mc_ir_end+1
@@ -368,25 +364,16 @@ conv_copy:
 ; Helpers for local (parser-patched) control-flow labels.
 ;----------------------------------------------------------------------
 
-; tmp2 = target table pointer for label X.  The shared helper uses tmp1,
-; but callers of this wrapper keep an operand pointer there, so preserve it.
+; tmp2 = target table pointer for label X, preserving tmp1 and X.
 mc_target_ptr_label:
         txa
         pha
-        lda     tmp1
-        pha
-        lda     tmp1+1
-        pha
-        txa
-        jsr     mc_label_target_ptr
-        lda     tmp1
+        jsr     mc_label_mul3
+        adc     mc_target_base
         sta     tmp2
-        lda     tmp1+1
+        txa
+        adc     mc_target_base+1
         sta     tmp2+1
-        pla
-        sta     tmp1+1
-        pla
-        sta     tmp1
         pla
         tax
         rts
@@ -404,8 +391,7 @@ mc_next_item:
         lda     mc_lay_size,y
         sta     tmp2
         lda     #0
-        sta     tmp2+1
-        jmp     next_item_add
+        beq     next_item_add
 next_item_data:
         iny
         lda     (tmp3),y
@@ -451,16 +437,16 @@ find_target_loop:
         cpx     label_count
         beq     find_target_no
         jsr     mc_target_ptr_label
-        ldy     #0
-        lda     (tmp2),y
-        cmp     mc_scan_target
+        ldy     #2
+        lda     (tmp2),y        ; kind 0 marks a defined target
         bne     find_target_next
-        iny
+        dey
         lda     (tmp2),y
         cmp     mc_scan_target+1
         bne     find_target_next
-        iny
-        lda     (tmp2),y        ; kind 0 marks a defined target
+        dey
+        lda     (tmp2),y
+        cmp     mc_scan_target
         bne     find_target_next
         txa
         sec
@@ -533,17 +519,12 @@ add_local_loop:
         ; tmp3 stays the item pointer; the helpers below may clobber
         ; tmp2 but preserve tmp3, and tmp1 keeps the absolute operand
         ; address across them.
-        sta     tmp2
-        clc
+        sec
         adc     tmp3
         sta     tmp1
         lda     #0
         adc     tmp3+1
         sta     tmp1+1
-        inc     tmp1
-        bne     :+
-        inc     tmp1+1
-:
         ldy     #0
         lda     (tmp1),y
         sta     mc_scan_target
@@ -561,19 +542,18 @@ add_local_loop:
         inc     label_count
         beq     add_local_overflow
         jsr     mc_target_ptr_label
-        ldy     #0
-        lda     mc_scan_target
+        ldy     #2
+        lda     #0
         sta     (tmp2),y
-        iny
+        dey
         lda     mc_scan_target+1
         sta     (tmp2),y
-        iny
-        lda     #0
+        dey
+        lda     mc_scan_target
         sta     (tmp2),y
         txa
 add_local_store:
-        ; A = label number; tmp1 points at the operand.
-        ldy     #0
+        ; A = label number; tmp1 points at the operand, Y = 0.
         sta     (tmp1),y
         tya
         iny

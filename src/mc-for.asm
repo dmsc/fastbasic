@@ -280,17 +280,16 @@ mc_for_build_next:
 for_next_const_step:
         lda     mc_for_step_val
         cmp     #1
-        bne     :+
+        bne     for_next_not1
         ldy     #TOK_INCVAR
         lda     mc_for_step_val+1
         beq     for_next_incdec
-:       lda     mc_for_step_val
-        cmp     #$FF
-        bne     :+
-        lda     mc_for_step_val+1
+for_next_not1:
+        lda     mc_for_step_val
+        and     mc_for_step_val+1
         cmp     #$FF
         beq     for_next_dec
-:       lda     #TOK_NUM
+        lda     #TOK_NUM
         sta     mc_new_ir
         lda     mc_for_step_val
         sta     mc_new_ir+1
@@ -343,7 +342,7 @@ for_cleanup_loop:
         adc     #0
         sta     mc_m_end+1
         jsr     mc_apply_empty
-        jmp     for_cleanup_markers
+        bcs     for_cleanup_markers ; removal of the 2-byte marker changes IR
 for_cleanup_next:
         jsr     mc_walk_next
         bne     for_cleanup_loop   ; END falls through to the sort
@@ -428,10 +427,6 @@ for_val_set:
         lda     #1
         bne     for_init_end_add
 
-; Long-branch target for the early non-token lookaheads.
-for_not_token:
-        jmp     for_next
-
 for_init_complex:
         lda     #0
         sta     mc_for_value_tok
@@ -450,13 +445,12 @@ for_init_complex_loop:
         beq     for_init_addsub
         cmp     #TOK_FOR
         beq     for_not_token
-        jsr     mc_walk_next
-        bpl     for_init_complex_loop
-        bmi     for_not_token   ; always: only LABEL reaches here
 for_init_complex_next:
         jsr     mc_walk_next
         bpl     for_init_complex_loop
-        bmi     for_not_token   ; always: only LABEL reaches here
+; Long-branch target for the early non-token lookaheads.
+for_not_token:
+        jmp     for_next
 for_init_store:
         jsr     mc_for_varn0
         cmp     mc_for_var
@@ -481,17 +475,14 @@ for_init_done:
         cmp     #TOK_VAR_LOAD
         beq     for_lim_var
         cmp     #TOK_0
-        beq     for_lim_0
+        beq     for_lim_done       ; limit is already zero
         cmp     #TOK_1
         beq     for_lim_1
         cmp     #TOK_BYTE
         beq     for_lim_byte
         cmp     #TOK_NUM
         beq     for_lim_word
-        jmp     for_next
-for_lim_0:
-        ; The limit is already zero; the dispatch compare set Z.
-        beq     for_lim_done
+        bne     for_not_token      ; always taken: Z clear after final cmp
 for_lim_1:
         inc     mc_for_limit
         bne     for_lim_done
@@ -502,7 +493,7 @@ for_lim_var:
         sta     mc_for_limit_var
         inc     mc_for_limit_is_var
         bne     for_lim_done
-:       jmp     for_next
+:       beq     for_not_token      ; Z set by the equal varn compare
 for_lim_word:
         jsr     mc_for_word0
         stx     mc_for_limit
@@ -524,7 +515,7 @@ for_lim_done:
         beq     for_step_num
         cmp     #TOK_PUSH_VAR_LOAD
         beq     for_step_var
-        jmp     for_next
+        bne     for_not_token_late ; always taken: Z clear after final cmp
 for_step_expanded:
         jsr     mc_for_next_token
         cmp     #TOK_1
@@ -535,7 +526,7 @@ for_step_expanded:
         beq     for_step_num
         cmp     #TOK_VAR_LOAD
         beq     for_step_var
-        jmp     for_next
+        bne     for_not_token_late ; always taken: Z clear after final cmp
 for_step_var:
         jsr     mc_for_varn0
         cmp     mc_for_var
@@ -557,11 +548,6 @@ for_not_token_late:
         jmp     for_next
 for_step_num:
         jsr     mc_for_word0
-        cpx     #0
-        bne     for_step_store
-        cmp     #0
-        beq     for_step_done
-for_step_store:
         stx     mc_for_step_val
         sta     mc_for_step_val+1
 for_step_done:
@@ -660,7 +646,7 @@ for_skip_exit_labels:
         sbc     mc_for_next_off+1
         bcc     for_next_2
         ; header length = test_off - init_end, 1..31
-        sec
+        ; Carry is set after the not-taken BCC above.
         lda     mc_for_test_off
         sbc     mc_for_init_end
         beq     for_next_2
