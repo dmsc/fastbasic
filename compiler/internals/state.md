@@ -55,6 +55,7 @@ Only state whose lifetime starts after the parse is safe there.
 | State | Storage | Live | Notes |
 |:--|:--|:--|:--|
 | `mc_buf` source-line buffer | `MCSCRATCH_CP+$200` | `P` | Overlaps the DATA table; parsing finishes before DATA extraction. |
+| `mc_io_error` (= `mc_w_tok`) | MCZP | `P` | Source-reader I/O error flag; overlaid with the walker token in `D..G`. |
 | `name`, `var`, `len`, `search_count`, `save_x` | `IDEZP` | `P` | Parser name search.  Overlaid by pass state in `C..F`. |
 | `pptr`, `pptr_hi` | `IDEZP` | `P` | Parser byte pointer.  Overlaid by `mc_m_last` in `H`. |
 | `loop_sp`, `var_sp` | `IDEZP` | `P` | Parser stacks.  Overlaid by COLOR state in `H`. |
@@ -145,6 +146,7 @@ segments overlapping and rejects a segment that exceeds its area.
 | `IDEZP` `buf_ptr` | source reader in `P` | `m_ptr` in `H`, SADDR state in `S` |
 | `IDEZP` `bmax`, `parse_err` | parser state in `P` | SADDR overflow/live state in `S` |
 | MCZP `mc_m_op`, `mc_m_op_hi` | `C`, `H` | `mc_ref_patch` in `B`; `mc_heap_page`, `mc_usr_depth` in `G` |
+| MCZP `mc_w_tok` | `mc_io_error` in `P` | walker token in `D..G` |
 | MCZP `mc_sort_i`, `mc_sort_j` | `L`, `D`, `B` | `mc_m_caps`, `mc_m_rep_left` in `H`; FOR `exit_off` in `F` |
 | RTZP `mc_code_ptr` | `G`, `X` | `mc_m_old_end` in `H` |
 | MCZP `mc_final_pass` | `G` | `mc_phase_changed` in `H`; FOR `exit_label` in `F` |

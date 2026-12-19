@@ -24,6 +24,8 @@
 ; result is reported on the console.  The common compiler core is included
 ; directly so the front end can fall through into it.
 
+        .export         mc_compiler_start
+
         .import         parser_start, EXE_PRINT_STR
         .import         mc_global_labels
         .import         __HEAP_RUN__
@@ -33,7 +35,9 @@
 .ifdef MC_DEBUG
         .import         mc_debug_after_passes
 .endif
-        .include        "mc-common.inc"
+        .include        "atari.inc"
+        .segment        "MCGEN"
+        .include        "mc-next-line.inc"
 
 ; Entry point from the MC runtime startup.
 mc_compiler_start:
@@ -127,5 +131,3 @@ mc_io_error_msg:
 
 err_io_msg:    .byte 10, "I/O error", $9B
 e_device:      .byte "E:", $9B
-
-        .include        "mc-next-line.inc"

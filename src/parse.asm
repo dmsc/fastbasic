@@ -241,20 +241,20 @@ zp_clear:
         bpl     zp_clear
 
 parse_line:
-        ldx     #0
-        stx     bpos
-        stx     bmax
-
 .ifdef FB_MC
         jsr     mc_next_line
-        bcs     parse_eof
 .else
         lda     buf_ptr
         cmp     end_ptr
         lda     buf_ptr+1
         sbc     end_ptr+1
-        bcs     parse_eof
 .endif
+
+        ldx     #0
+        stx     bpos
+        stx     bmax
+
+        bcs     parse_eof
 
         ; Reads a line
         inc     linenum

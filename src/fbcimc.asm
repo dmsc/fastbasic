@@ -23,12 +23,13 @@
 ; Reads a BASIC source filename and writes the generated XEX.  The common
 ; compiler core is included directly so the front end can fall through into it.
 
-        .export         mc_open_output, mc_close_output
+        .export         mc_open_output, mc_close_output, mc_compiler_start
         .import         parser_start, EXE_PRINT_STR, EXE_CLOSE, EXE_INPUT_STR, putc
         .import         mc_move_ir_to_top_final, mc_extract_cstrings
         .import         mc_gen_code, mc_finish_layout, mc_write_xex
         .importzp       IOERROR, mc_err_kind, mc_final_pass
-        .include        "mc-common.inc"
+        .include        "atari.inc"
+        .segment        "MCGEN"
         .include        "mc-defs.inc"
 .ifdef MC_WRITE_XEX
         .import         bytecode_start, __HEAP_RUN__
@@ -45,6 +46,8 @@
 .assert <__HEAP_RUN__ = 0, lderror, "IR heap must be page aligned"
 .assert <MC_LABEL_SIZE = 0, lderror, "label scratch must be page aligned"
 .endif
+
+        .include        "mc-next-line.inc"
 
 ; Filenames are needed only before parsing or after code generation, when the
 ; $0400 pass overlays are dead.  LBUFF is also EXE_INPUT_STR's string buffer.
@@ -259,5 +262,3 @@ mf_finish:
         sta     mc_file_name,x
         stx     mc_file_str
         rts
-
-        .include        "mc-next-line.inc"

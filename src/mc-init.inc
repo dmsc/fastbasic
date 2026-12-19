@@ -26,10 +26,7 @@
 
         lda     #0
         sta     mc_num_reloc_labels
-        ldx     #4
-:       sta     mc_len,x
-        dex
-        bpl     :-
+        sta     mc_io_error
 
         ; Reserve the top 512 bytes for the E_LABEL relocation list.  The
         ; parser must not grow into it, so lower the memory top while parsing.
