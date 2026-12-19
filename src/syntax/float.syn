@@ -83,10 +83,13 @@ FP_FUNCS:
         "RNd()" emit TOK_FP_RND
         "%Time" emit TOK_FP_TIME
 
+FP_LABEL_ADDR:
+        emit { TOK_NUM, VT_ARRAY_FLOAT } E_LABEL "%"
+
 ADR_EXPR:
         emit { TOK_VAR_LOAD, VT_ARRAY_FLOAT } E_VAR_SEARCH "%"
         emit { TOK_VAR_ADDR, VT_FLOAT } E_VAR_SEARCH "%"
-        emit { TOK_NUM, VT_ARRAY_FLOAT } E_LABEL "%"
+        FP_LABEL_ADDR
 
 INT_FUNCTIONS:
         "Int"    FP_T_EXPR emit TOK_FP_INT
@@ -126,14 +129,14 @@ INPUT_VAR:
 # Floating point DATA, added at start of the table (<): VAR_WORD_LVALUE_SADDR
 # would create a variable with the same name, and accept it
 INPUT_VAR:<
-        emit { TOK_NUM, VT_ARRAY_FLOAT } E_LABEL "%" EMIT_PUSH PAR_EXPR \
+        FP_LABEL_ADDR EMIT_PUSH PAR_EXPR \
              emit { TOK_MUL6, TOK_ADD, TOK_SADDR, TOK_INPUT_STR, TOK_FP_VAL, TOK_FP_STORE }
 
 # Arrays
 ARRAY_FLOAT_ADDR:
         emit { TOK_VAR_ADDR, VT_FLOAT } E_VAR_SEARCH "%"
         emit { TOK_VAR_LOAD, VT_ARRAY_FLOAT } E_VAR_SEARCH "%" EMIT_PUSH PAR_EXPR emit { TOK_MUL6, TOK_ADD }
-        emit { TOK_NUM, VT_ARRAY_FLOAT } E_LABEL "%" EMIT_PUSH PAR_EXPR emit { TOK_MUL6, TOK_ADD }
+        FP_LABEL_ADDR EMIT_PUSH PAR_EXPR emit { TOK_MUL6, TOK_ADD }
         "%"     PAR_EXPR
 
 # This is added at start of current table (<)
@@ -151,7 +154,7 @@ DATA_TYPE:
         emit { VT_ARRAY_FLOAT } DATA_EXT_TYPE EQUAL E_LABEL_SET_TYPE E_NUMBER_FP DATA_FLOATS
 
 DATA_VAR:
-        E_LABEL_CREATE "%()" emit { TOK_JUMP } E_LABEL_DEF DATA_TYPE
+        E_LABEL_CREATE "%()" EMIT_JUMP E_LABEL_DEF DATA_TYPE
 
 # Can create Float variables now
 VAR_CREATE_TYPE:

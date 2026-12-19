@@ -197,14 +197,10 @@ RD_PORT:
 PAR_EXPR: left parenthesis
         "(" EXPR ")"
 
-# Parses a continuation of an INT to BOOLean expression
-OR_AND_BOOL:
-        OR_EXPR_RIGHT
-        AND_EXPR_RIGHT OR_EXPR_MORE
-
 # Test if an INT needs to be converted to BOOL
 TEST_BOOL_EXPR:
-        emit TOK_COMP_0 OR_AND_BOOL
+        emit TOK_COMP_0 OR_EXPR_RIGHT
+        emit TOK_COMP_0 AND_EXPR_RIGHT OR_EXPR_MORE
         EMIT_PUSH COMP_EXPR_RIGHT AND_EXPR_MORE OR_EXPR_MORE COMP_EXPR_MORE
         pass
 
@@ -212,10 +208,6 @@ TEST_BOOL_EXPR:
 EXPR:
         INT_EXPR TEST_BOOL_EXPR
         STR_EXPR COMP_STR_RIGHT
-
-# Forced BOOL expressions, convert to BOOL always
-FORCE_BOOL_EXPR:
-        NOT_EXPR AND_EXPR_MORE OR_EXPR_MORE
 
 OR_EXPR_RIGHT: 'OR'
         "Or" EMIT_PUSH NOT_EXPR AND_EXPR_MORE emit TOK_L_OR OR_EXPR_MORE
@@ -286,7 +278,11 @@ STRING_FUNCTIONS:
         # Or a string variable
         emit { TOK_VAR_LOAD, VT_STRING } E_VAR_SEARCH "$"
         # Or a string array
-        ARRAY_STRING_ADDR emit TOK_DPEEK
+        emit { TOK_VAR_LOAD, VT_ARRAY_STRING } E_VAR_SEARCH "$" ARRAY_WORD_INDEX emit TOK_DPEEK
+
+# Shared COLOR keyword
+COLOR_WORD:
+        "Color"
 
 # PRINT statement:
 # - PRINT separators
@@ -295,7 +291,7 @@ PRINT_SEP:
         # Right-TAB and COLOR are complicated because we need to apply it to the *next*
         # parameter, so we read that parameter and the next optional separator:
         "RTab" T_EXPR emit { TOK_BYTE_POKE, PRINT_RTAB_ARG } PRINT_ONE emit { TOK_PRINT_RTAB } PRINT_EOL
-        "Color" T_EXPR emit { TOK_BYTE_POKE, PRINT_COLOR } PRINT_NO_EOL emit { TOK_0, TOK_BYTE_POKE, PRINT_COLOR }
+        COLOR_WORD T_EXPR emit { TOK_BYTE_POKE, PRINT_COLOR } PRINT_NO_EOL emit { TOK_0, TOK_BYTE_POKE, PRINT_COLOR }
         "," emit { TOK_BYTE, 10, TOK_PRINT_TAB }
         ";"
 
@@ -335,7 +331,7 @@ VAR_WORD_LVALUE_SADDR: variable name
 
 VAR_STR_LVALUE_SADDR: variable name
         emit { TOK_VAR_SADDR, VT_STRING } E_VAR_SEARCH "$"
-        ARRAY_STRING_ADDR emit TOK_SADDR
+        emit { TOK_VAR_LOAD, VT_ARRAY_STRING } E_VAR_SEARCH "$" ARRAY_WORD_INDEX emit TOK_SADDR
 
 VAR_WORD_SAVE: variable name
         E_VAR_CREATE VAR_CREATE_TYPE E_VAR_SET_TYPE
@@ -363,6 +359,10 @@ POSITION:
 EMIT_PUSH:
         emit TOK_PUSH
 
+# Shared rule, emits a JUMP token
+EMIT_JUMP:
+        emit TOK_JUMP
+
 # Index of a word or string array: address = base + 2 * index
 ARRAY_WORD_INDEX:
         EMIT_PUSH PAR_EXPR emit { TOK_USHL, TOK_ADD }
@@ -371,10 +371,6 @@ ARRAY_WORD_INDEX:
 ARRAY_WORD_ADDR:
         emit { TOK_VAR_LOAD, VT_ARRAY_WORD } E_VAR_SEARCH ARRAY_WORD_INDEX
         emit { TOK_NUM, VT_ARRAY_WORD } E_LABEL ARRAY_WORD_INDEX
-
-# String Arrays
-ARRAY_STRING_ADDR:
-        emit { TOK_VAR_LOAD, VT_ARRAY_STRING } E_VAR_SEARCH "$" ARRAY_WORD_INDEX
 
 # Byte Arrays
 ARRAY_BYTE_ADDR: variable name
@@ -392,11 +388,8 @@ INPUT_STR:
         ";"                                         # If starts with ';' don't print anyting
         emit { TOK_BYTE_PUT, 63 }                   # Prints a '?' by default
 
-INPUT_VAR_LIST:
-        INPUT_VAR INPUT_VAR_MORE
-
 INPUT_VAR_MORE:
-        "," INPUT_VAR_LIST
+        "," INPUT_VAR INPUT_VAR_MORE
         pass
 
 INPUT_VAR:
@@ -434,11 +427,6 @@ IO_CHAN_OPT_NOCOMMA:
 
 IO_CHAN0:
 
-# Get from keyboard expression
-GETK_EXPR:
-        ARRAY_BYTE_ADDR        emit { TOK_SADDR, TOK_GETKEY, TOK_POKE }
-        VAR_WORD_LVALUE_SADDR  emit { TOK_GETKEY, TOK_DPOKE }
-
 # A comma followed by an expression
 C_EXPR: comma followed by an expression
         "," EMIT_PUSH EXPR
@@ -446,6 +434,10 @@ C_EXPR: comma followed by an expression
 # Comma followed by an expression, shared to reduce the parser size
 COMMA_EXPR:
         "," EXPR
+
+# Integer expression stored as a word
+EXPR_DPOKE:
+        EXPR emit TOK_DPOKE
 
 # Get two comma separated expressions ",A,B" and returns "A*16+B"
 EXPR_AB:
@@ -480,7 +472,7 @@ DATA_END:
 
 DATA_VAR: new data array name
         DATA_TYPE
-        E_LABEL_CREATE "()" emit { TOK_JUMP } E_LABEL_DEF DATA_TYPE
+        E_LABEL_CREATE "()" EMIT_JUMP E_LABEL_DEF DATA_TYPE
 
 # Optional value returned by RETURN
 RETURN_VALUE:
@@ -503,11 +495,6 @@ EXEC_PARAM_MORE:
         C_EXPR EXEC_PARAM_MORE
         pass
 
-# EXEC call
-EXEC_CALL:
-        "EXEc"
-        "@"
-
 # Optional variable in PROC
 OPT_PROC_VAR:
         VAR_WORD_SAVE OPT_PROC_VAR emit { TOK_POP, TOK_VAR_STORE } E_POP_VAR
@@ -518,8 +505,9 @@ STATEMENT: statement
         "." E_REM
         "?" IO_CHAN_OPT PRINT_EOL IO_CHAN0
         "PRInt" IO_CHAN_OPT PRINT_EOL IO_CHAN0
-        "INput" INPUT_STR INPUT_VAR_LIST IO_CHAN0
-        "GEt" GETK_EXPR
+        "INput" INPUT_STR INPUT_VAR INPUT_VAR_MORE IO_CHAN0
+        "GEt" ARRAY_BYTE_ADDR        emit { TOK_SADDR, TOK_GETKEY, TOK_POKE }
+        "GEt" VAR_WORD_LVALUE_SADDR  emit { TOK_GETKEY, TOK_DPOKE }
         "PUt" IO_CHAN_OPT EXPR emit TOK_PUT IO_CHAN0
         "CLS" IO_CHAN_OPT_NOCOMMA emit { TOK_BYTE_PUT, ATCLS } IO_CHAN0
         "Poke"  EXPR emit TOK_SADDR COMMA_EXPR emit TOK_POKE
@@ -528,29 +516,30 @@ STATEMENT: statement
         "Move"  EXPR C_EXPR C_EXPR emit TOK_MOVE
         "-move" EXPR C_EXPR C_EXPR emit TOK_NMOVE
         "DO" E_EOL emit LT_DO_LOOP E_PUSH_LT
-        "Loop" E_EOL emit TOK_JUMP E_POP_LOOP
+        "Loop" E_EOL EMIT_JUMP E_POP_LOOP
         "Repeat" E_EOL emit LT_REPEAT E_PUSH_LT
-        "Until" FORCE_BOOL_EXPR emit TOK_CJUMP E_POP_REPEAT
-        "While" emit LT_WHILE_1 E_PUSH_LT FORCE_BOOL_EXPR emit { TOK_CJUMP, LT_WHILE_2 } E_PUSH_LT
-        "WEnd" E_EOL emit TOK_JUMP E_POP_WHILE
-        "If" FORCE_BOOL_EXPR emit { TOK_CJUMP, LT_IF } E_PUSH_LT THEN_OR_MULTILINE
-        "For" VAR_WORD_LVALUE_SADDR EQUAL EMIT_PUSH EXPR emit TOK_DPOKE \
+        "Until" NOT_EXPR AND_EXPR_MORE OR_EXPR_MORE emit TOK_CJUMP E_POP_REPEAT
+        "While" emit LT_WHILE_1 E_PUSH_LT NOT_EXPR AND_EXPR_MORE OR_EXPR_MORE emit { TOK_CJUMP, LT_WHILE_2 } E_PUSH_LT
+        "WEnd" E_EOL EMIT_JUMP E_POP_WHILE
+        "If" NOT_EXPR AND_EXPR_MORE OR_EXPR_MORE emit { TOK_CJUMP, LT_IF } E_PUSH_LT THEN_OR_MULTILINE
+        "For" VAR_WORD_LVALUE_SADDR EQUAL EMIT_PUSH EXPR_DPOKE \
               "To" EXPR STEP_OPTIONAL \
               emit { TOK_FOR, TOK_CNJUMP, LT_FOR_2 } E_PUSH_LT emit LT_FOR_1 E_PUSH_LT
         "Next" emit TOK_FOR_NEXT emit TOK_CJUMP NEXT_VARNAME E_EOL E_POP_FOR emit TOK_FOR_EXIT
-        "ELse" E_EOL emit TOK_JUMP emit LT_ELSE E_ELSEIF
-        "ELIf" emit { TOK_JUMP, LT_ELIF } E_ELSEIF FORCE_BOOL_EXPR emit { TOK_CJUMP, LT_IF } E_PUSH_LT
+        "ELse" E_EOL EMIT_JUMP emit LT_ELSE E_ELSEIF
+        "ELIf" EMIT_JUMP emit LT_ELIF E_ELSEIF NOT_EXPR AND_EXPR_MORE OR_EXPR_MORE emit { TOK_CJUMP, LT_IF } E_PUSH_LT
         "Endif" E_EOL E_POP_IF
-        "EXit" emit TOK_JUMP E_EXIT_LOOP
+        "EXit" EMIT_JUMP E_EXIT_LOOP
         "POSition" POSITION
         "DIm" DIM_VAR DIM_MORE
         "PAuse" PAUSE_OPT emit TOK_PAUSE
         "INC" VAR_WORD_LVALUE_SADDR emit TOK_INC
         "DEc" VAR_WORD_LVALUE_SADDR emit TOK_DEC
-        "PRoc" E_LABEL_CREATE emit { TOK_JUMP } E_LABEL_DEF emit LT_PROC_2 E_PUSH_LT OPT_PROC_VAR
+        "PRoc" E_LABEL_CREATE EMIT_JUMP E_LABEL_DEF emit LT_PROC_2 E_PUSH_LT OPT_PROC_VAR
         "ENdproc" E_POP_PROC_2 emit TOK_RET E_POP_PROC_DATA
         "Return" RETURN_VALUE E_RETURN emit TOK_RET
-        EXEC_CALL E_LABEL_CREATE OPT_EXEC_PARAM emit { TOK_CALL } E_DO_EXEC
+        "EXEc" E_LABEL_CREATE OPT_EXEC_PARAM emit { TOK_CALL } E_DO_EXEC
+        "@" E_LABEL_CREATE OPT_EXEC_PARAM emit { TOK_CALL } E_DO_EXEC
         "DAta" DATA_VAR DATA_END
         "END" emit TOK_END
         "Timer" emit { TOK_0, TOK_BYTE_POKE, RTCLOK1, TOK_0, TOK_BYTE_POKE, RTCLOK2 }
@@ -558,7 +547,7 @@ STATEMENT: statement
 
 LINE_ASSIGNMENT:
         VAR_WORD_SAVE                  EQUAL EXPR emit TOK_VAR_STORE E_POP_VAR
-        VAR_WORD_LVALUE_SADDR          EQUAL EXPR emit TOK_DPOKE
+        VAR_WORD_LVALUE_SADDR          EQUAL EXPR_DPOKE
         ARRAY_BYTE_ADDR emit TOK_SADDR EQUAL EXPR emit TOK_POKE
         VAR_STR_LVALUE_SADDR           EQUAL STR_EXPR emit TOK_COPY_STR
         VAR_STR_LVALUE_SADDR           EQUAL "+" STR_EXPR emit TOK_CAT_STR

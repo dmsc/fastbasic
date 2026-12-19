@@ -74,7 +74,9 @@ A call byte is `128 + id`.  Entries below `SMB_STATE_START` are external
 parser actions called as machine-language routines; `SM_TABLE_ADDR` holds a
 two-byte address for each of them.  Entries at or above `SMB_STATE_START` are
 internal parser tables called as subroutines.  The `SMB_*` symbols are the
-generated IDs.
+generated IDs.  Because the call value fits in one byte, the highest internal
+table ID must be 255 or less; FP's 28 external actions occupy IDs 128..155,
+leaving room for at most 100 internal state tables (156..255).
 
 The generator reorders state tables so that all table starts in each group of
 16 consecutive call-byte IDs fit within a 256-byte range.  `SM_STATE_BASE_LO`

@@ -33,8 +33,11 @@ SYMBOLS {
 IO_CHAN: I/O channel number
         "#" EXPR
 
+IO_CHAN_SET:
+        IO_CHAN emit TOK_IOCHN
+
 IO_CHAN_OPT:
-        IO_CHAN emit TOK_IOCHN ","
+        IO_CHAN_SET ","
 
 # Resets I/O channel to 0
 IO_CHAN0:
@@ -42,7 +45,7 @@ IO_CHAN0:
 
 # Used only for CLS
 IO_CHAN_OPT_NOCOMMA:
-        IO_CHAN emit TOK_IOCHN
+        IO_CHAN_SET
 
 # Get expression
 GET_EXPR: comma
@@ -59,11 +62,11 @@ XIO_EXPR:
 
 # Patch INPUT statement, adds support for I/O channel
 INPUT_STR:<
-        IO_CHAN emit TOK_IOCHN ","                       # I/O channel, don't print prompt
+        IO_CHAN_SET ","                                 # I/O channel, don't print prompt
 
 # All statements
 STATEMENT:
-        "GEt" IO_CHAN emit TOK_IOCHN GET_EXPR
+        "GEt" IO_CHAN_SET GET_EXPR
         "CLose" IO_CHAN emit TOK_CLOSE
         "Open" IO_CHAN emit { TOK_PUSH_BYTE, OPEN } XIO_EXPR
         "Xio"  IO_CHAN C_EXPR XIO_EXPR

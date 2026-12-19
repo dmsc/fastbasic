@@ -25,14 +25,13 @@ SYMBOLS {
 #  SOUND voice
 #  SOUND
 SOUND:
-        SOUND_S1 COMMA_EXPR EMIT_PUSH EXPR_AB \
+        EXPR emit { TOK_USHL, TOK_PUSH_NUM, &AUDF1, TOK_ADD, TOK_SADDR } \
+              COMMA_EXPR EMIT_PUSH EXPR_AB \
               emit { TOK_SHL8, TOK_ADD, TOK_DPOKE, TOK_0, TOK_NUM_POKE, &AUDCTL, \
                      TOK_BYTE, 3, TOK_NUM_POKE, &SKCTL }
-        SOUND_S1 emit { TOK_0, TOK_DPOKE }
+        EXPR emit { TOK_USHL, TOK_PUSH_NUM, &AUDF1, TOK_ADD, TOK_SADDR } \
+              emit { TOK_0, TOK_DPOKE }
         emit { TOK_NUM, &SOUND_OFF, TOK_USR_ADDR, TOK_USR_CALL }
-
-SOUND_S1:
-        EXPR emit { TOK_USHL, TOK_PUSH_NUM, &AUDF1, TOK_ADD, TOK_SADDR }
 
 
 STATEMENT:

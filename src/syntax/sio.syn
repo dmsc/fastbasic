@@ -16,16 +16,20 @@
 # with this program.  If not, see <http://www.gnu.org/licenses/>
 #
 
+# Comma expression followed by the first byte of a NUM_POKE instruction
+COMMA_NUM_POKE:
+        COMMA_EXPR emit TOK_NUM_POKE
+
 STATEMENT:
         "SIo" EXPR emit { TOK_NUM_POKE, &$300 } \
-          COMMA_EXPR  emit { TOK_NUM_POKE, &$301 } \
-          COMMA_EXPR  emit { TOK_NUM_POKE, &$302 } \
-          COMMA_EXPR  emit { TOK_NUM_POKE, &$303 } \
-          "," emit { TOK_NUM, &$304, TOK_SADDR } EXPR emit { TOK_DPOKE } \
-          COMMA_EXPR  emit { TOK_NUM_POKE, &$306 } \
-          "," emit { TOK_NUM, &$308, TOK_SADDR } EXPR emit { TOK_DPOKE } \
-          COMMA_EXPR  emit { TOK_NUM_POKE, &$30A } \
-          COMMA_EXPR  emit { TOK_NUM_POKE, &$30B } \
+          COMMA_NUM_POKE emit { &$301 } \
+          COMMA_NUM_POKE emit { &$302 } \
+          COMMA_NUM_POKE emit { &$303 } \
+          "," emit { TOK_NUM, &$304, TOK_SADDR } EXPR_DPOKE \
+          COMMA_NUM_POKE emit { &$306 } \
+          "," emit { TOK_NUM, &$308, TOK_SADDR } EXPR_DPOKE \
+          COMMA_NUM_POKE emit { &$30A } \
+          COMMA_NUM_POKE emit { &$30B } \
           emit { TOK_NUM, &$E459, TOK_USR_ADDR, TOK_USR_CALL }
 
 INT_FUNCTIONS:
