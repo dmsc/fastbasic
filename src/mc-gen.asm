@@ -84,8 +84,9 @@ mc_gen_loop:
 mc_gen_token:
         ldx     mc_w_tok
         lda     mc_tok_tab_h,x
-        sta     tmp1+1
         beq     mc_gen_bad_token        ; High byte == 0: bad token
+        bmi     mc_gen_runtime          ; High bit set: direct JSR target
+        sta     tmp1+1
         lda     mc_tok_tab_l,x
         sta     tmp1
         cpx     #TOK_CSTRING
@@ -108,6 +109,16 @@ mc_gen_bad_token:
         lda     #MC_ERR_INTERNAL
         sta     mc_err_kind
         rts
+mc_gen_runtime:
+        and     #$7F
+        pha
+        lda     mc_tok_tab_l,x
+        tax
+        lda     #$20            ; JSR abs target
+        jsr     mc_emit_code_2
+        pla
+        jsr     mc_emit_code
+        jmp     mc_gen_next
 mc_gen_usr_addr:
         lda     mc_usr_depth
         bne     mc_gen_usr_nested

@@ -127,8 +127,9 @@ The DSL spellings `lo_reloc`, `hi_reloc`, and `word_reloc` are accepted as
 aliases for the plain low/high/word callbacks; DATA addresses are resolved by
 label conversion.
 
-A `runtime` token gets a three-byte stub that calls the runtime symbol.  An
-action token points directly at its handler.
+A `runtime` token stores its runtime `EXE_*` target directly in the token
+table; the high bit of the high-byte entry marks it as a direct JSR target.
+An action token points directly at its handler.
 
 ## Native emitter
 

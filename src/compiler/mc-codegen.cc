@@ -1059,22 +1059,16 @@ static std::vector<std::vector<Item>> select_shared_tails(
     return selected;
 }
 
-void emit_runtime_stub(std::ostream &out, const std::string &name,
-                       const std::string &target)
-{
-    out << "mc_tpl_" << name << ":\n"
-        << "        .byte $43, $20, <(" << target << "), >(" << target << ")\n";
-}
-
 std::string target_for(const std::string &name, const Definition &d)
 {
     switch(d.kind)
     {
     case DefKind::TEMPLATE:
-    case DefKind::RUNTIME:
-        // Runtime tokens get a small JSR stub in the template area, so the
-        // Atari dispatcher only has to distinguish templates from actions.
         return "mc_tpl_" + name;
+    case DefKind::RUNTIME:
+        // Runtime tokens store the JSR target directly in the token table;
+        // the high-bit marker distinguishes them from templates/actions.
+        return d.target;
     case DefKind::EMPTY:
         return "mc_tpl_empty";
     case DefKind::ACTION:
@@ -1234,7 +1228,10 @@ int dump_mc_codegen(const std::string &input, const std::string &asm_out,
     for (int i = 0; i < count; i++) {
       std::string t = by_id[i] ? target_for(names[i], *by_id[i]) : "0";
       low.push_back(t == "0" ? "0" : "<" + t);
-      high.push_back(t == "0" ? "0" : ">" + t);
+      if(by_id[i] && by_id[i]->kind == DefKind::RUNTIME)
+        high.push_back(">(" + t + ") | $80");
+      else
+        high.push_back(t == "0" ? "0" : ">" + t);
     }
     asm_file << "\n.segment \"MCTABL\"\n.export mc_tok_tab_l\nmc_tok_tab_l:\n";
     emit_byte_list(asm_file, low);
@@ -1322,8 +1319,6 @@ int dump_mc_codegen(const std::string &input, const std::string &asm_out,
                 asm_file, names[i], by_id[i]->items, tail_slot, tail_prefix);
         }
       }
-      else if (by_id[i]->kind == DefKind::RUNTIME)
-        emit_runtime_stub(asm_file, names[i], by_id[i]->target);
     }
 
     // The empty template is a single $40 terminator, which is exactly the
