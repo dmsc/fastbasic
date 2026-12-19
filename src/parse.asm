@@ -99,35 +99,40 @@ parser_skipws   = SKBLANK
 SM_EXIT =       0
 SM_RET  =       1
 SM_ERET =       2
-SM_EMIT_1=      3
-SM_EMIT_2=      4
-SM_EMIT_3=      5
-SM_EMIT_4=      6
-SM_EMIT_5=      7
-SM_EMIT_6=      8
-SM_EMIT_7=      9
-SM_EMIT_8=      10
-SM_EMIT_9=      11
-SM_EMIT_10=     12
-SM_EMIT_11=     13
-SM_EMIT_12=     14
-SM_EMIT_13=     15
-SM_EMIT_14=     16
-SM_EMIT_15=     17
-SM_EMIT_16=     18
-SM_EMIT_17=     19
-SM_EMIT_18=     20
-SM_EMIT_19=     21
-SM_EMIT_20=     22
-SM_EMIT_21=     23
-SM_EMIT_22=     24
-SM_EMIT_23=     25
-SM_EMIT_24=     26
-SM_EMIT_25=     27
-SM_EMIT_26=     28
-SM_EMIT_27=     29
-SM_EMIT_28=     30
-SM_EMIT_N=      SM_EMIT_28 + 1
+
+; Emit opcodes 2..31 encode 1..15 bytes: n = opcode >> 1.
+; Low bit 1 continues after emitting, low bit 0 returns after emitting.
+SM_ERET_1 =     2
+SM_EMIT_1 =     3
+SM_ERET_2 =     4
+SM_EMIT_2 =     5
+SM_ERET_3 =     6
+SM_EMIT_3 =     7
+SM_ERET_4 =     8
+SM_EMIT_4 =     9
+SM_ERET_5 =     10
+SM_EMIT_5 =     11
+SM_ERET_6 =     12
+SM_EMIT_6 =     13
+SM_ERET_7 =     14
+SM_EMIT_7 =     15
+SM_ERET_8 =     16
+SM_EMIT_8 =     17
+SM_ERET_9 =     18
+SM_EMIT_9 =     19
+SM_ERET_10=     20
+SM_EMIT_10=     21
+SM_ERET_11=     22
+SM_EMIT_11=     23
+SM_ERET_12=     24
+SM_EMIT_12=     25
+SM_ERET_13=     26
+SM_EMIT_13=     27
+SM_ERET_14=     28
+SM_EMIT_14=     29
+SM_ERET_15=     30
+SM_EMIT_15=     31
+SM_EMIT_N=      32
 
 ; Combined terminators: "RET + EXIT", "RET + RET" and "EMIT one byte +
 ; RET + EXIT".  These replace common trailing pairs in the generated state
@@ -342,14 +347,14 @@ ploop_tax:
         dex
         .assert SM_RET  = 1, error, "SM_RET must be 1"
         beq     pexit_ok
-        dex
-        .assert SM_ERET = 2, error, "SM_ERET must be 2"
-        beq     pemit_ret
-
-        .assert SM_EMIT_1 = 3, error, "SM_EMIT_1 must be 3"
+        ; Opcodes 2..31: emit n bytes, then return or continue.
+        ; emit_sub preserves carry, which selects the tail.
+        lsr
+        tax
 :       jsr     emit_sub
         dex
         bne     :-
+        bcc     pexit_ok
         beq     ploop
 
         ; Character match
@@ -488,16 +493,13 @@ skip_normal:
         dex
         .assert SM_RET  = 1, error, "SM_RET must be 1"
         beq     go_ploop
-        dex
-        .assert SM_ERET = 2, error, "SM_ERET must be 2"
-        beq     skip_ret
-        .assert SM_EMIT_1 = 3, error, "SM_EMIT_1 must be 3"
-:       iny                     ; Skip token
+        ; Emit length = opcode >> 1, carry = continue flag
+        lsr
+        tax
+:       iny                     ; Skip emitted bytes
         dex
         bne     :-
-        beq     skip_nextline
-skip_ret:
-        iny                     ; Skip token and RET
+        bcs     skip_nextline
 go_ploop:
         tya
         ; clc                   ; C is 0 from above

@@ -85,16 +85,32 @@ class asm_emit
             emitted_bytes += n + 1;
         }
     }
+    void print_bytes_ret_n(std::vector<std::string>::const_iterator data, size_t n)
+    {
+        os << "\t.byte ";
+        if(n == 1)
+            os << "SM_ERET";
+        else
+            os << "SM_ERET_" << n;
+        for(size_t i = 0; i < n; i++, data++)
+            os << ", " << *data;
+        os << "\n";
+        emitted_bytes += n + 1;
+    }
     void print_bytes_ret(const std::vector<dcode> &data)
     {
         auto x = transform_bytes(data);
         if(!x.size())
             print_return();
+        else if(x.size() <= max_emit_bytes)
+            print_bytes_ret_n(x.begin(), x.size());
         else
         {
-            print_bytes_n(x.begin(), x.size() - 1);
-            os << "\t.byte SM_ERET, " << x.back() << "\n";
-            emitted_bytes += 2;
+            size_t last = x.size() % max_emit_bytes;
+            if(!last)
+                last = max_emit_bytes;
+            print_bytes_n(x.begin(), x.size() - last);
+            print_bytes_ret_n(x.begin() + (x.size() - last), last);
         }
     }
     void print_bytes(const std::vector<dcode> &data)

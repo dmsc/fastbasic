@@ -54,16 +54,21 @@ from 128 upward are calls.
 ```text
 0       SM_EXIT       table failed
 1       SM_RET        rule matched, return
-2       SM_ERET       emit the final byte, then return
-3..30   SM_EMIT_1..28 emit 1..28 literal bytes
-31      SM_EMIT_N     boundary; emit groups are split at 28 bytes
+2..31   EMIT_n        emit n bytes (n = opcode >> 1, 1..15);
+                      odd opcode continues, even opcode returns
 32..127 literal character
 128..   call index
 ```
 
-`SM_EMIT_n` is followed by `n` bytes.  Word emits are split into low and high
-bytes by the generator.  `SM_ERET` is used when the last emit group has one
-byte; it saves the separate `SM_RET`.
+The emit opcode is followed by `n` bytes.  Emit groups are split into chunks
+of at most 15 bytes, and word emits are split into low and high bytes by the
+generator.  The low bit of an emit opcode selects whether parsing continues
+after the bytes or returns; this encodes multi-byte emit-return groups with
+a single opcode.  The three combined terminators `SM_RET_END`, `SM_RET_RET`
+and `SM_ERET_END` live above the literal range (`$7A..$7C`); `SM_ERET` is the
+one-byte emit-and-return opcode at value 2, and `SM_ERET_END` is the
+one-byte final emit-and-return terminator.  `SM_EMIT_N` (32) is the boundary
+between opcodes and literal characters.
 
 A call byte is `128 + id`.  Entries below `SMB_STATE_START` are external
 parser actions called as machine-language routines; `SM_TABLE_ADDR` holds a
@@ -87,9 +92,10 @@ and adjacent emit/return groups.
 The generated table size follows the emitted bytes:
 
 - one byte per literal character;
-- one byte per `SM_EMIT_n` group, plus one byte per emitted byte;
+- one emit opcode per emit group (extra opcodes if a group exceeds 15
+  bytes), plus one byte per emitted byte;
 - one byte per call;
-- one byte per rule end (`SM_RET`, or `SM_ERET` plus its byte);
+- one byte per rule end (`SM_RET`, or an emit opcode with a cleared low bit);
 - one `SM_EXIT` per non-complete table;
 - two bytes per external address in `SM_TABLE_ADDR`;
 - two bytes per state-table group plus one offset byte per state table.
