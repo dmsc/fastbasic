@@ -116,7 +116,7 @@ Only state whose lifetime starts after the parse is safe there.
 | `mc_m_span_start`, `mc_m_span_end`, `mc_m_delta` | `MCZP_EXT2` | `H` | Captured span bounds and rewrite delta. |
 | CP flags/values | `MCSCRATCH_CP` | `C` | 3 x 256 bytes. |
 | SADDR deletion/live stacks | `MCSCRATCH_SADDR` | `S` | 256 + 128 bytes. |
-| FOR cleanup/rewrite state | `MCSCRATCH_FOR` | `F` | 71 bytes; `mc_for_value_tok` is in `MCZP_FOR` (`$D3`). |
+| FOR cleanup/rewrite state | parser ZP + `MCSCRATCH_FOR` | `F` | Per-candidate scalars reuse dead parser bytes (BC..C1, C5); only the 64-byte cleanup offset list is in `MCSCRATCH_FOR`; `mc_for_value_tok` is in `MCZP_FOR` (`$D3`). |
 | `mc_for_value_tok` | `MCZP_FOR` (`$D3`) | `F` | Init value token saved before the rewrite. |
 
 ## Code generation and output

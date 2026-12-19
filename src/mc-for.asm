@@ -27,6 +27,7 @@
         .importzp       mc_scan_target, mc_patch, mc_ref_count, mc_final_pass
         .importzp       mc_code_end, mc_label_code
         .importzp       end_ptr
+        .importzp       buf_ptr, bmax, parse_err, mc_parser_tail, mc_parser_loop
 mc_m_start = end_ptr
         .importzp       mc_ir_end, mc_w_ir_len
         .importzp       label_count
@@ -66,23 +67,21 @@ mc_for_exit_off =  mc_sort_i
 mc_for_limit =     mc_code_end
 mc_for_step_val =  mc_label_code
 mc_for_exit_label = mc_final_pass
+; Per-candidate state lives in dead parser zero page, apart from the
+; cleanup offset list in MCSCRATCH_FOR.
+mc_for_prefix_len = buf_ptr
+mc_for_cleanup_count = buf_ptr+1
+mc_for_limit_is_var = bmax
+mc_for_step_is_var = parse_err
+mc_for_limit_var = mc_parser_tail
+mc_for_step_var = mc_parser_tail+1
+mc_for_body_label = mc_parser_loop
 
         .segment        "MCZP_FOR": zeropage
 mc_for_value_tok: .res  1
 
         .segment        "MCSCRATCH_FOR"
-; Keep this per-candidate state contiguous: candidate setup clears the
-; whole cleanup_count..cleanup_end range with one loop.  Add any new
-; per-candidate byte inside this range and move the endpoint.
-mc_for_cleanup_count: .res 1
-mc_for_limit_is_var: .res 1
-mc_for_step_is_var: .res 1
-mc_for_cleanup_end:
-mc_for_prefix_len: .res 1
-mc_for_limit_var: .res  1
-mc_for_step_var: .res   1
 mc_for_cleanup: .res    64
-mc_for_body_label: .res 1
 
         .segment        "MCGEN"
 ;----------------------------------------------------------------------
@@ -227,13 +226,16 @@ for_test_const_step:
         lda     mc_for_step_val+1
         asl                     ; sign -> carry
         lda     #0
-        rol                     ; carry -> 1/0
+        rol                     ; carry -> 1/0, C=0
         tax
-        ldy     cmp_tab_2,x
+        adc     #TOK_BRANCH_NV0 ; NV0/NV1 (no carry)
+        tay
         lda     mc_for_limit_is_var
         beq     for_test_word
         ; CMP_xx_V limitvar
-        lda     cmp_tab_v,x
+        txa
+        asl
+        adc     #TOK_CMP_GT_V
         sta     mc_new_ir+2
         lda     mc_for_limit_var
 for_test_x7:
@@ -245,7 +247,9 @@ for_test_x7:
         lda     #7
         rts
 for_test_word:
-        lda     cmp_tab_1,x
+        txa
+        asl
+        adc     #TOK_CMP_GT_W
         sta     mc_new_ir+2
         lda     mc_for_limit
         sta     mc_new_ir+3
@@ -258,9 +262,6 @@ for_test_word:
         lda     #8
         rts
 
-cmp_tab_v: .byte TOK_CMP_GT_V, TOK_CMP_LT_V
-cmp_tab_1: .byte TOK_CMP_GT_W, TOK_CMP_LT_W
-cmp_tab_2: .byte TOK_BRANCH_NV0, TOK_BRANCH_NV1
 
 ; Build update+JUMP at mc_new_ir; returns length in A.
 mc_for_build_next:
@@ -270,18 +271,13 @@ mc_for_build_next:
         sta     mc_new_ir
         lda     mc_for_step_var
         sta     mc_new_ir+1
-        lda     #TOK_ADD_VAR_STORE
-        sta     mc_new_ir+2
-        lda     mc_for_var
-        sta     mc_new_ir+3
-        sta     mc_new_ir+4
-        ldx     #5
-        bne     for_next_jump   ; always: X != 0
+        ldx     #2
+        bne     for_next_update  ; always: X != 0
 for_next_const_step:
+        ldy     #TOK_INCVAR
         lda     mc_for_step_val
         cmp     #1
         bne     for_next_not1
-        ldy     #TOK_INCVAR
         lda     mc_for_step_val+1
         beq     for_next_incdec
 for_next_not1:
@@ -295,20 +291,25 @@ for_next_not1:
         sta     mc_new_ir+1
         lda     mc_for_step_val+1
         sta     mc_new_ir+2
-        lda     #TOK_ADD_VAR_STORE
-        sta     mc_new_ir+3
-        lda     mc_for_var
-        sta     mc_new_ir+4
-        sta     mc_new_ir+5
-        ldx     #6
-        bne     for_next_jump
+        ldx     #3
+        bne     for_next_update
 for_next_dec:
-        ldy     #TOK_DECVAR
+        iny                     ; DECVAR follows INCVAR
 for_next_incdec:
         sty     mc_new_ir
         lda     mc_for_var
         sta     mc_new_ir+1
         ldx     #2
+        bne     for_next_jump    ; always: X != 0
+for_next_update:
+        lda     #TOK_ADD_VAR_STORE
+        sta     mc_new_ir,x
+        inx
+        lda     mc_for_var
+        sta     mc_new_ir,x
+        inx
+        sta     mc_new_ir,x
+        inx
 for_next_jump:
         lda     #TOK_JUMP
         sta     mc_new_ir,x
@@ -363,15 +364,15 @@ for_next:
         jmp     for_loop
 
 for_candidate:
-        ldx     #<(mc_for_cleanup_end - mc_for_cleanup_count)
         lda     #0
-:       dex
-        sta     mc_for_cleanup_count,x
-        bne     :-
+        sta     mc_for_cleanup_count
+        sta     mc_for_limit_is_var
+        sta     mc_for_step_is_var
         sta     mc_for_limit
         sta     mc_for_limit+1
         sta     mc_for_step_val
         sta     mc_for_step_val+1
+        sta     mc_for_value_tok
         lda     mc_w_off
         sta     mc_for_marker
         lda     mc_w_off+1
@@ -387,8 +388,6 @@ for_candidate:
         cmp     #TOK_PUSH
         bne     for_val_regular
         ; Zero init is PUSH + VAR_STORE_0; removed with the prefix.
-        lda     #0
-        sta     mc_for_value_tok
         lda     #5
         sta     mc_for_prefix_len
         jsr     mc_for_next_token
@@ -408,9 +407,9 @@ for_val_regular:
         lda     mc_w_tok
         sec
         sbc     #TOK_PUSH_VAR_LOAD
-        bcc     for_init_complex
+        bcc     for_init_complex_ready
         cmp     #5
-        bcs     for_init_complex
+        bcs     for_init_complex_ready
         tax
         lda     for_init_value_tab,x
 for_val_set:
@@ -427,11 +426,6 @@ for_val_set:
         lda     #1
         bne     for_init_end_add
 
-for_init_complex:
-        lda     #0
-        sta     mc_for_value_tok
-        lda     #4
-        sta     mc_for_prefix_len
 for_init_complex_ready:
 for_init_complex_loop:
         lda     mc_w_tok
@@ -489,11 +483,10 @@ for_lim_1:
 for_lim_var:
         jsr     mc_for_varn0
         cmp     mc_for_var
-        beq     :+
+        beq     for_not_token
         sta     mc_for_limit_var
         inc     mc_for_limit_is_var
         bne     for_lim_done
-:       beq     for_not_token      ; Z set by the equal varn compare
 for_lim_word:
         jsr     mc_for_word0
         stx     mc_for_limit
@@ -775,6 +768,10 @@ for_no_value:
 .assert TOK_PUSH_NUM + 1 = TOK_PUSH_BYTE, error, "init token table order"
 .assert TOK_PUSH_BYTE + 1 = TOK_PUSH_0, error, "init token table order"
 .assert TOK_PUSH_0 + 1 = TOK_PUSH_1, error, "init token table order"
+.assert TOK_CMP_LT_V = TOK_CMP_GT_V + 2, error, "compare token order"
+.assert TOK_DECVAR = TOK_INCVAR + 1, error, "INCVAR/DECVAR order"
+.assert TOK_CMP_LT_W = TOK_CMP_GT_W + 2, error, "compare token order"
+.assert TOK_BRANCH_NV1 = TOK_BRANCH_NV0 + 1, error, "compare token order"
 for_init_value_tab:
         .byte TOK_VAR_LOAD, TOK_NUM, TOK_BYTE, TOK_0, TOK_1
 

@@ -12,16 +12,15 @@
         .import         mc_reloc_base, mc_reloc_old_top, mc_laddr_start
         .import         mc_global_labels
         .importzp       mc_ref_limit, mc_patch
-        .importzp       mc_ir_end, mc_target_base, mc_ref_base
+        .importzp       mc_ir_end, mc_ir_page, mc_target_base, mc_ref_base
         .importzp       mc_label_order_base, mc_tables_end, mc_label_order_count
 
         .import         __HEAP_RUN__
         .include        "atari.inc"
-        .import         mc_tok_class_get, mc_lay_label, mc_lay_size
+        .import         mc_tok_class_get, mc_lay_label
         .import         mc_label_mul3
         .importzp       label_count, var_count, prog_ptr, opos, mem_end
         .importzp       var_buf, label_buf, laddr_buf, bpos, bmax, linenum
-        .importzp       TOK_DATA, TOK_CSTRING
         .importzp       tmp1, tmp2, tmp3, move_source, move_dest
         .import         move_up, move_dwn
 
@@ -378,57 +377,6 @@ mc_target_ptr_label:
         tax
         rts
 
-; Advance tmp3 over the IR item at that address.
-mc_next_item:
-        ldy     #0
-        lda     (tmp3),y
-        cmp     #TOK_DATA
-        beq     next_item_data
-        cmp     #TOK_CSTRING
-        beq     next_item_string
-        tax
-        jsr     mc_tok_class_get
-        lda     mc_lay_size,y
-        sta     tmp2
-        lda     #0
-        beq     next_item_add
-next_item_data:
-        iny
-        lda     (tmp3),y
-        sta     tmp2
-        iny
-        lda     (tmp3),y
-        sta     tmp2+1
-        cmp     #$FF
-        bne     next_item_data_add
-        lda     #3
-        sta     tmp2
-        lda     #0
-        beq     next_item_add
-next_item_data_add:
-        lda     tmp2
-        adc     #3
-        sta     tmp2
-        lda     tmp2+1
-        adc     #0
-        bcc     next_item_add
-next_item_string:
-        iny
-        lda     (tmp3),y
-        adc     #1
-        sta     tmp2
-        lda     #0
-next_item_add:
-        sta     tmp2+1
-        clc
-        lda     tmp3
-        adc     tmp2
-        sta     tmp3
-        lda     tmp3+1
-        adc     tmp2+1
-        sta     tmp3+1
-        rts
-
 ; Search labels for a code target at mc_scan_target.
 ; Returns carry set and A = label number when found.
 mc_find_target:
@@ -485,41 +433,31 @@ rebuild_order_done:
         jmp     mc_sort_label_order
 .export mc_rebuild_label_order
 
-add_local_done:
-        jsr     mc_rebuild_label_order
-        clc
-        rts
-
 ; Convert parser-patched absolute control-flow targets into local label
 ; numbers, appending targets as needed.
 mc_add_local_labels:
-        lda     #<__HEAP_RUN__
-        sta     tmp3
         lda     #>__HEAP_RUN__
-        sta     tmp3+1
+        sta     mc_ir_page
+        lda     #0
+        sta     mc_label_order_count
+        jsr     mc_walk_first
+        jmp     add_local_loop
 add_local_loop:
-        lda     tmp3
-        cmp     mc_ir_end
-        lda     tmp3+1
-        sbc     mc_ir_end+1
-        bcs     add_local_done
-        ldy     #0
-        lda     (tmp3),y
-        tax
+        beq     add_local_done
+        bmi     add_local_next
+        ldx     mc_w_tok
         jsr     mc_tok_class_get
         lda     mc_lay_label,y
         cmp     #$FF
         beq     add_local_next
 
         ; patch address = item address + 1 + label operand offset.
-        ; tmp3 stays the item pointer; the helpers below may clobber
-        ; tmp2 but preserve tmp3, and tmp1 keeps the absolute operand
-        ; address across them.
+        ; mc_w_ptr stays the item pointer; helpers may clobber tmp1/tmp2.
         sec
-        adc     tmp3
+        adc     mc_w_ptr
         sta     tmp1
         lda     #0
-        adc     tmp3+1
+        adc     mc_w_ptr+1
         sta     tmp1+1
         ldy     #0
         lda     (tmp1),y
@@ -556,8 +494,12 @@ add_local_store:
         sta     (tmp1),y
 
 add_local_next:
-        jsr     mc_next_item
-        bcc     add_local_loop
+        jsr     mc_walk_next
+        bne     add_local_loop
+add_local_done:
+        jsr     mc_rebuild_label_order
+        clc
+        rts
 add_local_overflow:
         sec
         rts
