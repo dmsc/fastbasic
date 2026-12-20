@@ -155,6 +155,7 @@ SAMPLE_FP_BAS=\
     fp/nc.bas \
 
 SAMPLE_INT_BAS=\
+    int/blit.bas \
     int/carrera3d.bas \
     int/dli.bas \
     int/iospeed.bas \

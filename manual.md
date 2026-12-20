@@ -2253,6 +2253,43 @@ modify memory. Use with care!
       NEXT I
 
 
+**Copies A Rectangular Block Of Bytes**  
+**BLIT _src_, _dst_, _width_, _rows_, _src_pitch_, _dst_pitch_ / BL.**  
+
+  Copies a rectangle of bytes from _src_ to
+  _dst_.  _width_ is the number
+  of bytes copied per row and _rows_ is
+  the number of rows; _src_pitch_ and
+  _dst_pitch_ are the byte distances
+  between the start of consecutive rows
+  in the source and destination.  All
+  four size values are byte-sized
+  (0 to 255), while _src_ and _dst_ are
+  16-bit addresses.
+
+  This allows copying between buffers
+  with different row strides, such as a
+  Graphics 7 screen (40 bytes per row)
+  and a tightly packed array.  A
+  _width_ or _rows_ of zero does
+  nothing.  The source and destination
+  rectangles must not overlap.
+
+  The copy is opaque and byte-aligned:
+  there is no transparency, masking or
+  clipping, so the caller must keep the
+  rectangles inside the buffers.
+
+  For example, save a Graphics 7 screen
+  and restore it later:
+
+      SCREEN = DPEEK(88)
+      DIM SAVED(3839) BYTE
+      BLIT SCREEN, ADR(SAVED), 40, 96, 40, 40
+      ...
+      BLIT ADR(SAVED), SCREEN, 40, 96, 40, 40
+
+
 **Sets Memory To A Value**  
 **MSET _address_, _length_, _value_ / MS.**  
 
