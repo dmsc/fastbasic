@@ -8,9 +8,9 @@ The current features are:
 
 - Support for Atari floating point and 16-bit integer variables;
 - Support for string arrays, substrings and concatenation;
-- Small size (the full floating-point IDE is about 9.3 KiB, the integer IDE
-  about 7.8 KiB, the command-line FBC/FBCI compilers are about 15.6 KiB (FP) or
-  14.1 KiB (INT), and compiled programs use about 3k of runtime);
+- Small size (the full floating-point IDE is about 9.4 KiB, the integer IDE
+  about 7.9 KiB, the command-line FBC/FBCI compilers are about 15.7 KiB (FP) or
+  14.2 KiB (INT), and compiled programs use about 3k of runtime);
 - Two compilers: the full-screen IDE includes a fast built-in compiler, while
   the command-line `FBC`/`FBCI` compilers use machine-code optimization for
   maximum speed;
