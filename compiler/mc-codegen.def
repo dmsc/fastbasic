@@ -255,6 +255,7 @@ runtime PRINT_RTAB EXE_PRINT_RTAB
 runtime INT_STR EXE_INT_STR
 runtime PUT EXE_PUT
 runtime TIME EXE_TIME
+runtime BLIT EXE_BLIT
 runtime MSET EXE_MSET
 runtime MOVE EXE_MOVE
 runtime NMOVE EXE_NMOVE

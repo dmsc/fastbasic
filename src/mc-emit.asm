@@ -119,9 +119,8 @@ mc_tpl_repl:
 ; pointer table; the run itself carries the end marker.
 mc_tpl_tail:
         lda     mc_tail_off,y
-        ; The ID range test above leaves carry set, so subtract one from the
-        ; immediate instead of clearing it.
-        adc     #<(mc_tail_0 - 1)
+        clc
+        adc     #<(mc_tail_0)
         sta     move_source
         lda     #>mc_tail_0
         adc     #0

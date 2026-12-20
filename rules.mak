@@ -56,6 +56,10 @@ clean:
 	$(Q)rm -f $(TESTS_MC_XEX) $(TESTS_MC_ROM) $(TESTS_MC_ASM)
 	$(Q)rm -f $(TESTS_MC_OBJ) $(TESTS_MC_ATB)
 	$(Q)rm -f $(PEEPHOLE_COVERAGE_FILES)
+	$(Q)rm -f $(PEEPHOLE_COVERAGE_INT_ASM)
+	$(Q)rm -f $(PEEPHOLE_COVERAGE_FP_ASM)
+	$(Q)rm -f $(PEEPHOLE_COVERAGE_INT_MC_ASM)
+	$(Q)rm -f $(PEEPHOLE_COVERAGE_FP_MC_ASM)
 	$(Q)rmdir $(PEEPHOLE_COVERAGE_DIR) 2>/dev/null || true
 	$(Q)for d in build/tests build/tests-mc; do \
 		if [ -d "$$d" ]; then \

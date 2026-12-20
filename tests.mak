@@ -78,22 +78,24 @@ TESTS_MC_ATB=$(TESTS:testsuite/tests/%.chk=build/tests-mc/%.atb)
 
 # Files created by testsuite/peephole-coverage.sh.  The coverage run uses the
 # normal test sources, but writes both target outputs into its own directory.
+# Keep the lists split by target and mode so each rm command fits within the
+# Windows command-line limit.
 PEEPHOLE_COVERAGE_BAS := $(sort $(wildcard testsuite/tests/*.bas))
 PEEPHOLE_COVERAGE_DIR := build/peephole-coverage
-PEEPHOLE_COVERAGE_ASM = \
-	$(PEEPHOLE_COVERAGE_BAS:testsuite/tests/%.bas=$(PEEPHOLE_COVERAGE_DIR)/%.atari-int.asm) \
+PEEPHOLE_COVERAGE_INT_ASM = \
+	$(PEEPHOLE_COVERAGE_BAS:testsuite/tests/%.bas=$(PEEPHOLE_COVERAGE_DIR)/%.atari-int.asm)
+PEEPHOLE_COVERAGE_FP_ASM = \
 	$(PEEPHOLE_COVERAGE_BAS:testsuite/tests/%.bas=$(PEEPHOLE_COVERAGE_DIR)/%.atari-fp.asm)
-PEEPHOLE_COVERAGE_MC_ASM = \
-	$(PEEPHOLE_COVERAGE_BAS:testsuite/tests/%.bas=$(PEEPHOLE_COVERAGE_DIR)/%.atari-int.mc.asm) \
+PEEPHOLE_COVERAGE_INT_MC_ASM = \
+	$(PEEPHOLE_COVERAGE_BAS:testsuite/tests/%.bas=$(PEEPHOLE_COVERAGE_DIR)/%.atari-int.mc.asm)
+PEEPHOLE_COVERAGE_FP_MC_ASM = \
 	$(PEEPHOLE_COVERAGE_BAS:testsuite/tests/%.bas=$(PEEPHOLE_COVERAGE_DIR)/%.atari-fp.mc.asm)
 PEEPHOLE_COVERAGE_FILES = \
 	$(PEEPHOLE_COVERAGE_DIR)/debug.log \
 	$(PEEPHOLE_COVERAGE_DIR)/patterns \
 	$(PEEPHOLE_COVERAGE_DIR)/matches \
 	$(PEEPHOLE_COVERAGE_DIR)/applied \
-	$(PEEPHOLE_COVERAGE_DIR)/missing \
-	$(PEEPHOLE_COVERAGE_ASM) \
-	$(PEEPHOLE_COVERAGE_MC_ASM)
+	$(PEEPHOLE_COVERAGE_DIR)/missing
 
 RUNTEST_OBJS=build/obj/tests/fbtest.o $(MINI65_SRC:%.c=build/obj/tests/%.o)
 

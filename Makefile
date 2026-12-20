@@ -240,6 +240,7 @@ BASE_AS_SRC=\
     src/interp/addsub.asm\
     src/interp/bitand.asm\
     src/interp/bitexor.asm\
+    src/interp/blit.asm\
     src/interp/bitor.asm\
     src/interp/chr.asm\
     src/interp/cmpstr.asm\

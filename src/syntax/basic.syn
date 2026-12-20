@@ -65,6 +65,8 @@ TOKENS {
  TOK_PAUSE
  # USR, calls ML routine
  TOK_USR_ADDR, TOK_USR_PARAM, TOK_USR_CALL
+ # Block copy
+ TOK_BLIT
 
 }
 
@@ -514,6 +516,7 @@ STATEMENT: statement
         "Dpoke" EXPR emit TOK_SADDR COMMA_EXPR emit TOK_DPOKE
         "MSet"  EXPR C_EXPR C_EXPR emit TOK_MSET
         "Move"  EXPR C_EXPR C_EXPR emit TOK_MOVE
+        "BLit"  EXPR C_EXPR C_EXPR C_EXPR C_EXPR C_EXPR emit TOK_BLIT
         "-move" EXPR C_EXPR C_EXPR emit TOK_NMOVE
         "DO" E_EOL emit LT_DO_LOOP E_PUSH_LT
         "Loop" E_EOL EMIT_JUMP E_POP_LOOP

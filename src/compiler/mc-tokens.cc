@@ -58,6 +58,7 @@ const token_info token_table[] = {
     {"BIT_AND", ""},
     {"BIT_EXOR", ""},
     {"BIT_OR", ""},
+    {"BLIT", ""},
     {"BPUT", ""},
     {"BRANCH_NV0", "l"},
     {"BRANCH_NV1", "l"},
