@@ -1060,19 +1060,34 @@ Console Print and Input Statements
   `CONTROL`; and the `HELP`, `BREAK`,
   and `RESET` keys -- are not handled
   in the same way as the main keyboard,
-  and cannot be read by `GET`.
+  and cannot be read by `GET`.  The
+  `HELP` key only exists on XL/XE
+  computers.
 
-  Hints: The status of all three console
-  keys may be read via the GTIA `CONSOL`
-  register, `PEEK(53279)`.
+  Hints: Console keys are active low in
+  the GTIA `CONSOL` register,
+  `PEEK(53279)`: bits 0, 1, and 2
+  correspond to `START`, `SELECT`, and
+  `OPTION`.
 
-  Whether the `HELP` key is pressed
-  can be detected via the POKEY `KBCODE`
-  register, `PEEK(53769)`.
+  The POKEY `SKSTAT` register
+  (`PEEK(53775)`, the read side of the
+  write-only `SKCTL` register) reports
+  the `SHIFT` keys in bit 3 (0 when
+  pressed) and whether any non-modifier
+  key is held in bit 2 (0 when pressed).
 
-  Whether either `SHIFT` key is pressed
-  can be detected via the POKEY `SKCTL`
-  register, `PEEK(53775)`.
+  The POKEY `KBCODE` register
+  (`PEEK(53769)`) holds the scan code
+  of the last key pressed in bits 0-5,
+  with Shift and Control in bits 6-7;
+  `HELP` has scan code `$11`.  `KBCODE`
+  is only updated on key presses, so it
+  does not by itself show whether a key
+  is still held.  On XL/XE machines,
+  pressing `HELP` also sets the OS
+  `HELPFG` location (`PEEK(732)`); reset
+  it with `POKE 732,0` after reading it.
 
 
 **Input Variable Or String**  
