@@ -1,18 +1,16 @@
-}`                                `
-` --- FastBasic  -  by dmsc  --- `
-`                                `
+}  `                              `
+  ` --- FastBasic -- by dmsc --- `
+  `                              `
 
 Version: %VERSION%
 
-Type to run:
-`FB`    standard IDE, with editor
-        and fast compiler,
-`FBI`   integer-only IDE,
-`FBC`   floating-point compiler
-        with machine-code output,
-`FBCI`  integer compiler with
-        machine-code output,
-`EFAST` screen accelerator,
-`FBHELP` help viewer.
+Start here: type `FB`
 
-`List of sample programs:`
+`FB`     full IDE: edit, run, compile
+`FBI`    integer IDE: smaller, faster
+
+`FBC`    full native-code compiler
+`FBCI`   integer native-code compiler
+
+`FBHELP` manual (help viewer)
+`EFAST`  optional screen speedup
