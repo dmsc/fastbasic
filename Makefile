@@ -113,10 +113,10 @@ include version.mk
 ATR=build/fastbasic.atr
 ZIPFILE=build/fastbasic.zip
 PROGS=build/bin/fb.xex build/bin/fbi.xex build/bin/fbcb.xex build/bin/fbcib.xex \
-      build/bin/fbci.xex build/bin/fbc.xex
+      build/bin/fbci.xex build/bin/fbc.xex build/bin/fbhelp.xex
 # Removed outputs from earlier layouts.  Keep clean exhaustive.
 STALE_PROGS=build/bin/fbcimc.xex build/bin/fbcmc.xex
-STALE_DISK=
+STALE_DISK=build/disk/manual.txt
 
 # To allow cross-compilation (ie, from Linux to Windows), we build two versions
 # of the compiler, one for the host (build machine) and one for the target.
@@ -126,6 +126,8 @@ LD65_HOST=build/bin/ld65$(HOST_EXT)
 AR65_HOST=build/bin/ar65$(HOST_EXT)
 MKATR_HOST=build/bin/mkatr$(HOST_EXT)
 LSATR_HOST=build/bin/lsatr$(HOST_EXT)
+MKFBH_HOST=build/bin/mkfbh$(HOST_EXT)
+FBHELP_OBJ=build/obj/fbhelp/fbhelp.o
 
 FASTBASIC_TARGET=build/compiler/fastbasic$(TGT_EXT)
 CA65_TARGET=build/compiler/ca65$(TGT_EXT)
@@ -178,8 +180,9 @@ FILES=\
     build/disk/fbc.com \
     build/disk/fbci.com \
     build/disk/fbi.com \
+    build/disk/fbhelp.com \
     build/disk/readme \
-    build/disk/manual.txt \
+    build/disk/manual.fbh \
     build/disk/startup.bat \
     build/disk/help.txt \
     $(SAMPLE_X_BAS:%=build/disk/%) \
@@ -780,6 +783,12 @@ LSATR_SRC=\
 	mkatr/src/lssfs.c\
 	mkatr/src/msg.c\
 
+MKFBH_SRC=\
+	fbhelp/src/mkfbh.c\
+	fbhelp/src/zx02_lib/compress.c\
+	fbhelp/src/zx02_lib/optimize.c\
+	fbhelp/src/zx02_lib/memory.c\
+
 # Syntax file parser
 SYNTAX_PARSER_SRC=\
 	synt-emit-asm.cc\
@@ -893,6 +902,7 @@ BUILD_FOLDERS=\
  build/obj/mc-debug-dump\
  build/obj/mc-debug-dumpfull\
  build/obj/mc-unit\
+ build/obj/fbhelp\
  build/bin\
  build/compiler/asminc\
  build/compiler/syntax\

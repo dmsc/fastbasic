@@ -33,7 +33,7 @@ clean:
 	$(Q)rm -f $(XEXS) $(MAPS) $(LBLS)
 	$(Q)rm -f $(STALE_PROGS) $(STALE_PROGS:.xex=.map) $(STALE_PROGS:.xex=.lbl) $(STALE_DISK)
 	$(Q)rm -f $(MC_LIBS)
-	$(Q)rm -f $(SYNTP) $(COMPILER_HOST)
+	$(Q)rm -f $(SYNTP) $(COMPILER_HOST) $(MKFBH_HOST) $(FBHELP_OBJ) $(FBHELP_OBJ:.o=.d)
 	$(Q)rm -f $(FASTBASIC_TARGET_OBJ) $(FASTBASIC_HOST_OBJ)
 	$(Q)rm -f $(ASM_DEPS)
 	$(Q)rm -f $(SYNTAX_PARSER_OBJ) $(SYNTAX_PARSER_DEPS)
@@ -122,8 +122,10 @@ ATASCII_CONV = LC_ALL=C awk 'BEGIN{for(n=0;n<127;n++)chg[sprintf("%c",n)]=128+n}
 build/disk/%: % version.mk | build/disk
 	$(Q)$(SED) 's/%VERSION%/$(VERSION)/' < $< | $(ATASCII_CONV) > $@
 
-build/disk/%.txt: %.md version.mk | build/disk
-	$(Q)$(SED) 's/%VERSION%/$(VERSION)/' < $< | $(ATASCII_CONV) > $@
+# Generate FBH3 help file from manual
+build/disk/manual.fbh: manual.md version.mk $(MKFBH_HOST) | build/disk
+	$(ECHO) "Creating FBH manual"
+	$(Q)$(MKFBH_HOST) --version $(VERSION) manual.md $@
 
 # Copy ".XEX" as ".COM"
 build/disk/%.com: build/bin/%.xex | build/disk
@@ -162,6 +164,10 @@ $(MKATR_HOST): $(MKATR_SRC) | mkatr/src build/bin
 $(LSATR_HOST): $(LSATR_SRC) | mkatr/src build/bin
 	$(ECHO) "Compile LSATR"
 	$(Q)$(CC) $(HOST_CFLAGS) -o $@ $^
+
+$(MKFBH_HOST): $(MKFBH_SRC) fbhelp/src/fbh_format.h fbhelp/src/zx02_lib/zx02.h fbhelp/src/zx02_lib/memory.h | build/bin
+	$(ECHO) "Compile MKFBH"
+	$(Q)$(CC) $(HOST_CFLAGS) -std=c99 -Ifbhelp/src/zx02_lib -o $@ $(MKFBH_SRC)
 
 # Update mkatr submodule if not found
 $(sort $(MKATR_SRC) $(LSATR_SRC) mkatr/src) &:
@@ -385,6 +391,14 @@ build/bin/fbc-zerocode.xex: $(MC_COMP_FP_ZEROCODE_OBJS) $(MC_FP_TOKEN_OBJS) $(MC
 	@printf "\e[1;33mFP MC ZERO-CODE COMPILER HEAP START: "
 	@$(SED) -n -e 's/^[^ ]* 00\([0-9A-F]*\) .*HEAP_RUN.*/\1/p' $(@:.xex=.lbl)
 	@printf "\e[0m"
+
+$(FBHELP_OBJ): fbhelp/src/atari/fbhelp.asm fbhelp/src/atari/zx02_dec.asm | build/obj/fbhelp $(CA65_HOST)
+	$(ECHO) "Assembly help viewer"
+	$(Q)$(CA65_HOST) -g -t atari -I fbhelp/src/atari -I cc65/asminc -o $@ fbhelp/src/atari/fbhelp.asm
+
+build/bin/fbhelp.xex: $(FBHELP_OBJ) fbhelp/src/atari/fbhelp.cfg | build/bin $(LD65_HOST)
+	$(ECHO) "Linking help viewer"
+	$(Q)$(LD65_HOST) -C fbhelp/src/atari/fbhelp.cfg -Ln $(@:.xex=.lbl) -m $(@:.xex=.map) -o $@ $(FBHELP_OBJ)
 
 # Compiled program files
 build/bin/%.xex: build/obj/fp/%.o $(LIB_FP) | build/bin $(LD65_HOST)
