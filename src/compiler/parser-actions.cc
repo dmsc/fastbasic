@@ -127,6 +127,15 @@ static bool get_asm_word_constant(parse &s)
         // Reads ASM constant
         if(s.get_ident(name))
         {
+            // A following '(' means a user function call, not an ASM symbol.
+            auto ident_end = s.pos;
+            s.skipws();
+            if(s.pos < s.str.size() && s.str[s.pos] == '(')
+            {
+                s.pos = start;
+                return false;
+            }
+            s.pos = ident_end;
             s.add_text("@" + name);
             s.add_s_var("@" + name);
             s.emit_word(name);
@@ -399,6 +408,28 @@ static bool SMB_E_POP_PROC_DATA(parse &s)
     return true;
 }
 
+static bool SMB_E_RETURN(parse &s)
+{
+    s.debug("E_RETURN");
+    int proc = -1;
+    for(int i = (int)s.jumps.size() - 1; i >= 0; i--)
+    {
+        if(s.jumps[i].type == LT_PROC_2)
+        {
+            proc = i;
+            break;
+        }
+    }
+    if(proc < 0)
+        return s.loop_error("return outside proc");
+    for(int i = (int)s.jumps.size() - 1; i > proc; i--)
+    {
+        if(s.jumps[i].type == LT_FOR_1)
+            s.emit_tok("TOK_FOR_EXIT");
+    }
+    return true;
+}
+
 static bool SMB_E_POP_PROC_2(parse &s)
 {
     // nothing to do!
@@ -597,10 +628,17 @@ static bool SMB_E_LABEL_DEF(parse &s)
     s.debug("E_LABEL_DEF");
     auto &v = s.labels;
     auto name = s.last_label;
+    s.proc_names[l] = name;
     if(v[name].is_defined())
         return s.loop_error("new label, got label already defined '" + name + "'");
     s.current_params = 0;
     s.emit_label(s.label_prefix + name);
+    // The label remains current for E_PROC_CHECK / E_LABEL_SET_TYPE; discard
+    // the saved outer context.
+    if(!s.label_stack.empty())
+        s.label_stack.pop_back();
+    if(!s.param_stack.empty())
+        s.param_stack.pop_back();
     return true;
 }
 
@@ -632,6 +670,25 @@ static bool SMB_E_COUNT_PARAM(parse &s)
     return false;
 }
 
+static bool SMB_E_MARK_FUNCTION(parse &s)
+{
+    s.debug("E_MARK_FUNCTION");
+    s.labels[s.last_label].mark_function_call();
+    return true;
+}
+
+static bool SMB_E_MARK_RETURN(parse &s)
+{
+    s.debug("E_MARK_RETURN");
+    if(!s.proc_stack.empty())
+    {
+        auto name = s.proc_names.find(s.proc_stack.back());
+        if(name != s.proc_names.end())
+            s.labels[name->second].mark_return();
+    }
+    return true;
+}
+
 // Called in EXEC, creates a label if not exists, if already exists checks
 // that it is a PROC.
 static bool SMB_E_LABEL_CREATE(parse &s)
@@ -648,6 +705,8 @@ static bool SMB_E_LABEL_CREATE(parse &s)
     // Store variable name
     s.add_text(name);
     s.add_s_var(name);
+    s.label_stack.push_back(s.last_label);
+    s.param_stack.push_back(s.current_params);
     s.last_label = name;
     s.current_params = 0;
     return true;
@@ -664,6 +723,12 @@ static bool SMB_E_DO_EXEC(parse &s)
                               std::to_string(pnum),
                           s.pos);
     s.emit_word(s.label_prefix + s.last_label);
+    if(s.label_stack.empty() || s.param_stack.empty())
+        return false;
+    s.last_label = s.label_stack.back();
+    s.label_stack.pop_back();
+    s.current_params = s.param_stack.back();
+    s.param_stack.pop_back();
     return true;
 }
 
@@ -743,6 +808,8 @@ static bool SMB_E_DATA_FILE(parse &s)
 static std::map<std::string, bool (*)(parse &s)> actions = {
     {"E_CONST_STRING", SMB_E_CONST_STRING},
     {"E_COUNT_PARAM", SMB_E_COUNT_PARAM},
+    {"E_MARK_FUNCTION", SMB_E_MARK_FUNCTION},
+    {"E_MARK_RETURN", SMB_E_MARK_RETURN},
     {"E_DATA_FILE", SMB_E_DATA_FILE},
     {"E_DO_EXEC", SMB_E_DO_EXEC},
     {"E_ELSEIF", SMB_E_ELSEIF},
@@ -769,6 +836,7 @@ static std::map<std::string, bool (*)(parse &s)> actions = {
     {"E_PUSH_LT", SMB_E_PUSH_LT},
     {"E_PUSH_VAR", SMB_E_PUSH_VAR},
     {"E_REM", SMB_E_REM},
+    {"E_RETURN", SMB_E_RETURN},
     {"E_VAR_CREATE", SMB_E_VAR_CREATE},
     {"E_VAR_SEARCH", SMB_E_VAR_SEARCH},
     {"E_VAR_SET_TYPE", SMB_E_VAR_SET_TYPE},

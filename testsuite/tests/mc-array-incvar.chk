@@ -1,0 +1,6 @@
+Name: MC variable-indexed array INC/DEC
+Test: run
+Output:
+3
+3
+-1

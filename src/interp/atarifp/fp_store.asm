@@ -27,6 +27,7 @@
 ; Store Floating Point number to address
 ; --------------------------------------
 
+.include "mc.inc"
         .import         pop_fr0
         .importzp       next_instruction, saddr
 
@@ -40,10 +41,10 @@
         jsr     FST0R
         ; Pop FP stack
         jsr     pop_fr0
-        jmp     next_instruction
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"
-        deftoken "FP_STORE"
+        deftoken_mc "FP_STORE"
 
 ; vi:syntax=asm_ca65

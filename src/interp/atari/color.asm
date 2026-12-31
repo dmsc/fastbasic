@@ -24,13 +24,6 @@
 ; linked into a combine executable.)
 
 
-; COLOR zeropage variable
-; -----------------------
-
-        .exportzp       COLOR
-
-        .zeropage
-
-COLOR:  .res    1
+; COLOR is allocated in the runtime ZP tail (runtime.asm).
 
 ; vi:syntax=asm_ca65

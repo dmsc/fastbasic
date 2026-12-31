@@ -27,6 +27,7 @@
 ; Division and Modulus
 ; --------------------
 
+.include "mc.inc"
         .import         neg_AX, stack_l, stack_h
         .importzp       tmp1, tmp2, tmp3, divmod_sign, next_ins_incsp, sptr
 
@@ -39,7 +40,7 @@
         bit     divmod_sign
         bpl     pos
 neg:    jsr     neg_AX
-pos:    jmp     next_ins_incsp
+pos:    NEXT_INCSP
 .endproc
 
 .proc   EXE_MOD  ; AX = (SP+) % AX
@@ -47,7 +48,7 @@ pos:    jmp     next_ins_incsp
         ldx     tmp2+1
         bit     divmod_sign
         bvs     EXE_DIV::neg
-        jmp     next_ins_incsp
+        NEXT_INCSP
 .endproc
 
 ; Adjust sign for SIGNED div/mod operations
@@ -73,6 +74,7 @@ y_pos:  sta     tmp1
         ldy     sptr
         lda     stack_l, y
         ldx     stack_h, y
+divmod_op1:
         bpl     x_pos
         jsr     neg_AX
         dec     divmod_sign
@@ -80,11 +82,17 @@ x_pos:  sta     tmp3
         stx     tmp3+1
 .endproc        ; Fall through
 
+.export divmod_fixup
+divmod_fixup = divmod_sign_adjust::divmod_op1
+
 ; Divide TMP3 / TMP1, result in TMP3 and remainder in A:TMP2+1
 .proc   udiv16
         ldy     #16
         lda     #0
         sta     tmp2+1
+        ; Detect we are dividing by numbers < 256 and use a faster algorithm.
+        ; The assumption is that smaller divisors are much more common than
+        ; larger ones, so this pays off.
         ldx     tmp1+1
         beq     udiv16x8
 
@@ -111,11 +119,15 @@ L1:     txa
         rts
 
 udiv16x8:
-        ldx     tmp1
-        beq     L0
+;       This is needed to return modulo > 255 on division by 0.  We could also
+;       set an error flag, but it is simpler to just return an invalid value.
+;        ldx     tmp1
+;        beq     L0
 L2:     asl     tmp3
         rol     tmp3+1
         rol
+        ; When the current modulo is > 255, we always need to subtract the
+        ; divisor, and we already have C=1.
         bcs     L3
 
         cmp     tmp1
@@ -129,7 +141,7 @@ L4:     dey
 .endproc
 
         .include "deftok.inc"
-        deftoken "DIV"
-        deftoken "MOD"
+        deftoken_mc "DIV"
+        deftoken_mc "MOD"
 
 ; vi:syntax=asm_ca65

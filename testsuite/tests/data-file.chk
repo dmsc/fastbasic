@@ -1,5 +1,5 @@
 Name: Test DATA FILE inclusion
-Test: run-cross
+Test: run-cross hostonly
 Output:
 Start
 39        32

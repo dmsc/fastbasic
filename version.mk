@@ -1,1 +1,1 @@
-VERSION=4.7
+VERSION=5.0-beta

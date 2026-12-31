@@ -27,6 +27,7 @@
 ; Decrement a memory location
 ; ---------------------------
 
+.include "mc.inc"
         .import         get_op_var
         .importzp       next_instruction, saddr
 
@@ -61,7 +62,7 @@ loadL1: lda     $FF00, x
 loadH:  dec     $FF01, x
 loadL2: dec     $FF00, x
 .endif
-        jmp     next_instruction
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"

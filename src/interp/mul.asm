@@ -27,6 +27,7 @@
 ; Multiplication
 ; --------------
 
+.include "mc.inc"
         .import         stack_l, stack_h
         .importzp       tmp1, tmp2, tmp3, next_ins_incsp
 
@@ -44,6 +45,7 @@
         ror
         sta     tmp1
 
+mul_fixup:
         lda     #0
         sta     tmp2+1
         ldy     #16             ; Number of bits
@@ -68,10 +70,13 @@
 
         lda     tmp1            ; Load the result
         ldx     tmp1+1
-        jmp     next_ins_incsp
+        NEXT_INCSP
 .endproc
 
+.export mul_fixup
+mul_fixup = EXE_MUL::mul_fixup
+
         .include "deftok.inc"
-        deftoken "MUL"
+        deftoken_mc "MUL"
 
 ; vi:syntax=asm_ca65

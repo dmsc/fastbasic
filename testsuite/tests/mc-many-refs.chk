@@ -1,0 +1,4 @@
+Name: MC many label references
+Test: run-int
+Output:
+OK

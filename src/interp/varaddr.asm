@@ -27,6 +27,7 @@
 ; Get's variable address
 ; ----------------------
 
+.include "mc.inc"
         .export         get_op_var, var_page
         .importzp       next_instruction, cptr
         .import         __HEAP_RUN__
@@ -38,7 +39,7 @@
 
 .proc   EXE_VAR_ADDR  ; AX = address of variable
         jsr     get_op_var
-        jmp     next_instruction
+        NEXT_LDY
 .endproc
 
         ; Reads variable number from opcode stream, returns

@@ -1,0 +1,4 @@
+Name: MC constant propagation read before store
+Test: run
+Output:
+0

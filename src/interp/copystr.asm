@@ -27,11 +27,14 @@
 ; String copy (assign) and concatenate
 ; ------------------------------------
 
+.include "mc.inc"
         .import         alloc_array
         .importzp       array_ptr, tmp1, saddr, next_instruction
         .importzp       move_source, move_dest, move_loop
 
         .segment        "RUNTIME"
+
+        .export         get_pointers
 
 ; Store source and destination pointers, allocating destination string if needed.
 ; Returns Y=0
@@ -75,7 +78,7 @@ alloc:
 
         ; Copy data
 cloop:  jsr     move_loop
-xit:    jmp     next_instruction
+xit:    NEXT_LDY
 .endproc
 
 ; Concatenate the source string to the end of the destination string
@@ -109,7 +112,7 @@ ok_len:
 .endproc
 
         .include "deftok.inc"
-        deftoken "COPY_STR"
-        deftoken "CAT_STR"
+        deftoken_mc "COPY_STR"
+        deftoken_mc "CAT_STR"
 
 ; vi:syntax=asm_ca65

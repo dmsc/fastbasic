@@ -28,6 +28,7 @@
 ; GRAPHICS; DRAWTO (and FILLTO), GET and CLOSE
 ; --------------------------------------------
 
+.include "mc.inc"
         .export         CIOV_CMD_A, CIOV_CMD, CIOV_IOERR
         .import         IOCHN_16
         .importzp       COLOR, IOCHN, IOERROR, next_instruction
@@ -68,7 +69,7 @@ CIOV_CMD:
         ldx     #0      ; Needed for TOK_GET
 CIOV_IOERR:
         sty     IOERROR
-        jmp     next_instruction
+        NEXT_LDY
 
 device_s: .byte "S:", $9B
 
@@ -93,9 +94,9 @@ EXE_CLOSE:
 .endproc
 
         .include "deftok.inc"
-        deftoken "CLOSE"
-        deftoken "DRAWTO"
-        deftoken "GET"
-        deftoken "GRAPHICS"
+        deftoken_mc "CLOSE"
+        deftoken_mc "DRAWTO"
+        deftoken_mc "GET"
+        deftoken_mc "GRAPHICS"
 
 ; vi:syntax=asm_ca65

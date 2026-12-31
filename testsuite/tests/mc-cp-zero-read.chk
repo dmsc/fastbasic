@@ -1,0 +1,4 @@
+Name: MC constant propagation read-only variable
+Test: run
+Output:
+0

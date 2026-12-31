@@ -31,6 +31,7 @@
 
         .segment        "RUNTIME"
 
+.ifndef FB_MC
 .proc   EXE_USR_PARAM   ; Stores AX as an usr parameter
         pha
         txa
@@ -60,6 +61,7 @@
 ::usr_addr = * - 2
 .endif
 .endproc
+.endif
 
 
         .include "deftok.inc"

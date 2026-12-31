@@ -27,6 +27,7 @@
 ; SHL8, shift left by 8 (multiply by 256)
 ; ---------------------------------------
 
+.include "mc.inc"
         .importzp       next_instruction
 
         .segment        "RUNTIME"
@@ -34,7 +35,7 @@
 .proc   EXE_SHL8
         tax
         lda     #0
-        jmp     next_instruction
+        NEXT
 .endproc
 
         .include "deftok.inc"

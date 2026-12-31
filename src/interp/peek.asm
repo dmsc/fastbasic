@@ -27,6 +27,7 @@
 ; Reads an 8-bit value from an address
 ; ------------------------------------
 
+.include "mc.inc"
         .importzp       next_instruction, tmp1
 
         .segment        "RUNTIME"
@@ -44,7 +45,7 @@
 load:   lda     $FF00, x
         ldx     #0              ; 12 cycles, 9 bytes
 .endif
-        jmp     next_instruction
+        NEXT
 .endproc
 
         .include "deftok.inc"

@@ -1,5 +1,5 @@
 Name: Test comparisons
-Test: run-fp
+Test: run-fp nomccart
 Output:
 INTEGER TESTS
 Pos <=> Pos EQ

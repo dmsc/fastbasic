@@ -46,8 +46,8 @@ LOC_VAR: comma
         "," VAR_WORD_LVALUE_SADDR  emit { TOK_LOCATE, TOK_DPOKE }
 
 STATEMENT:
-        "Graphics" emit { TOK_0, TOK_PMGRAPHICS } EXPR emit TOK_GRAPHICS
-        "Color"  EXPR emit { TOK_BYTE_POKE, COLOR }
+        GRAPHICS_WORD emit { TOK_0, TOK_PMGRAPHICS } EXPR emit TOK_GRAPHICS
+        COLOR_WORD EXPR emit { TOK_BYTE_POKE, COLOR }
         "PLot" POSITION emit { TOK_PLOT }
         "LOCate" POSITION LOC_VAR
         "DRawto" POSITION emit { TOK_DRAWTO }

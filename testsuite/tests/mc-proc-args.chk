@@ -1,0 +1,8 @@
+Name: MC PROC call arguments
+Test: run-cross
+Output:
+456
+6
+1
+15
+123

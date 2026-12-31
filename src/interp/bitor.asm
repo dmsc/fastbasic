@@ -27,6 +27,7 @@
 ; Bitwise OR
 ; ----------
 
+.include "mc.inc"
         .import         stack_l, stack_h
         .importzp       next_ins_incsp
 
@@ -39,7 +40,7 @@
         ora     stack_h, y
         tax
         pla
-        jmp     next_ins_incsp
+        NEXT_INCSP
 .endproc
 
         .include "deftok.inc"

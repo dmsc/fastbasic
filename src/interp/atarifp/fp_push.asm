@@ -28,29 +28,31 @@
 ; -----------------------
 
         .export         push_fr0
-        .import         fpstk_0, fpstk_1, fpstk_2, fpstk_3, fpstk_4, fpstk_5
+        .import         fpstk_0
         .importzp       fptr
 
         .include "atari.inc"
 
         .segment        "RUNTIME"
 
-        ; Push FP stack, FR0 remains unchanged.
+        ; Push FP stack, FR0 remains unchanged, preserves X.
 .proc   push_fr0
-        dec     fptr
-        ldy     fptr
-        lda     FR0+0
+        txa
+        pha
+        lda     fptr
+        sec
+        sbc     #6
+        sta     fptr
+        tay
+        ldx     #0
+:       lda     FR0, x
         sta     fpstk_0, y
-        lda     FR0+1
-        sta     fpstk_1, y
-        lda     FR0+2
-        sta     fpstk_2, y
-        lda     FR0+3
-        sta     fpstk_3, y
-        lda     FR0+4
-        sta     fpstk_4, y
-        lda     FR0+5
-        sta     fpstk_5, y
+        iny
+        inx
+        cpx     #6
+        bne     :-
+        pla
+        tax
         rts
 .endproc
 

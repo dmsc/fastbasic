@@ -1,0 +1,5 @@
+DATA A() BYTE = 1,2,3
+PROC P
+  ? A(0)
+ENDPROC
+? 7

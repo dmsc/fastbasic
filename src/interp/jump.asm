@@ -27,6 +27,7 @@
 ; Call and Jump to address
 ; ------------------------
 
+.include "mc.inc"
         .export         interpreter_jump_fixup, interpreter_jump_ax
         .importzp       next_instruction, cptr
 
@@ -52,7 +53,7 @@
         stx     cptr+1          ; 3     2
 sto:    sta     cptr            ; 3     2
 ::interpreter_jump_fixup:       ; This instruction is changed to a NOP on break key
-        jmp     next_instruction
+        NEXT_LDY
 .endproc        ; NOTE: this will fall-through to END on break key pressed!
 
         .export EXE_END
@@ -68,12 +69,11 @@ EXE_CNJUMP:
         eor     #1
 
 .proc   EXE_CJUMP
-        lsr
-        bcc     EXE_JUMP
+        asl
+        beq     EXE_JUMP
 
-skip:   lda     cptr
-;       sec             ; C is always set from above comparison
-        adc     #1
+;       clc             ; C is always clear from above
+skip:   adc     cptr
         bcc     EXE_JUMP::sto
         inc     cptr+1
         bcs     EXE_JUMP::sto

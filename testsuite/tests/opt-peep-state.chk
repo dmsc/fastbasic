@@ -1,0 +1,20 @@
+Name: Peephole state tracking rules
+Test: run-cross
+Output:
+SCREEN: set graphics 1 with text window
+SCREEN: plot 0,0  color 97
+SCREEN: plot 0,0  color 98
+SCREEN: plot 0,0  color 3
+SCREEN: plot 0,0  color 4
+SCREEN: plot 0,0  color 5
+SCREEN: plot 0,0  color 6
+SCREEN: plot 0,0  color 155
+SCREEN: plot 0,0  color 103
+SCREEN: plot 0,0  color 104
+SCREEN: plot 0,0  color 73
+SCREEN: plot 0,0  color 74
+SCREEN: plot 0,0  color 155
+bare-fall
+1
+0
+done

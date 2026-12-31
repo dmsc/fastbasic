@@ -27,6 +27,7 @@
 ; Floating Point SGN
 ; ------------------
 
+.include "mc.inc"
         .importzp       next_instruction
 
         .include "atari.inc"
@@ -36,20 +37,16 @@
 .proc   EXE_FP_SGN
         asl     FR0
         beq     zero
-        ldy     #$80
-        sty     FR0
-        ror     FR0
+        jsr     ZFR0
+        lda     #$80
+        ror
+        sta     FR0
         ldy     #$01
         sty     FR0+1
-        ldy     #0
-        sty     FR0+2
-        sty     FR0+3
-        sty     FR0+4
-        sty     FR0+5
-zero:   jmp     next_instruction
+zero:   NEXT_LDY
 .endproc
 
         .include "deftok.inc"
-        deftoken "FP_SGN"
+        deftoken_mc "FP_SGN"
 
 ; vi:syntax=asm_ca65

@@ -27,6 +27,7 @@
 ; GET from keyboard
 ; -----------------
 
+.include "mc.inc"
         .importzp       IOERROR, next_instruction
 
         .include "atari.inc"
@@ -37,7 +38,7 @@
         jsr     getkey
         sty     IOERROR
         ldx     #0
-        jmp     next_instruction
+        NEXT_LDY
 .endproc
 
 .proc   getkey
@@ -51,6 +52,6 @@
 .endproc
 
         .include "deftok.inc"
-        deftoken "GETKEY"
+        deftoken_mc "GETKEY"
 
 ; vi:syntax=asm_ca65

@@ -35,10 +35,9 @@
         .import         __DATA_LOAD__, __DATA_RUN__, __DATA_SIZE__
         ; Move
         .import         move_dwn
-        .importzp       move_dwn_src, move_dwn_dst
+        .importzp       move_source, move_dest
 
         .exportzp       COLRSH, DINDEX, COLCRS, ROWCRS, SAVMSC
-        .exportzp       BASIC_TOP, array_ptr
         .export         STICK0, STICK1, STICK2, STICK3
         .export         STRIG0, STRIG1, STRIG2, STRIG3
         .export         PTRIG0
@@ -47,7 +46,7 @@
         .export         GPRIOR, MEMTOP
         .export         stack_start, line_buf
 
-        .zeropage
+        .segment        "RTZP": zeropage
         ; ZP locations to emulate joystick and keyboard
 COLRSH: .res 1  ; Used as DLI pointer
 DINDEX: .res 1  ; Display mode index
@@ -55,10 +54,6 @@ DINDEX: .res 1  ; Display mode index
 SAVMSC: .res 2
 ROWCRS: .res 1
 COLCRS: .res 2
-
-        ; ZP locations used by FastBasic:
-array_ptr:      .res    2       ; Top of array memory
-BASIC_TOP=      array_ptr
 
         .data
         ; Emulate Atari 8-bit locations
@@ -154,12 +149,12 @@ copy_interpreter:
         ; Copy the DATA segment
         lda     #<__DATA_LOAD__
         ldx     #>__DATA_LOAD__
-        sta     move_dwn_src
-        stx     move_dwn_src+1
+        sta     move_source
+        stx     move_source+1
         lda     #<__DATA_RUN__
         ldx     #>__DATA_RUN__
-        sta     move_dwn_dst
-        stx     move_dwn_dst+1
+        sta     move_dest
+        stx     move_dest+1
         lda     #<__DATA_SIZE__
         ldx     #>__DATA_SIZE__
         jsr     move_dwn

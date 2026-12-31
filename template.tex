@@ -1,434 +1,55 @@
-%%
-% Based on eisvogel.tex template, modified for FastBasic usage.
-%
-% Copyright (c) 2018, Pascal Wagler;  
-% Copyright (c) 2014--2018, John MacFarlane
-% 
-% All rights reserved.
-% 
-% Redistribution and use in source and binary forms, with or without 
-% modification, are permitted provided that the following conditions 
-% are met:
-% 
-% - Redistributions of source code must retain the above copyright 
-% notice, this list of conditions and the following disclaimer.
-% 
-% - Redistributions in binary form must reproduce the above copyright 
-% notice, this list of conditions and the following disclaimer in the 
-% documentation and/or other materials provided with the distribution.
-% 
-% - Neither the name of John MacFarlane nor the names of other 
-% contributors may be used to endorse or promote products derived 
-% from this software without specific prior written permission.
-% 
-% THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS 
-% "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT 
-% LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS 
-% FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE 
-% COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, 
-% INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
-% BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; 
-% LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER 
-% CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT 
-% LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN 
-% ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE 
-% POSSIBILITY OF SUCH DAMAGE.
-%%
+% Pandoc LaTeX template for the FastBasic manuals.
+% Build with LuaLaTeX, see make-release.sh.
+\documentclass[11pt,a4paper,tablecaptionabove]{scrartcl}
 
-%%
-% For usage information and examples visit the GitHub page of this template:
-% https://github.com/Wandmalfarbe/pandoc-latex-template
-%%
-
-\PassOptionsToPackage{unicode=true}{hyperref} % options for packages loaded elsewhere
-\PassOptionsToPackage{hyphens}{url}
-\PassOptionsToPackage{svgnames*,table}{xcolor}
-%
-\documentclass[$if(fontsize)$$fontsize$,$endif$$if(lang)$$babel-lang$,$endif$$if(papersize)$$papersize$paper,$else$a4paper,$endif$$if(beamer)$ignorenonframetext,$if(handout)$handout,$endif$$if(aspectratio)$aspectratio=$aspectratio$,$endif$$endif$$for(classoption)$$classoption$$sep$,$endfor$,tablecaptionabove]{scrartcl}
-$if(beamer)$
-\setbeamertemplate{caption}[numbered]
-\setbeamertemplate{caption label separator}{: }
-\setbeamercolor{caption name}{fg=normal text.fg}
-\beamertemplatenavigationsymbols$if(navigation)$$navigation$$else$empty$endif$
-$endif$
-$if(beamerarticle)$
-\usepackage{beamerarticle} % needs to be loaded first
-$endif$
-$if(fontfamily)$
-\usepackage[$for(fontfamilyoptions)$$fontfamilyoptions$$sep$,$endfor$]{$fontfamily$}
-$else$
-\usepackage{lmodern}
-$endif$
-$if(linestretch)$
-\usepackage{setspace}
-\setstretch{$linestretch$}
-$endif$
-\usepackage{amssymb,amsmath}
-\usepackage{ifxetex,ifluatex}
-\usepackage{fixltx2e} % provides \textsubscript
-\ifnum 0\ifxetex 1\fi\ifluatex 1\fi=0 % if pdftex
-  \usepackage[$if(fontenc)$$fontenc$$else$T1$endif$]{fontenc}
-  \usepackage[utf8]{inputenc}
-  \usepackage{textcomp} % provides euro and other symbols
-\else % if luatex or xelatex
-$if(mathspec)$
-  \ifxetex
-    \usepackage{mathspec}
-  \else
-    \usepackage{unicode-math}
-  \fi
-$else$
-  \usepackage{unicode-math}
-$endif$
-  \defaultfontfeatures{Ligatures=TeX,Scale=MatchLowercase}
-$for(fontfamilies)$
-  \newfontfamily{$fontfamilies.name$}[$fontfamilies.options$]{$fontfamilies.font$}
-$endfor$
-$if(mainfont)$
-    \setmainfont[$for(mainfontoptions)$$mainfontoptions$$sep$,$endfor$]{$mainfont$}
-$endif$
-$if(sansfont)$
-    \setsansfont[$for(sansfontoptions)$$sansfontoptions$$sep$,$endfor$]{$sansfont$}
-$endif$
-$if(monofont)$
-    \setmonofont[Mapping=tex-ansi$if(monofontoptions)$,$for(monofontoptions)$$monofontoptions$$sep$,$endfor$$endif$]{$monofont$}
-$endif$
-$if(mathfont)$
-$if(mathspec)$
-  \ifxetex
-    \setmathfont(Digits,Latin,Greek)[$for(mathfontoptions)$$mathfontoptions$$sep$,$endfor$]{$mathfont$}
-  \else
-    \setmathfont[$for(mathfontoptions)$$mathfontoptions$$sep$,$endfor$]{$mathfont$}
-  \fi
-$else$
-  \setmathfont[$for(mathfontoptions)$$mathfontoptions$$sep$,$endfor$]{$mathfont$}
-$endif$
-$endif$
-$if(CJKmainfont)$
-  \ifxetex
-    \usepackage{xeCJK}
-    \setCJKmainfont[$for(CJKoptions)$$CJKoptions$$sep$,$endfor$]{$CJKmainfont$}
-  \fi
-$endif$
-$if(luatexjapresetoptions)$
-  \ifluatex
-    \usepackage[$for(luatexjapresetoptions)$$luatexjapresetoptions$$sep$,$endfor$]{luatexja-preset}
-  \fi
-$endif$
-$if(CJKmainfont)$
-  \ifluatex
-    \usepackage[$for(luatexjafontspecoptions)$$luatexjafontspecoptions$$sep$,$endfor$]{luatexja-fontspec}
-    \setmainjfont[$for(CJKoptions)$$CJKoptions$$sep$,$endfor$]{$CJKmainfont$}
-  \fi
-$endif$
-\fi
-$if(beamer)$
-$if(theme)$
-\usetheme[$for(themeoptions)$$themeoptions$$sep$,$endfor$]{$theme$}
-$endif$
-$if(colortheme)$
-\usecolortheme{$colortheme$}
-$endif$
-$if(fonttheme)$
-\usefonttheme{$fonttheme$}
-$endif$
-$if(mainfont)$
-\usefonttheme{serif} % use mainfont rather than sansfont for slide text
-$endif$
-$if(innertheme)$
-\useinnertheme{$innertheme$}
-$endif$
-$if(outertheme)$
-\useoutertheme{$outertheme$}
-$endif$
-$endif$
-% use upquote if available, for straight quotes in verbatim environments
-\IfFileExists{upquote.sty}{\usepackage{upquote}}{}
-% use microtype if available
-\IfFileExists{microtype.sty}{%
-\usepackage[$for(microtypeoptions)$$microtypeoptions$$sep$,$endfor$]{microtype}
-\UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts
+% Fonts: keep the Source Sans Pro look when the package is available,
+% otherwise use the default Latin Modern fonts.
+\usepackage{fontspec}
+\defaultfontfeatures{Ligatures=TeX,Scale=MatchLowercase}
+\IfFileExists{sourcesanspro.sty}{%
+  \usepackage[default]{sourcesanspro}
 }{}
-$if(indent)$
-$else$
-\IfFileExists{parskip.sty}{%
+\IfFileExists{sourcecodepro.sty}{%
+  \usepackage{sourcecodepro}
+}{}
+
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{booktabs,longtable,array}
+\usepackage{float}
+\usepackage{needspace}
 \usepackage{parskip}
-}{% else
-\setlength{\parindent}{0pt}
-\setlength{\parskip}{6pt plus 2pt minus 1pt}
-}
-$endif$
-$if(verbatim-in-note)$
-\usepackage{fancyvrb}
-$endif$
-$if(colorlinks)$
-\usepackage{xcolor}
-\definecolor{default-citecolor}{HTML}{4077C0}
-\definecolor{default-urlcolor}{HTML}{4077C0}
-$endif$
+\usepackage[dvipsnames,svgnames,x11names,table]{xcolor}
+\usepackage{listings}
+\usepackage{fancyhdr}
 \usepackage{hyperref}
+
+%
+% Hyperlinks
+%
 \hypersetup{
 $if(title-meta)$
-            pdftitle={$title-meta$},
+  pdftitle={$title-meta$},
 $endif$
 $if(author-meta)$
-            pdfauthor={$author-meta$},
+  pdfauthor={$author-meta$},
 $endif$
-$if(subject)$
-            pdfsubject={$subject$},
-$endif$
-$if(keywords)$
-            pdfkeywords={$for(keywords)$$keywords$$sep$, $endfor$},
-$endif$
-$if(tags)$
-            pdfkeywords={$for(tags)$$tags$$sep$, $endfor$},
-$endif$
+  breaklinks=true,
 $if(colorlinks)$
-            colorlinks=true,
-            linkcolor=$if(linkcolor)$$linkcolor$$else$Maroon$endif$,
-            citecolor=$if(citecolor)$$citecolor$$else$default-citecolor$endif$,
-            urlcolor=$if(urlcolor)$$urlcolor$$else$default-urlcolor$endif$,
+  colorlinks=true,
+  linkcolor=Maroon,
+  citecolor=Maroon,
+  urlcolor=$if(urlcolor)$$urlcolor$$else$Maroon$endif$,
 $else$
-            pdfborder={0 0 0},
+  colorlinks=false,
+  pdfborder={0 0 0},
 $endif$
-            breaklinks=true}
-\urlstyle{same}  % don't use monospace font for urls
-$if(verbatim-in-note)$
-\VerbatimFootnotes % allows verbatim text in footnotes
-$endif$
-$if(geometry)$
-\usepackage[margin=2.5cm,includehead=true,includefoot=true,centering,$for(geometry)$$geometry$$sep$,$endfor$]{geometry}
-$else$
-\usepackage[margin=2.5cm,includehead=true,includefoot=true,centering]{geometry}
-$endif$
-$if(beamer)$
-\newif\ifbibliography
-$endif$
-$if(listings)$
-\usepackage{listings}
-\newcommand{\passthrough}[1]{\colorbox{listing-background}{ #1 }}
-$endif$
-$if(lhs)$
-\lstnewenvironment{code}{\lstset{language=Haskell,basicstyle=\small\ttfamily}}{}
-$endif$
-$if(highlighting-macros)$
-$highlighting-macros$
-$endif$
-$if(tables)$
-\usepackage{longtable,booktabs}
-$if(beamer)$
-\usepackage{caption}
-% These lines are needed to make table captions work with longtable:
-\makeatletter
-\def\fnum@table{\tablename~\thetable}
-\makeatother
-$else$
-% Fix footnotes in tables (requires footnote package)
-\IfFileExists{footnote.sty}{\usepackage{footnote}\makesavenoteenv{longtable}}{}
-$endif$
-$endif$
-$if(graphics)$
-\usepackage{graphicx,grffile}
-\makeatletter
-\def\maxwidth{\ifdim\Gin@nat@width>\linewidth\linewidth\else\Gin@nat@width\fi}
-\def\maxheight{\ifdim\Gin@nat@height>\textheight\textheight\else\Gin@nat@height\fi}
-\makeatother
-% Scale images if necessary, so that they will not overflow the page
-% margins by default, and it is still possible to overwrite the defaults
-% using explicit options in \includegraphics[width, height, ...]{}
-\setkeys{Gin}{width=\maxwidth,height=\maxheight,keepaspectratio}
-$endif$
-$if(beamer)$
-% Prevent slide breaks in the middle of a paragraph:
-\widowpenalties 1 10000
-\raggedbottom
-$if(section-titles)$
-\setbeamertemplate{part page}{
-\centering
-\begin{beamercolorbox}[sep=16pt,center]{part title}
-  \usebeamerfont{part title}\insertpart\par
-\end{beamercolorbox}
 }
-\setbeamertemplate{section page}{
-\centering
-\begin{beamercolorbox}[sep=12pt,center]{part title}
-  \usebeamerfont{section title}\insertsection\par
-\end{beamercolorbox}
-}
-\setbeamertemplate{subsection page}{
-\centering
-\begin{beamercolorbox}[sep=8pt,center]{part title}
-  \usebeamerfont{subsection title}\insertsubsection\par
-\end{beamercolorbox}
-}
-\AtBeginPart{
-  \frame{\partpage}
-}
-\AtBeginSection{
-  \ifbibliography
-  \else
-    \frame{\sectionpage}
-  \fi
-}
-\AtBeginSubsection{
-  \frame{\subsectionpage}
-}
-$endif$
-$endif$
-$if(links-as-notes)$
-% Make links footnotes instead of hotlinks:
-\DeclareRobustCommand{\href}[2]{#2\footnote{\url{#1}}}
-$endif$
-$if(strikeout)$
-\usepackage[normalem]{ulem}
-% avoid problems with \sout in headers with hyperref:
-\pdfstringdefDisableCommands{\renewcommand{\sout}{}}
-$endif$
-\setlength{\emergencystretch}{3em}  % prevent overfull lines
-\providecommand{\tightlist}{%
-  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
-$if(numbersections)$
-\setcounter{secnumdepth}{$if(secnumdepth)$$secnumdepth$$else$5$endif$}
-$else$
-\setcounter{secnumdepth}{0}
-$endif$
-$if(beamer)$
-$else$
-$if(subparagraph)$
-$else$
-% Redefines (sub)paragraphs to behave more like sections
-\ifx\paragraph\undefined\else
-\let\oldparagraph\paragraph
-\renewcommand{\paragraph}[1]{\oldparagraph{#1}\mbox{}}
-\fi
-\ifx\subparagraph\undefined\else
-\let\oldsubparagraph\subparagraph
-\renewcommand{\subparagraph}[1]{\oldsubparagraph{#1}\mbox{}}
-\fi
-$endif$
-$endif$
-$if(pagestyle)$
-\pagestyle{$pagestyle$}
-$endif$
-
-% Make use of float-package and set default placement for figures to H
-\usepackage{float}
-\floatplacement{figure}{H}
-
-$for(header-includes)$
-$header-includes$
-$endfor$
-$if(lang)$
-\ifnum 0\ifxetex 1\fi\ifluatex 1\fi=0 % if pdftex
-  \usepackage[shorthands=off,$for(babel-otherlangs)$$babel-otherlangs$,$endfor$main=$babel-lang$]{babel}
-$if(babel-newcommands)$
-  $babel-newcommands$
-$endif$
-\else
-  $if(mainfont)$
-  $else$
-  % See issue https://github.com/reutenauer/polyglossia/issues/127
-  \renewcommand*\familydefault{\sfdefault}
-  $endif$
-  % load polyglossia as late as possible as it *could* call bidi if RTL lang (e.g. Hebrew or Arabic)
-  \usepackage{polyglossia}
-  \setmainlanguage[$polyglossia-lang.options$]{$polyglossia-lang.name$}
-$for(polyglossia-otherlangs)$
-  \setotherlanguage[$polyglossia-otherlangs.options$]{$polyglossia-otherlangs.name$}
-$endfor$
-\fi
-$endif$
-$if(dir)$
-\ifxetex
-  % load bidi as late as possible as it modifies e.g. graphicx
-  $if(latex-dir-rtl)$
-  \usepackage[RTLdocument]{bidi}
-  $else$
-  \usepackage{bidi}
-  $endif$
-\fi
-\ifnum 0\ifxetex 1\fi\ifluatex 1\fi=0 % if pdftex
-  \TeXXeTstate=1
-  \newcommand{\RL}[1]{\beginR #1\endR}
-  \newcommand{\LR}[1]{\beginL #1\endL}
-  \newenvironment{RTL}{\beginR}{\endR}
-  \newenvironment{LTR}{\beginL}{\endL}
-\fi
-$endif$
-$if(natbib)$
-\usepackage[$natbiboptions$]{natbib}
-\bibliographystyle{$if(biblio-style)$$biblio-style$$else$plainnat$endif$}
-$endif$
-$if(biblatex)$
-\usepackage[$if(biblio-style)$style=$biblio-style$,$endif$$for(biblatexoptions)$$biblatexoptions$$sep$,$endfor$]{biblatex}
-$for(bibliography)$
-\addbibresource{$bibliography$}
-$endfor$
-$endif$
-
-$if(title)$
-\title{$title$$if(thanks)$\thanks{$thanks$}$endif$}
-$endif$
-$if(subtitle)$
-\providecommand{\subtitle}[1]{}
-\subtitle{$subtitle$}
-$endif$
-$if(author)$
-\author{$for(author)$$author$$sep$ \and $endfor$}
-$endif$
-$if(institute)$
-\providecommand{\institute}[1]{}
-\institute{$for(institute)$$institute$$sep$ \and $endfor$}
-$endif$
-\date{$date$}
-$if(beamer)$
-$if(titlegraphic)$
-\titlegraphic{\includegraphics{$titlegraphic$}}
-$endif$
-$if(logo)$
-\logo{\includegraphics{$logo$}}
-$endif$
-$endif$
-
-
-
-
-
-%%
-%% added
-%%
+\urlstyle{same}
 
 %
-% No language specified? take American English.
-%
-$if(lang)$$else$
-\ifnum 0\ifxetex 1\fi\ifluatex 1\fi=0 % if pdftex
-  \usepackage[shorthands=off,$for(babel-otherlangs)$$babel-otherlangs$,$endfor$main=english]{babel}
-$if(babel-newcommands)$
-  $babel-newcommands$
-$endif$
-\else
-  $if(mainfont)$
-  $else$
-  % See issue https://github.com/reutenauer/polyglossia/issues/127
-  \renewcommand*\familydefault{\sfdefault}
-  $endif$
-  % load polyglossia as late as possible as it *could* call bidi if RTL lang (e.g. Hebrew or Arabic)
-  \usepackage{polyglossia}
-  \setmainlanguage[]{english}
-$for(polyglossia-otherlangs)$
-  \setotherlanguage[$polyglossia-otherlangs.options$]{$polyglossia-otherlangs.name$}
-$endfor$
-\fi
-$endif$
-
-%
-% colors
-%
-\usepackage[]{xcolor}
-
-%
-% listing colors
+% Colors and listing style
 %
 \definecolor{listing-background}{HTML}{F0F0F7}
 \definecolor{listing-rule}{HTML}{B3B2B3}
@@ -438,144 +59,546 @@ $endif$
 \definecolor{listing-identifier}{HTML}{333380}
 \definecolor{listing-string}{HTML}{00999A}
 \definecolor{listing-comment}{HTML}{808080}
-\definecolor{listing-javadoc-comment}{HTML}{006CA9}
-
-%
-% for the background color of the title page
-%
-$if(titlepage)$
-\usepackage{pagecolor}
-\usepackage{afterpage}
-$endif$
-
-%
-% TOC depth and 
-% section numbering depth
-%
-\setcounter{tocdepth}{3}
-$if(numbersections)$
-\setcounter{secnumdepth}{3}
-$endif$
-
-%
-% line spacing
-%
-$if(linestretch)$
-$else$
-\usepackage{setspace}
-\setstretch{1.2}
-$endif$
-
-%
-% break urls
-%
-\PassOptionsToPackage{hyphens}{url}
-
-%
-% When using babel or polyglossia with biblatex, loading csquotes is recommended 
-% to ensure that quoted texts are typeset according to the rules of your main language.
-%
-\usepackage{csquotes}
-
-%
-% captions
-%
-\definecolor{caption-color}{HTML}{777777}
-\usepackage[font={stretch=1.2}, textfont={color=caption-color}, position=top, skip=4mm, labelfont=bf, singlelinecheck=false, justification=$if(caption-justification)$$caption-justification$$else$raggedright$endif$]{caption}
-\setcapindent{0em}
-\captionsetup[longtable]{position=above}
-
-%
-% blockquote
-%
-\definecolor{blockquote-border}{RGB}{221,221,221}
-\definecolor{blockquote-text}{RGB}{119,119,119}
-\usepackage{mdframed}
-\newmdenv[rightline=false,bottomline=false,topline=false,linewidth=3pt,linecolor=blockquote-border,skipabove=\parskip]{customblockquote}
-\renewenvironment{quote}{\begin{customblockquote}\list{}{\rightmargin=0em\leftmargin=0em}%
-\item\relax\color{blockquote-text}\ignorespaces}{\unskip\unskip\endlist\end{customblockquote}}
-
-%
-% Source Sans Pro as the de­fault font fam­ily
-% Source Code Pro for monospace text
-%
-% 'default' option sets the default 
-% font family to Source Sans Pro, not \sfdefault.
-%
-$if(mainfont)$
-$else$
-\usepackage[default]{sourcesanspro}
-\usepackage{sourcecodepro}
-$endif$
-
-%
-% heading color
-%
 \definecolor{heading-color}{RGB}{40,40,40}
+
+%
+% Title-page cover.  This is a vector recreation of the supplied
+% FastBasic cover artwork; it is only emitted when the Pandoc
+% metadata variable "cover" is set (see make-release.sh).
+%
+\definecolor{fbborder}{HTML}{66635E}
+\definecolor{fb-native}{HTML}{3A2B08}
+\definecolor{fb-native-dark}{HTML}{342502}
+\definecolor{fb-native-light}{HTML}{574823}
+\definecolor{fb-native-pale}{HTML}{F9F4E8}
+\definecolor{fb-cross}{HTML}{1E216B}
+\definecolor{fb-cross-dark}{HTML}{181B65}
+\definecolor{fb-cross-light}{HTML}{3B3E88}
+\definecolor{fb-cross-pale}{HTML}{F0F1FF}
+
+\newlength{\fbunit}
+\setlength{\fbunit}{0.645161mm}
+\newlength{\fbrununit}
+\newlength{\fbrunlinewidth}
+\setlength{\fbrununit}{1.324939\fbunit}
+\setlength{\fbrunlinewidth}{2.551181\fbrununit}
+\newlength{\fbtitleunit}
+\setlength{\fbtitleunit}{1.459503\fbunit}
+\newsavebox{\fbcoverbox}
+
+% Title letter outlines, reused for the drop shadow.
+\def\fbtitleletters{%
+        (67.8164,4.8438)
+        -- (68.4180,4.8438)
+        .. controls (68.9102,4.8438) and (69.2812,4.7383) .. (69.5352,4.5312)
+        .. controls (69.7891,4.3242) and (69.9180,3.9844) .. (69.9180,3.5234)
+        .. controls (69.9180,2.9570) and (69.5625,2.6758) .. (68.8516,2.6758)
+        -- (68.3242,2.6758)
+        (67.3242,7.2500)
+        -- (66.7656,9.7891)
+        -- (67.4531,9.7891)
+        .. controls (67.9375,9.7891) and (68.3359,9.6602) .. (68.6523,9.3945)
+        .. controls (68.9805,9.1250) and (69.1445,8.7891) .. (69.1445,8.3828)
+        .. controls (69.1445,8.0000) and (69.0547,7.7148) .. (68.8672,7.5273)
+        .. controls (68.6797,7.3398) and (68.3555,7.2500) .. (67.8906,7.2500)
+        (65.5273,0.1914)
+        -- (69.6250,0.1914)
+        .. controls (70.8398,0.1914) and (71.7617,0.4219) .. (72.3906,0.8789)
+        .. controls (73.0156,1.3320) and (73.3320,1.9844) .. (73.3320,2.8359)
+        .. controls (73.3320,4.4297) and (72.4961,5.4766) .. (70.8320,5.9688)
+        -- (70.8320,6.0352)
+        .. controls (71.3203,6.1914) and (71.7109,6.4727) .. (72.0078,6.8828)
+        .. controls (72.3008,7.2773) and (72.4453,7.7695) .. (72.4453,8.3516)
+        .. controls (72.4453,9.6133) and (72.0195,10.5938) .. (71.1602,11.2930)
+        .. controls (70.3047,11.9766) and (69.0977,12.3203) .. (67.5312,12.3203)
+        -- (62.9336,12.3203)
+        (83.1133,7.4609)
+        -- (85.5664,7.4609)
+        -- (85.4297,3.9414)
+        -- (85.4141,3.2266)
+        .. controls (85.4141,2.8125) and (85.4258,2.4531) .. (85.4453,2.1406)
+        .. controls (85.3125,2.6133) and (85.1406,3.0742) .. (84.9297,3.5234)
+        (85.6719,10.0508)
+        -- (81.9062,10.0508)
+        -- (80.8594,12.3281)
+        -- (77.4453,12.3281)
+        -- (83.6953,0.1914)
+        -- (87.9219,0.1914)
+        -- (88.9570,12.3203)
+        -- (85.7617,12.3203)
+        (103.3281,8.5977)
+        .. controls (103.3281,9.8242) and (102.9219,10.7812) .. (102.0938,11.4688)
+        .. controls (101.2695,12.1484) and (100.1211,12.4883) .. (98.6484,12.4883)
+        .. controls (98.0352,12.4883) and (97.4531,12.4258) .. (96.9062,12.2891)
+        .. controls (96.3594,12.1523) and (95.8789,11.9570) .. (95.4766,11.6992)
+        -- (95.4766,8.7852)
+        .. controls (95.9492,9.0781) and (96.4883,9.3281) .. (97.0977,9.5273)
+        .. controls (97.7109,9.7266) and (98.2617,9.8203) .. (98.7500,9.8203)
+        .. controls (99.1680,9.8203) and (99.4844,9.7383) .. (99.6914,9.5742)
+        .. controls (99.9023,9.4023) and (100.0117,9.1602) .. (100.0156,8.8359)
+        .. controls (100.0156,8.6875) and (99.9805,8.5547) .. (99.9102,8.4219)
+        .. controls (99.8438,8.2969) and (99.7461,8.1680) .. (99.6250,8.0352)
+        .. controls (99.5000,7.9023) and (99.1719,7.6133) .. (98.6328,7.1680)
+        .. controls (97.9766,6.6484) and (97.5000,6.1172) .. (97.2070,5.5781)
+        .. controls (96.9141,5.0352) and (96.7656,4.4414) .. (96.7656,3.7930)
+        .. controls (96.7656,3.0664) and (96.9453,2.4219) .. (97.3047,1.8438)
+        .. controls (97.6758,1.2617) and (98.1953,0.8125) .. (98.8633,0.5000)
+        .. controls (99.5312,0.1758) and (100.2812,0.0156) .. (101.1094,0.0156)
+        .. controls (102.4492,0.0156) and (103.6562,0.3086) .. (104.7266,0.9023)
+        -- (103.5859,3.3672)
+        .. controls (102.6328,2.8828) and (101.8164,2.6367) .. (101.1484,2.6367)
+        .. controls (100.7891,2.6367) and (100.5117,2.7188) .. (100.3164,2.8750)
+        .. controls (100.1211,3.0234) and (100.0234,3.2500) .. (100.0234,3.5508)
+        .. controls (100.0234,3.8242) and (100.1172,4.0820) .. (100.3086,4.3164)
+        .. controls (100.4961,4.5469) and (100.8516,4.8594) .. (101.3828,5.2578)
+        .. controls (102.0430,5.7344) and (102.5352,6.2422) .. (102.8516,6.7695)
+        .. controls (103.1680,7.3047) and (103.3281,7.9141) .. (103.3281,8.5977)
+        (109.7148,12.3203)
+        -- (112.3047,0.1914)
+        -- (115.6445,0.1914)
+        -- (113.0469,12.3203)
+        (126.3281,2.7070)
+        .. controls (125.7227,2.7070) and (125.1758,2.9219) .. (124.6953,3.3555)
+        .. controls (124.2109,3.7812) and (123.8242,4.3789) .. (123.5391,5.1367)
+        .. controls (123.2539,5.8984) and (123.1172,6.7188) .. (123.1289,7.6016)
+        .. controls (123.1289,8.3438) and (123.2852,8.8945) .. (123.5977,9.2617)
+        .. controls (123.9102,9.6289) and (124.3633,9.8125) .. (124.9531,9.8047)
+        .. controls (125.4141,9.8047) and (125.8867,9.7500) .. (126.3594,9.6445)
+        .. controls (126.8398,9.5273) and (127.3984,9.3320) .. (128.0469,9.0547)
+        -- (128.0469,11.7383)
+        .. controls (126.9102,12.2422) and (125.6758,12.4883) .. (124.3477,12.4883)
+        .. controls (122.8906,12.4883) and (121.7656,12.0781) .. (120.9727,11.2617)
+        .. controls (120.1875,10.4375) and (119.7969,9.2734) .. (119.7969,7.7695)
+        .. controls (119.7969,6.2969) and (120.0820,4.9492) .. (120.6523,3.7227)
+        .. controls (121.2188,2.4883) and (121.9922,1.5625) .. (122.9648,0.9414)
+        .. controls (123.9414,0.3164) and (125.0625,0.0039) .. (126.3359,0.0000)
+        .. controls (127.8125,0.0000) and (129.1602,0.3633) .. (130.3789,1.0859)
+        -- (129.1250,3.6172)
+        .. controls (128.6094,3.3125) and (128.1289,3.0859) .. (127.6953,2.9414)
+        .. controls (127.2539,2.7852) and (126.7969,2.7070) .. (126.3359,2.7070)
+        (26.2930,8.2930)
+        -- (28.3398,8.2930)
+        -- (28.2188,5.3672)
+        -- (28.2070,4.7773)
+        .. controls (28.2070,4.4336) and (28.2148,4.1367) .. (28.2344,3.8750)
+        .. controls (28.1250,4.2656) and (27.9805,4.6445) .. (27.8086,5.0117)
+        (28.4258,10.4375)
+        -- (25.3008,10.4375)
+        -- (24.4297,12.3203)
+        -- (21.5977,12.3203)
+        -- (26.7891,2.2500)
+        -- (30.2930,2.2500)
+        -- (31.1523,12.3203)
+        -- (28.4922,12.3203)
+        (44.1992,9.2344)
+        .. controls (44.1992,10.2539) and (43.8594,11.0469) .. (43.1758,11.6172)
+        .. controls (42.4844,12.1797) and (41.5352,12.4609) .. (40.3125,12.4609)
+        .. controls (39.8047,12.4609) and (39.3242,12.4062) .. (38.8672,12.2969)
+        .. controls (38.4102,12.1797) and (38.0195,12.0156) .. (37.6875,11.8008)
+        -- (37.6875,9.3867)
+        .. controls (38.0820,9.6328) and (38.5273,9.8398) .. (39.0273,10.0039)
+        .. controls (39.5352,10.1641) and (39.9883,10.2461) .. (40.4023,10.2461)
+        .. controls (40.7422,10.2461) and (41.0039,10.1758) .. (41.1797,10.0352)
+        .. controls (41.3555,9.8945) and (41.4453,9.6914) .. (41.4453,9.4297)
+        .. controls (41.4453,9.3086) and (41.4180,9.1914) .. (41.3633,9.0859)
+        .. controls (41.3086,8.9805) and (41.2305,8.8711) .. (41.1211,8.7656)
+        .. controls (41.0156,8.6523) and (40.7383,8.4141) .. (40.3008,8.0469)
+        .. controls (39.7578,7.6133) and (39.3672,7.1719) .. (39.1250,6.7266)
+        .. controls (38.8711,6.2734) and (38.7500,5.7812) .. (38.7500,5.2422)
+        .. controls (38.7500,4.6406) and (38.9023,4.1016) .. (39.2031,3.6250)
+        .. controls (39.5078,3.1484) and (39.9375,2.7773) .. (40.4922,2.5078)
+        .. controls (41.0469,2.2344) and (41.6680,2.1055) .. (42.3594,2.1094)
+        .. controls (43.4688,2.1094) and (44.4688,2.3555) .. (45.3594,2.8438)
+        -- (44.4141,4.8906)
+        .. controls (43.6211,4.4883) and (42.9453,4.2852) .. (42.3867,4.2852)
+        .. controls (42.0898,4.2852) and (41.8594,4.3516) .. (41.6953,4.4766)
+        .. controls (41.5391,4.6055) and (41.4609,4.7930) .. (41.4609,5.0430)
+        .. controls (41.4609,5.2695) and (41.5352,5.4805) .. (41.6914,5.6758)
+        .. controls (41.8516,5.8711) and (42.1484,6.1289) .. (42.5859,6.4570)
+        .. controls (43.1328,6.8594) and (43.5430,7.2773) .. (43.8086,7.7188)
+        .. controls (44.0703,8.1602) and (44.1992,8.6641) .. (44.1992,9.2344)
+        (54.7461,12.3203)
+        -- (52.0234,12.3203)
+        -- (53.6680,4.4766)
+        -- (51.4648,4.4766)
+        -- (51.9453,2.2539)
+        -- (59.1094,2.2539)
+        -- (58.6211,4.4766)
+        -- (56.3984,4.4766)
+        (13.1562,12.3203)
+        -- (9.8789,12.3203)
+        -- (12.4766,0.1914)
+        -- (19.7148,0.1914)
+        -- (19.1484,2.8203)
+        -- (15.1914,2.8203)
+        -- (14.7070,5.1367)
+        -- (18.3711,5.1367)
+        -- (17.7891,7.7852)
+        -- (14.1133,7.7852)
+}
+
+\newcommand{\fastbasiccover}[2]{%
+  \colorlet{fbband}{fb-#1}%
+  \colorlet{fbbanddark}{fb-#1-dark}%
+  \colorlet{fbbandlight}{fb-#1-light}%
+  \colorlet{fbbandpale}{fb-#1-pale}%
+  \begin{tikzpicture}[x=\fbunit,y=-\fbunit,inner sep=0pt,outer sep=0pt]
+    % Page background.
+    \fill[white] (0,0) rectangle (248,306);
+    % Colored header band and its three-pixel bevel.
+    \fill[fbband] (1,1) rectangle (247,62);
+    \fill[fbbanddark] (1,62) rectangle (247,63);
+    \fill[fbbandlight] (1,63) rectangle (247,64);
+    \fill[fbbandpale] (1,64) rectangle (247,65);
+    % Wordmark and its speed lines, traced from text.svg.
+    \begin{scope}[shift={(27.71,26.96)}]
+      \begin{scope}[x=\fbtitleunit, y=-\fbtitleunit]
+        \fill[black, opacity=0.35, even odd rule, shift={(0.6852,0.6852)}]
+          \fbtitleletters;
+        \fill[white, opacity=0.5]
+        (3.2617,0.1836)
+        -- (11.5898,1.1523)
+        -- (11.7383,0.1836)
+        (56.3125,0.1836)
+        -- (64.6406,1.1523)
+        -- (64.7852,0.1836)
+        (74.1953,0.1836)
+        -- (82.5234,1.1523)
+        -- (82.6719,0.1836)
+        (90.3320,0.1836)
+        -- (97.3906,1.0000)
+        .. controls (97.8008,0.6562) and (98.2852,0.4023) .. (98.8008,0.2656)
+        -- (98.8164,0.1836)
+        (103.0977,0.1836)
+        -- (111.4258,1.1523)
+        -- (111.5703,0.1836)
+        (115.9609,0.1836)
+        -- (122.3242,0.9180)
+        .. controls (122.8711,0.5742) and (123.4570,0.3281) .. (124.0898,0.1836)
+        (2.8633,2.0430)
+        -- (11.1953,3.0117)
+        -- (11.3438,2.0430)
+        (19.3086,2.0430)
+        -- (19.2695,2.2617)
+        -- (25.7148,3.0117)
+        -- (25.8594,2.0430)
+        (31.9805,2.0430)
+        -- (39.2031,2.8828)
+        .. controls (39.5703,2.6055) and (39.9766,2.4062) .. (40.4180,2.2773)
+        -- (40.4531,2.0430)
+        (42.7617,2.0430)
+        -- (51.0938,3.0117)
+        -- (51.2383,2.0430)
+        (55.9219,2.0430)
+        -- (57.7305,2.2539)
+        -- (59.1016,2.2539)
+        -- (59.0703,2.4062)
+        -- (64.2422,3.0117)
+        -- (64.3906,2.0430)
+        (73.2344,2.0430)
+        -- (81.5625,3.0117)
+        -- (81.7070,2.0430)
+        (89.3203,2.0430)
+        -- (96.2070,2.8516)
+        .. controls (96.2812,2.5586) and (96.3828,2.2891) .. (96.5234,2.0430)
+        (104.2070,2.0430)
+        -- (104.1289,2.2070)
+        -- (111.0273,3.0117)
+        -- (111.1758,2.0430)
+        (115.2461,2.0430)
+        -- (115.2031,2.2344)
+        -- (120.4531,2.8516)
+        .. controls (120.6367,2.5586) and (120.8359,2.2891) .. (121.0391,2.0430)
+        (2.4688,3.9062)
+        -- (10.7969,4.8750)
+        -- (10.9414,3.9062)
+        (16.4297,3.9062)
+        -- (24.7578,4.8750)
+        -- (24.9023,3.9062)
+        (30.4258,3.9062)
+        -- (30.4258,3.9414)
+        -- (38.1016,4.8281)
+        .. controls (38.1406,4.5039) and (38.2305,4.1914) .. (38.3750,3.9062)
+        (44.8633,3.9062)
+        -- (44.7422,4.1797)
+        -- (50.6953,4.8750)
+        -- (50.8398,3.9062)
+        (58.7344,3.9062)
+        -- (58.6641,4.2734)
+        -- (63.8477,4.8750)
+        -- (63.9922,3.9062)
+        (73.1836,3.9062)
+        -- (73.1484,4.0039)
+        -- (80.6055,4.8750)
+        -- (80.7539,3.9062)
+        (88.7539,3.9062)
+        -- (96.2188,4.7773)
+        .. controls (96.1484,4.5000) and (96.1055,4.2070) .. (96.0977,3.9062)
+        (102.3008,3.9062)
+        -- (110.6328,4.8750)
+        -- (110.7773,3.9062)
+        (114.8516,3.9062)
+        -- (114.7891,4.1758)
+        -- (119.5898,4.7305)
+        .. controls (119.6797,4.4570) and (119.7812,4.1758) .. (119.9023,3.9062)
+        (2.0703,5.7617)
+        -- (10.3984,6.7422)
+        -- (10.5508,5.7617)
+        (18.2227,5.7617)
+        -- (18.1562,6.0820)
+        -- (23.7969,6.7422)
+        -- (23.9414,5.7617)
+        (30.5898,5.7617)
+        -- (30.5898,5.7852)
+        -- (38.4297,6.6953)
+        .. controls (38.2734,6.4023) and (38.1719,6.0938) .. (38.1172,5.7617)
+        (44.1445,5.7617)
+        -- (52.4727,6.7422)
+        -- (52.6211,5.7617)
+        (56.1289,5.7617)
+        -- (56.0977,5.8828)
+        -- (63.4492,6.7422)
+        -- (63.5938,5.7617)
+        (71.3984,5.7617)
+        -- (71.3828,5.7695)
+        -- (79.6523,6.7422)
+        -- (79.7969,5.7617)
+        (89.1484,5.7617)
+        -- (97.4648,6.7344)
+        .. controls (97.1562,6.4453) and (96.8828,6.1172) .. (96.6562,5.7617)
+        (102.0117,5.7617)
+        .. controls (102.0117,5.7734) and (102.0195,5.7773) .. (102.0273,5.7773)
+        -- (110.2344,6.7344)
+        -- (110.3789,5.7617)
+        (114.4531,5.7617)
+        -- (114.3945,6.0352)
+        -- (119.1953,6.5938)
+        .. controls (119.2266,6.3125) and (119.2734,6.0391) .. (119.3281,5.7617)
+        (1.6719,7.6289)
+        -- (10.0039,8.5977)
+        -- (10.1523,7.6289)
+        (17.8203,7.6289)
+        -- (17.7812,7.7773)
+        -- (15.8398,7.7773)
+        -- (22.8398,8.5977)
+        -- (22.9844,7.6289)
+        (30.7422,7.6289)
+        -- (30.7422,7.6562)
+        -- (38.8594,8.5977)
+        -- (39.0039,7.6289)
+        (43.7539,7.6289)
+        -- (52.0781,8.5977)
+        -- (52.2227,7.6289)
+        (55.7305,7.6289)
+        -- (55.7070,7.7422)
+        -- (63.0586,8.5977)
+        -- (63.2070,7.6289)
+        (72.3594,7.6289)
+        -- (72.4102,7.8633)
+        -- (78.6953,8.5977)
+        -- (78.8438,7.6289)
+        (89.4023,7.6289)
+        -- (97.7266,8.5977)
+        -- (97.8750,7.6289)
+        (103.2109,7.6289)
+        -- (103.2578,7.8281)
+        -- (109.8359,8.5977)
+        -- (109.9844,7.6289)
+        (114.0469,7.6289)
+        -- (113.9883,7.8945)
+        -- (119.1758,8.5000)
+        .. controls (119.1445,8.2109) and (119.1328,7.9219) .. (119.1367,7.6289)
+        (1.2773,9.4922)
+        -- (9.6055,10.4609)
+        -- (9.7539,9.4922)
+        (13.7461,9.4922)
+        -- (13.7461,9.5117)
+        -- (21.8750,10.4688)
+        -- (22.0234,9.4922)
+        (30.9023,9.4922)
+        -- (30.9180,9.7188)
+        -- (37.0234,10.4297)
+        -- (37.0234,9.4922)
+        (44.1875,9.4922)
+        -- (44.1836,9.5859)
+        -- (51.6797,10.4688)
+        -- (51.8281,9.4922)
+        (55.3320,9.4922)
+        -- (55.3125,9.6055)
+        -- (62.6641,10.4609)
+        -- (62.8086,9.4922)
+        (72.3164,9.4922)
+        -- (72.2109,9.8125)
+        -- (77.7422,10.4609)
+        -- (77.8867,9.4922)
+        (88.7148,9.4922)
+        -- (88.7305,9.6133)
+        -- (94.8203,10.3242)
+        -- (94.8203,9.4922)
+        (103.2500,9.4922)
+        -- (103.1914,9.7344)
+        -- (109.4414,10.4688)
+        -- (109.5859,9.4922)
+        (113.6523,9.4922)
+        -- (113.6055,9.6836)
+        -- (119.6953,10.3945)
+        .. controls (119.5508,10.1172) and (119.4297,9.8125) .. (119.3438,9.4922)
+        (0.8828,11.3477)
+        -- (9.2109,12.3203)
+        -- (9.3594,11.3477)
+        (13.3555,11.3477)
+        -- (13.3398,11.4414)
+        -- (20.9141,12.3203)
+        -- (21.0664,11.3477)
+        (31.0586,11.3477)
+        -- (31.0859,11.6289)
+        -- (37.0234,12.3203)
+        -- (37.0234,11.3477)
+        (43.4453,11.3477)
+        -- (43.3945,11.4023)
+        -- (51.2812,12.3203)
+        -- (51.4297,11.3477)
+        (54.9453,11.3477)
+        -- (54.9219,11.4688)
+        -- (62.2578,12.3203)
+        -- (62.4023,11.3477)
+        (71.0703,11.3477)
+        -- (70.6914,11.6172)
+        -- (76.7773,12.3203)
+        -- (76.9219,11.3477)
+        (88.8750,11.3477)
+        -- (88.8828,11.4961)
+        -- (96.0273,12.3203)
+        -- (96.0430,12.2422)
+        .. controls (95.6094,12.1211) and (95.1992,11.9375) .. (94.8203,11.6992)
+        -- (94.8203,11.3477)
+        (102.2266,11.3477)
+        -- (102.0938,11.4688)
+        -- (102.0430,11.5039)
+        -- (109.0430,12.3203)
+        -- (109.1875,11.3477)
+        (113.2539,11.3477)
+        -- (121.5742,12.3203)
+        -- (121.6055,12.1289)
+        .. controls (121.1562,11.9531) and (120.7461,11.6875) .. (120.3984,11.3477);
+        \fill[white, even odd rule]
+          \fbtitleletters;
+      \end{scope}
+    \end{scope}
+    % Subtitle and author.
+    \node[text=fbband, inner sep=0pt, font=\sffamily\bfseries]
+      at (123.5,86.5) {\fontsize{24.5}{24.5}\selectfont for Atari 8-Bit Computers};
+    \node[text=fbband, inner sep=0pt, font=\sffamily]
+      at (123,106.5) {\fontsize{20}{20}\selectfont by Daniel Serpell};
+    % Running figure and its speed lines, traced from run.svg.
+    \begin{scope}[shift={(55.00,148.00)}]
+      \begin{scope}[x=\fbrununit, y=-\fbrununit]
+        \clip (0,0) rectangle (99.626954,69.891894);
+      \fill[fbband]
+        (83.7227,0.0781)
+        .. controls (78.9648,0.0781) and (75.1133,3.9336) .. (75.1094,8.6875)
+        .. controls (75.1133,13.4414) and (78.9648,17.2969) .. (83.7227,17.2969)
+        .. controls (88.4766,17.2969) and (92.3320,13.4414) .. (92.3320,8.6875)
+        .. controls (92.3320,3.9336) and (88.4766,0.0781) .. (83.7227,0.0781)
+        -- cycle;
+      \fill[fbband]
+        (60.0508,0.6172)
+        .. controls (59.2383,0.6406) and (58.4609,0.6562) .. (57.7383,0.6719)
+        .. controls (52.8633,0.7773) and (48.1211,0.9414) .. (45.3672,0.9609)
+        .. controls (43.9883,0.9688) and (42.7773,0.9375) .. (42.2578,0.9297)
+        .. controls (37.6797,0.9141) and (37.6133,7.7656) .. (42.1914,7.8398)
+        -- (42.1914,7.8438)
+        .. controls (42.7070,7.8477) and (43.9180,7.8359) .. (45.3008,7.8750)
+        .. controls (48.0508,7.9453) and (52.7891,8.2070) .. (57.6641,8.4062)
+        .. controls (57.7617,8.4102) and (57.8555,8.4141) .. (57.9570,8.4180)
+        .. controls (59.0508,9.8906) and (60.4375,11.7734) .. (61.9805,13.8672)
+        .. controls (61.8281,13.9883) and (61.6797,14.1172) .. (61.5352,14.2500)
+        -- (43.6875,30.8359)
+        .. controls (42.0859,32.3164) and (41.1562,34.3828) .. (41.1055,36.5625)
+        .. controls (32.2852,43.9336) and (16.3086,57.3008) .. (14.2188,59.0000)
+        .. controls (13.8672,59.2891) and (13.7109,59.4062) .. (13.6094,59.4883)
+        .. controls (9.1562,63.0312) and (14.4609,69.7188) .. (18.9258,66.1836)
+        .. controls (19.0273,66.1055) and (19.1758,65.9766) .. (19.5352,65.7031)
+        .. controls (21.5781,64.1211) and (37.0078,52.5156) .. (46.3711,45.4805)
+        .. controls (48.7891,48.3047) and (52.1953,52.2695) .. (55.4297,56.0234)
+        .. controls (47.4492,58.3555) and (38.8711,60.8711) .. (38.5352,60.9609)
+        .. controls (38.5273,60.9648) and (38.5195,60.9688) .. (38.5156,60.9688)
+        .. controls (32.8555,62.4570) and (34.9766,70.9414) .. (40.6719,69.5898)
+        .. controls (40.6758,69.5859) and (40.6797,69.5859) .. (40.6914,69.5820)
+        .. controls (41.1562,69.4727) and (57.6719,66.0586) .. (66.4531,64.1992)
+        .. controls (68.2422,63.8242) and (69.6797,62.5273) .. (70.2734,60.7539)
+        .. controls (70.8672,58.9844) and (70.5352,56.9883) .. (69.3867,55.4648)
+        .. controls (69.2617,55.2930) and (69.1367,55.1250) .. (69.0156,54.9609)
+        .. controls (65.8203,50.6953) and (61.3711,44.7734) .. (57.9570,40.2461)
+        -- (72.4375,29.5430)
+        .. controls (72.4453,29.5625) and (72.4570,29.5859) .. (72.4609,29.6055)
+        .. controls (74.0273,33.0898) and (75.4180,35.1836) .. (76.9180,38.1797)
+        .. controls (77.6602,39.6641) and (79.0234,40.5859) .. (80.3945,40.5312)
+        .. controls (84.3555,40.3711) and (90.0430,40.2188) .. (92.7969,40.2070)
+        .. controls (94.1758,40.2031) and (95.3789,40.2539) .. (95.8984,40.2656)
+        .. controls (100.2930,40.3359) and (100.4141,33.7500) .. (96.0195,33.6562)
+        .. controls (95.5000,33.6484) and (94.2930,33.6562) .. (92.9180,33.6016)
+        .. controls (90.7617,33.5117) and (86.8125,33.2773) .. (83.3008,33.0312)
+        .. controls (82.6016,30.7930) and (82.0352,28.7188) .. (80.9570,26.0117)
+        .. controls (80.4648,24.7656) and (79.8398,23.3320) .. (79.1445,21.8047)
+        .. controls (78.9492,21.3750) and (78.7461,21.0195) .. (78.5312,20.7617)
+        .. controls (73.6211,14.6875) and (67.6328,7.5742) .. (63.1172,2.1289)
+        .. controls (62.3047,1.1406) and (61.1719,0.5859) .. (60.0508,0.6133)
+        -- cycle;
+      \draw[fbband, line width=\fbrunlinewidth, line cap=round, line join=round]
+        (1.2734,56.5703)
+        -- (13.8945,56.5703)
+        (6.8555,46.8281)
+        -- (25.1367,46.8281)
+        (13.7344,35.4102)
+        -- (39.3008,35.4102)
+        (19.5391,24.7617)
+        -- (47.1563,24.7617)
+        (24.8359,15.0508)
+        -- (57.5625,15.0508)
+        (30.7500,4.4883)
+        -- (37.0391,4.4883);
+      \end{scope}
+    \end{scope}
+    % Rounded footer label.
+    \fill[black, opacity=0.15, rounded corners=3\fbunit]
+      (59,272) rectangle (192,287);
+    \draw[fill=fbband, draw=fbbanddark, line width=0.8\fbunit,
+          rounded corners=3\fbunit] (57,270) rectangle (190,285);
+    \draw[fbbandlight, line width=0.6\fbunit, line cap=round]
+      (62,270.7) -- (185,270.7);
+    \node[text=white, inner sep=0pt, font=\sffamily\bfseries]
+      at (123.5,277.5) {\fontsize{17}{17}\selectfont #2};
+    % Thin border around the complete cover.
+    \draw[fbborder, line width=1\fbunit] (0.5,0.5) rectangle (247.5,305.5);
+  \end{tikzpicture}%
+}
+
+% Pandoc uses \passthrough for inline code when listings are enabled.
+\newcommand{\passthrough}[1]{\colorbox{listing-background}{#1}}
+\newcounter{none} % for unnumbered tables
+
 \addtokomafont{section}{\color{heading-color}}
-% When using the classes report, scrreprt, book, 
-% scrbook or memoir, uncomment the following line.
-%\addtokomafont{chapter}{\color{heading-color}}
+\addtokomafont{subsection}{\color{heading-color}}
+\addtokomafont{subsubsection}{\color{heading-color}}
 
-%
-% variables for title and author
-%
-\usepackage{titling}
-\title{$title$}
-\author{$for(author)$$author$$sep$, $endfor$}
+\lstdefinelanguage{Assembler}{%
+  morekeywords={%
+ADC,AND,ASL,BCC,BCS,BEQ,BIT,BMI,BNE,BPL,BRA,BRK,BVC,BVS,CLC,CLD,%
+CLI,CLV,CMP,CPX,CPY,DEA,DEC,DEX,DEY,EOR,INA,INC,INX,INY,JMP,JSR,%
+LDA,LDX,LDY,LSR,NOP,ORA,PHA,PHP,PHX,PHY,PLA,PLP,PLX,PLY,ROL,ROR,%
+RTI,RTS,SBC,SEC,SED,SEI,STA,STP,STX,STY,STZ,TAX,TAY,TRB,TSB,TSX,%
+TXA,TXS,TYA},%
+  sensitive=false,%
+  morecomment=[l]*,%
+  morecomment=[l];%
+}
 
-%
-% tables
-%
-$if(tables)$
-
-\definecolor{table-row-color}{HTML}{F5F5F5}
-\definecolor{table-rule-color}{HTML}{999999}
-
-%\arrayrulecolor{black!40}
-\arrayrulecolor{table-rule-color}     % color of \toprule, \midrule, \bottomrule
-\setlength\heavyrulewidth{0.3ex}      % thickness of \toprule, \bottomrule
-\renewcommand{\arraystretch}{1.3}     % spacing (padding)
-
-% Reset rownum counter so that each table
-% starts with the same row colors.
-% https://tex.stackexchange.com/questions/170637/restarting-rowcolors
-\let\oldlongtable\longtable
-\let\endoldlongtable\endlongtable
-\renewenvironment{longtable}{
-\rowcolors{3}{}{table-row-color!100}  % row color
-\oldlongtable} {
-\endoldlongtable
-\global\rownum=0\relax}
-
-% Unfortunately the colored cells extend beyond the edge of the 
-% table because pandoc uses @-expressions (@{}) like so: 
-%
-% \begin{longtable}[]{@{}ll@{}}
-% \end{longtable}
-%
-% https://en.wikibooks.org/wiki/LaTeX/Tables#.40-expressions
-$endif$
-
-%
-% remove paragraph indention
-%
-\setlength{\parindent}{0pt}
-\setlength{\parskip}{6pt plus 2pt minus 1pt}
-\setlength{\emergencystretch}{3em}  % prevent overfull lines
-
-%
-%
-% Listings
-%
-%
-
-$if(listings)$
-\lstdefinestyle{eisvogel_listing_style}{
-    language         = [Visual]Basic,
+\lstdefinestyle{fastbasic}{
+  language         = [Visual]Basic,
   numbers          = left,
   backgroundcolor  = \color{listing-background},
-  basicstyle       = \color{listing-text-color}\small\ttfamily{}\linespread{1.15}, % print whole listing small
+  basicstyle       = \color{listing-text-color}\small\ttfamily\linespread{1.15},
   xleftmargin      = 2.7em,
   breaklines       = true,
   frame            = single,
@@ -592,38 +615,22 @@ $if(listings)$
   sensitive        = true,
   identifierstyle  = \color{listing-identifier},
   commentstyle     = \color{listing-comment},
-  morecomment      = [s][\color{listing-javadoc-comment}]{/**}{*/},
   stringstyle      = \color{listing-string},
   showstringspaces = false,
-  escapeinside     = {/*@}{@*/}, % Allow LaTeX inside these special comments
-  literate         =
-  {á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1
-  {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1
-  {à}{{\`a}}1 {è}{{\'e}}1 {ì}{{\`i}}1 {ò}{{\`o}}1 {ù}{{\`u}}1
-  {À}{{\`A}}1 {È}{{\'E}}1 {Ì}{{\`I}}1 {Ò}{{\`O}}1 {Ù}{{\`U}}1
-  {ä}{{\"a}}1 {ë}{{\"e}}1 {ï}{{\"i}}1 {ö}{{\"o}}1 {ü}{{\"u}}1
-  {Ä}{{\"A}}1 {Ë}{{\"E}}1 {Ï}{{\"I}}1 {Ö}{{\"O}}1 {Ü}{{\"U}}1
-  {â}{{\^a}}1 {ê}{{\^e}}1 {î}{{\^i}}1 {ô}{{\^o}}1 {û}{{\^u}}1
-  {Â}{{\^A}}1 {Ê}{{\^E}}1 {Î}{{\^I}}1 {Ô}{{\^O}}1 {Û}{{\^U}}1
-  {œ}{{\oe}}1 {Œ}{{\OE}}1 {æ}{{\ae}}1 {Æ}{{\AE}}1 {ß}{{\ss}}1
-  {ç}{{\c c}}1 {Ç}{{\c C}}1 {ø}{{\o}}1 {å}{{\r a}}1 {Å}{{\r A}}1
-  {€}{{\EUR}}1 {£}{{\pounds}}1 {«}{{\guillemotleft}}1
-  {»}{{\guillemotright}}1 {ñ}{{\~n}}1 {Ñ}{{\~N}}1 {¿}{{?`}}1
-  {…}{{\ldots}}1 {≥}{{>=}}1 {≤}{{<=}}1 {„}{{\glqq}}1 {“}{{\grqq}}1
-  {”}{{''}}1
 }
-\lstset{style=eisvogel_listing_style}
+\lstset{style=fastbasic}
 
-% Fix BASIC language in lister:
-\lstset{defaultdialect=[Visual]Basic}
-
-
-$endif$
+% Keep a paragraph and its following code block on the same page.
+% Listings normally add a negative penalty before a display block, which
+% lets LaTeX break between the introducing paragraph and the code.
+\usepackage{etoolbox}
+\makeatletter
+\patchcmd{\lst@Init}{\par\penalty-50\relax}{\par\penalty10000\relax}{}{}
+\makeatother
 
 %
-% header and footer
+% Header and footer
 %
-\usepackage{fancyhdr}
 \pagestyle{fancy}
 \fancyhead{}
 \fancyfoot{}
@@ -636,132 +643,61 @@ $endif$
 \renewcommand{\headrulewidth}{0.4pt}
 \renewcommand{\footrulewidth}{0.4pt}
 
-%%
-%% end added
-%%
+%
+% Pandoc helpers
+%
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\setlength{\emergencystretch}{3em}
+
+\setcounter{tocdepth}{$if(toc-depth)$$toc-depth$$else$3$endif$}
+$if(numbersections)$
+\setcounter{secnumdepth}{$if(secnumdepth)$$secnumdepth$$else$3$endif$}
+$else$
+\setcounter{secnumdepth}{0}
+$endif$
 
 \begin{document}
 
-%%
-%% begin titlepage
-%%
-
-$if(titlepage)$
-\begin{titlepage}
-\newgeometry{left=6cm}
-$if(titlepage-color)$
-\definecolor{titlepage-color}{HTML}{$titlepage-color$}
-\newpagecolor{titlepage-color}\afterpage{\restorepagecolor}
-$endif$
-\newcommand{\colorRule}[3][black]{\textcolor[HTML]{#1}{\rule{#2}{#3}}}
-\begin{flushleft}
-\noindent
-\\[-1em]
-\color[HTML]{$if(titlepage-text-color)$$titlepage-text-color$$else$5F5F5F$endif$}
-\makebox[0pt][l]{\colorRule[$if(titlepage-rule-color)$$titlepage-rule-color$$else$435488$endif$]{1.3\textwidth}{$if(titlepage-rule-height)$$titlepage-rule-height$$else$4$endif$pt}}
-\par
-\noindent
-
-{ \setstretch{1.4}
-\vfill
-\noindent {\huge \textbf{\textsf{$title$}}}
-$if(subtitle)$
-\vskip 1em
-{\Large \textsf{$subtitle$}}
-$endif$
-\vskip 2em
-\noindent
-{\Large \textsf{$for(author)$$author$$sep$, $endfor$}
-\vfill
-}
-
-\textsf{$date$}}
-\end{flushleft}
-\end{titlepage}
-\restoregeometry
-$endif$
-
-%%
-%% end titlepage
-%%
-
-$if(title)$
-$if(beamer)$
-\frame{\titlepage}
-$endif$
-$if(abstract)$
-\begin{abstract}
-$abstract$
-\end{abstract}
-$endif$
+$if(cover)$
+\begingroup
+\thispagestyle{empty}
+\centering
+% Fit the cover to the text width and center it on the paper.  Do not
+% use the titlepage environment here: its extra spacing can push the
+% picture onto a second page.  Zero paragraph skips keep the measured
+% cover height exact.
+\parskip=0pt
+\topskip=0pt
+\sbox{\fbcoverbox}{\resizebox{\textwidth}{!}{\fastbasiccover{$cover$}{$cover-footer$}}}
+\vspace*{\dimexpr \textheight-\ht\fbcoverbox-\dp\fbcoverbox-2mm\relax}
+\usebox{\fbcoverbox}\par
+\clearpage
+\endgroup
+\pagenumbering{arabic}
 $endif$
 
 $for(include-before)$
 $include-before$
-
 $endfor$
+
 $if(toc)$
-$if(beamer)$
-\begin{frame}
-\tableofcontents[hideallsubsections]
-\end{frame}
-$if(toc-own-page)$
-\newpage
-$endif$
-$else$
 {
+\small
 $if(colorlinks)$
-\hypersetup{linkcolor=$if(toccolor)$$toccolor$$else$$endif$}
+\hypersetup{linkcolor=$if(toccolor)$$toccolor$$else$Maroon$endif$}
 $endif$
-\setcounter{tocdepth}{$toc-depth$}
 \tableofcontents
 $if(toc-own-page)$
 \newpage
 $endif$
 }
 $endif$
-$endif$
-$if(lot)$
-\listoftables
-$endif$
-$if(lof)$
-\listoffigures
-$endif$
+
 $body$
 
-$if(natbib)$
-$if(bibliography)$
-$if(biblio-title)$
-$if(book-class)$
-\renewcommand\bibname{$biblio-title$}
-$else$
-\renewcommand\refname{$biblio-title$}
-$endif$
-$endif$
-$if(beamer)$
-\begin{frame}[allowframebreaks]{$biblio-title$}
-\bibliographytrue
-$endif$
-\bibliography{$for(bibliography)$$bibliography$$sep$,$endfor$}
-$if(beamer)$
-\end{frame}
-$endif$
-
-$endif$
-$endif$
-$if(biblatex)$
-$if(beamer)$
-\begin{frame}[allowframebreaks]{$biblio-title$}
-\bibliographytrue
-\printbibliography[heading=none]
-\end{frame}
-$else$
-\printbibliography$if(biblio-title)$[title=$biblio-title$]$endif$
-$endif$
-
-$endif$
 $for(include-after)$
 $include-after$
-
 $endfor$
+
 \end{document}

@@ -1,0 +1,5 @@
+Name: MC recursion depth 20
+Test: run-cross
+Output:
+210
+7

@@ -9,8 +9,10 @@ on:
 jobs:
   build-amd64:
     name: Build and run tests on Linux amd64
-    runs-on: ubuntu-20.04
-
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
     - uses: actions/checkout@v4
       with:
@@ -34,7 +36,10 @@ jobs:
 
   build-macos-M1:
     name: Build and run tests on MacOS M1 (ARM64)
-    runs-on: macos-14
+    runs-on: macos-15
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
     - uses: actions/checkout@v4
       with:
@@ -55,7 +60,10 @@ jobs:
 
   build-windows:
     name: Build and run tests on Windows
-    runs-on: windows-2019
+    runs-on: windows-2022
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
     - uses: actions/checkout@v4
       with:
@@ -66,10 +74,10 @@ jobs:
         echo "C:\msys64\usr\bin" >> $GITHUB_PATH
         echo "CC=i686-w64-mingw32-gcc" >> "$GITHUB_ENV"
       shell: bash
-    - name: Install ZIP
+    - name: Install packages
       run: |
         export
-        pacman -Sy --noconfirm --noprogressbar --needed zip
+        pacman -Sy --noconfirm --noprogressbar --needed zip mingw-w64-i686-gcc mingw-w64-x86_64-gcc
       shell: bash
     - name: make
       run: |
@@ -88,6 +96,9 @@ jobs:
        path: build/fastbasic.zip
     - name: make distclean
       run: make distclean
+      shell: bash
+    - name: Clean mini65 build for 64-bit compiler
+      run: rm -rf testsuite/mini65/build
       shell: bash
     - name: Setup 64-bit compiler
       run: |

@@ -27,6 +27,7 @@
 ; Exit from FOR/NEXT
 ; ------------------
 
+.include "mc.inc"
         .export         next_ins_incsp_2
         .importzp       next_ins_incsp, sptr
 
@@ -40,7 +41,7 @@
 
 .proc   next_ins_incsp_2
         inc     sptr
-        jmp     next_ins_incsp
+        NEXT_INCSP
 .endproc
 
         .include "deftok.inc"

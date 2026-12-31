@@ -1,0 +1,5 @@
+Name: MC large code
+Test: run-cross fp
+Max-cycles: 5000000
+Output:
+250

@@ -27,15 +27,16 @@
 ; GET from keyboard
 ; -----------------
 
-        .importzp       next_instruction
+        .import         next_instruction
         .import         CH
         .export         get_key
 
+        .include "mc.inc"
         .segment        "RUNTIME"
 
 .proc   EXE_GETKEY
         jsr     get_key
-        jmp     next_instruction
+        NEXT
 .endproc
 
 .proc   get_key
@@ -50,7 +51,7 @@
 .endproc
 
         .include "deftok.inc"
-        deftoken "GETKEY"
+        deftoken_mc "GETKEY"
 
 ; vi:syntax=asm_ca65
 

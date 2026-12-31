@@ -19,6 +19,7 @@
 // target.cc: read target definitions
 #include "target.h"
 #include "os.h"
+#include "peephole-optimize.h"
 #include "synt-optimize.h"
 #include "synt-parser.h"
 #include "synt-preproc.h"
@@ -26,6 +27,7 @@
 #include "synt-sm-list.h"
 #include <fstream>
 #include <iostream>
+#include <utility>
 #include <vector>
 
 class target_file
@@ -33,9 +35,13 @@ class target_file
   public:
     std::vector<std::string> target_path;
     std::vector<std::string> slist;
+    std::vector<std::string> plist;
+    std::vector<std::string> plist_mc;
     std::vector<std::string> ca65_args;
     std::string lib_name;
     std::string cfg_name;
+    std::string lib_name_mc;
+    std::string cfg_name_mc;
     std::string bin_ext;
     target_file(std::vector<std::string> target_path) : target_path(target_path) {}
     void read_file(std::string fname);
@@ -90,9 +96,17 @@ void target_file::read_file(std::string fname)
             {
                 lib_name = args;
             }
+            else if(key == "library-mc")
+            {
+                lib_name_mc = args;
+            }
             else if(key == "config")
             {
                 cfg_name = args;
+            }
+            else if(key == "config-mc")
+            {
+                cfg_name_mc = args;
             }
             else if(key == "extension")
             {
@@ -108,13 +122,17 @@ void target_file::read_file(std::string fname)
                     i = args.find_first_not_of(" \t\r\n", e);
                 }
             }
-            else if(key == "syntax")
+            else if(key == "syntax" || key == "peephole" ||
+                    key == "peephole-mc")
             {
+                auto &list = key == "syntax"     ? slist
+                             : key == "peephole" ? plist
+                                                 : plist_mc;
                 size_t i = 0;
                 while(i < args.size())
                 {
                     auto e = args.find_first_of(" \t\r\n", i);
-                    slist.push_back(sub(args, i, e));
+                    list.push_back(sub(args, i, e));
                     i = args.find_first_not_of(" \t\r\n", e);
                 }
             }
@@ -128,13 +146,17 @@ void target_file::read_file(std::string fname)
 target::target() {}
 
 void target::load(std::vector<std::string> target_path,
-                  std::vector<std::string> syntax_path, std::string fname)
+                  std::vector<std::string> syntax_path,
+                  std::vector<std::string> peephole_path, std::string fname,
+                  bool mc, bool report_peephole)
 {
     // Read target file
     target_file f(target_path);
     f.read_file(fname);
     lib_name = f.lib_name;
     cfg_name = f.cfg_name;
+    lib_name_mc = f.lib_name_mc;
+    cfg_name_mc = f.cfg_name_mc;
     bin_extension = f.bin_ext;
     ca65_args_ = f.ca65_args;
     // Process all syntax files:
@@ -154,4 +176,22 @@ void target::load(std::vector<std::string> target_path,
     }
     // Optimize
     syntax_optimize(s, false, false);
+
+    // Load the peephole rules for the selected compiler mode.
+    const auto &plist = mc && !f.plist_mc.empty() ? f.plist_mc : f.plist;
+    std::string peep_error;
+    if(!peephole_dsl::load(plist, peephole_path, mc, peeps, peep_error))
+        throw std::runtime_error(peep_error);
+
+    // Analyze the loaded rules.  The report compares against the other
+    // compiler variant, so use that variant's rule list when available.
+    const auto &other_plist =
+        mc ? f.plist : (f.plist_mc.empty() ? f.plist : f.plist_mc);
+    peephole_dsl::optimize_options peep_options;
+    peep_options.mc = mc;
+    peep_options.report = report_peephole;
+    peep_options.other_files = &other_plist;
+    peep_options.search_path = &peephole_path;
+    auto peep_result = peephole_dsl::optimize(peeps, peep_options);
+    peep_report = std::move(peep_result.report);
 }

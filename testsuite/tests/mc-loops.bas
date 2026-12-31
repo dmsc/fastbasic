@@ -1,0 +1,16 @@
+' MC test: nested IF/WHILE/REPEAT/FOR
+A=0
+FOR I=1 TO 5
+  IF I=3
+    A=A+10
+  ELSE
+    A=A+I
+  ENDIF
+NEXT I
+WHILE A<30
+  A=A+1
+WEND
+REPEAT
+  A=A-1
+UNTIL A=25
+? A

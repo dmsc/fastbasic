@@ -27,6 +27,7 @@
 ; Random integer
 ; --------------
 
+.include "mc.inc"
         .importzp       tmp1, tmp2, next_instruction
 
         .include        "target.inc"
@@ -60,10 +61,10 @@ scale:  lsr     tmp2
         dey
         bne     scale
         ldx     tmp2
-xit:    jmp     next_instruction
+xit:    NEXT_LDY
 .endproc
 
         .include "deftok.inc"
-        deftoken "RAND"
+        deftoken_mc "RAND"
 
 ; vi:syntax=asm_ca65

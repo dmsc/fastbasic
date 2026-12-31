@@ -102,6 +102,6 @@ approx_compare_tab:
 .endproc
 
         .include "deftok.inc"
-        deftoken "FP_SQRT"
+        deftoken_mc "FP_SQRT"
 
 ; vi:syntax=asm_ca65

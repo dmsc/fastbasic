@@ -27,6 +27,7 @@
 ; Logical OR
 ; ----------
 
+.include "mc.inc"
         .import         stack_l
         .importzp       next_ins_incsp
 
@@ -34,7 +35,7 @@
 
 .proc   EXE_L_OR  ; A = A | (SP+)
         ora     stack_l, y
-        jmp     next_ins_incsp
+        NEXT_INCSP
 .endproc
 
         .include "deftok.inc"

@@ -88,6 +88,6 @@ zero:
 .endproc
 
         .include "deftok.inc"
-        deftoken "STR_IDX"
+        deftoken_mc "STR_IDX"
 
 ; vi:syntax=asm_ca65

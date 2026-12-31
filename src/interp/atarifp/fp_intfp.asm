@@ -27,6 +27,7 @@
 ; Integer to Floating Point
 ; -------------------------
 
+.include "mc.inc"
         .import         push_fr0, int_to_fp
         .importzp       next_instruction
 
@@ -40,10 +41,10 @@
         pla
         ; Convert to FP
         jsr     int_to_fp
-        jmp     next_instruction
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"
-        deftoken "INT_FP"
+        deftoken_mc "INT_FP"
 
 ; vi:syntax=asm_ca65

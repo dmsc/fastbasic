@@ -20,7 +20,6 @@
 ; --------------------------------------------
 
         .export         var_search, label_search, name_new
-        .exportzp       var_namelen
 
         ; From alloc.asm
         .importzp       var_buf, prog_ptr, label_count, var_count, label_buf
@@ -39,16 +38,23 @@
 CIX     = $F2
 INBUFF  = $F3
 
-; Our internal pointers:
-        .zeropage
+; Our internal pointers.  The block starting at name is parser-only scratch;
+; mc-peep overlays compiler pass state on it once parsing is finished.
+        .exportzp       mc_parser_zp, save_x
+
+        .segment "IDEZP": zeropage
+mc_parser_zp = name
 name:   .res 2
 var:    .res 2
 len:    .res 1
 search_count:
         .res 1
+save_x: .res 1
 
-; Use a longer name for external references
-var_namelen=    len
+.assert var = mc_parser_zp + 2, lderror, "parser scratch layout"
+.assert len = mc_parser_zp + 4, lderror, "parser scratch layout"
+.assert search_count = mc_parser_zp + 5, lderror, "parser scratch layout"
+.assert save_x = mc_parser_zp + 6, lderror, "parser scratch layout"
 
 ;----------------------------------------------------------
         .code
@@ -204,17 +210,13 @@ exit_2:
 
         ; Common proc to add a new label or variable
         ; X = ZP address of label/var table pointer
+        ; Always called after var_search/label_search with C=1 and "var"
+        ; already pointing to the end of the table.
 .proc   name_new
-        ; Pointer to end of var/label list to "var"
-        lda     prog_ptr, x
-        sta     var
-        lda     prog_ptr+1, x
-        sta     var+1
         ; Allocate memory for name
         lda     len
         beq     var_getlen::exit_2
-        clc
-        adc     #1
+        adc     #0              ; C=1 on entry, so A = len + 1
         jsr     alloc_area_8
 
         ; Set type to 0 initially
@@ -232,7 +234,8 @@ loop:
         dey
         bpl     loop
 
-end:    rts
+end:    clc
+        rts
 .endproc
 
 ; vi:syntax=asm_ca65

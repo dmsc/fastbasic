@@ -6,22 +6,26 @@ and the Atari 5200 console.
 
 The current features are:
 
-- Support for Atari floating point and 16bit integer variables;
+- Support for Atari floating point and 16-bit integer variables;
 - Support for string arrays, substrings and concatenation;
-- Small size (currently the full floating point IDE is 9.6k, the integer IDE is
-  8k, and the runtime is less than 3k);
-- Fast execution (currently, 2 times faster than compiled TurboBasicXL in the
-  "sieve.bas" benchmark, 6 times faster than OSS Integer Basic);
+- Small size (the full floating-point IDE is about 9.4 KiB, the integer IDE
+  about 7.9 KiB, the command-line FBC/FBCI compilers are about 15.7 KiB (FP) or
+  14.2 KiB (INT), and compiled programs use about 3k of runtime);
+- Two compilers: the full-screen IDE includes a fast built-in compiler, while
+  the command-line `FBC`/`FBCI` compilers use machine-code optimization for
+  maximum speed;
+- Fast execution on the sieve benchmark (about 4x faster than compiled
+  Turbo-BASIC XL with the IDE compiler, and about 20x faster with FBC/FBCI);
 - Modern syntax (no line numbers, many control structures);
-- Procedures with parameters and short calling syntax;
-- Feels "alike" TurboBasicXL, with many of the extended statements;
+- Procedures and integer functions with parameters and short calling syntax;
+- Feels "alike" TurboBASIC XL, with many of the extended statements;
 - Integrated editor and compiler running in the Atari 8-bit;
 - A cross-compiler is available that directly compiles sources to Atari
   executables on any modern PC;
 - Statements for Player/Missile graphics and Display List Interrupts.
 
 For support, use the GitHub bug-tracker or see the AtariAge thread at:
-**https://forums.atariage.com/topic/378307-fastbasic-47-is-here/**
+**https://forums.atariage.com/topic/395587-a-fasterbasic-fastbasic-50-beta/**
 
 
 Downloading
@@ -47,7 +51,7 @@ For the Atari 5200 support, read the **[Atari 5200 manual appendix](a5200.md)**.
 Sample files
 ------------
 
-There are samples for the **[integer only compiler](samples/int/)** and for the **[floating point compiler](samples/fp/)**, in addition to more test programs in the **[tests](tests/)** folder.
+There are samples for the **[integer only compiler](samples/int/)** and for the **[floating point compiler](samples/fp/)**, in addition to more test programs in the **[testsuite/tests/](testsuite/tests/)** folder. The disk image contains the BASIC sources; compile them with the IDE or with `FBC`/`FBCI` to create the executables.
 
 
 License
@@ -88,6 +92,6 @@ To build the documentation, you need:
 
 - Pandoc (https://pandoc.org/)
 - LaTeX (https://www.latex-project.org/)
-- Sources Sans Pro typeface (https://www.ctan.org/tex-archive/fonts/sourcesanspro/)
+- Source Sans Pro typeface (https://www.ctan.org/tex-archive/fonts/sourcesanspro/)
   (on Ubuntu, you can just install the package `texlive-fonts-extra`)
 

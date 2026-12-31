@@ -27,6 +27,7 @@
 ; Print string
 ; ------------
 
+.include "mc.inc"
         .import         putc, stack_l
         .importzp       tmp1, tmp2, tmp3, next_instruction, sptr
         .importzp       PRINT_COLOR
@@ -48,12 +49,12 @@ loop:   iny
         jsr     putc
         cpy     tmp2
         bne     loop
-nil:    jmp     next_instruction
+nil:    NEXT_LDY
 .endproc
 
 print_str_tmp1 = EXE_PRINT_STR::ptmp
 
         .include "deftok.inc"
-        deftoken "PRINT_STR"
+        deftoken_mc "PRINT_STR"
 
 ; vi:syntax=asm_ca65

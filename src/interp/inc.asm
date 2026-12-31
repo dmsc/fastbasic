@@ -27,6 +27,7 @@
 ; Increment a memory location
 ; ---------------------------
 
+.include "mc.inc"
         .import         get_op_var
         .importzp       next_instruction, saddr
 
@@ -60,7 +61,7 @@ loadL:  inc     $FF00, x
 loadH:  inc     $FF01, x
 :
 .endif
-        jmp     next_instruction
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"

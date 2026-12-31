@@ -22,7 +22,11 @@
         .export         parser_start, parser_error, parser_skipws, parser_emit_byte, parser_inc_opos
         ; Parser state
         .exportzp       bptr, bpos, bmax, linenum, buf_ptr
-        .exportzp       loop_sp, var_sp
+        .exportzp       loop_sp, var_sp, parse_err
+.ifdef FB_MC
+        .exportzp       mc_parser_tail, mc_parser_loop
+        .exportzp       mc_parser_reloc
+.endif
         ; Output state
         .exportzp       opos
         ; From actions.asm
@@ -36,24 +40,35 @@
         ; From vars.asm
         .exportzp       var_count, label_count
         ; From runtime.asm
-        .importzp       IOCHN, COLOR, IOERROR, PRINT_COLOR, PRINT_RTAB_ARG
+        .importzp       COLOR, IOERROR, PRINT_COLOR, PRINT_RTAB_ARG
         .import         putc
         ; From interpreter.asm
         .importzp       DEGFLAG, DEGFLAG_DEG, DEGFLAG_RAD, saved_cpu_stack
         .import         EXE_END, PMGMODE, PMGBASE
         ; Interpreted commands
         .import         CLEAR_DATA, SOUND_OFF
+.ifdef FASTBASIC_FP
+        ; FujiNet commands
+        .import         FUJI_NOPEN, FUJI_NOPEN_CONST, FUJI_COMMON
+.endif
         ; From errors.asm
         .import         error_msg_list
         .importzp       ERR_PARSE, ERR_NO_ELOOP, ERR_LABEL, ERR_TOO_LONG
 
-        .zeropage
+.ifdef FB_MC
+        ; Streaming source reader (mc-stream.asm)
+        .import         mc_next_line
+.endif
+
+        .segment "IDEZP": zeropage
 buf_ptr:.res 2
 bmax:   .res 1
-pptr:   .res 2
+parse_err:      .res 1  ; Error to report if the statement does not parse
+pptr:   .res 1
 
 ; This variables are cleared in one loop:
 zp_clear_start:
+pptr_hi:.res 1
 opos:           .res 1
 linenum:        .res 2
 loop_sp:        .res 1
@@ -61,6 +76,19 @@ var_sp:         .res 1
 label_count:    .res 1
 var_count:      .res 1
 zp_clear_end:
+
+.ifdef FB_MC
+; Parser-only scratch, dead after parse.  Exported as blocks so later
+; compiler passes can overlay their own zero-page state.
+mc_parser_tail = pptr
+mc_parser_loop = loop_sp
+.assert pptr_hi = pptr + 1, lderror, "parser scratch layout"
+.assert var_sp = loop_sp + 1, lderror, "parser scratch layout"
+; The MC compiler has no bytecode relocation amount; reserve the same
+; two-byte parser scratch slot for peephole state.
+mc_parser_reloc:.res 2
+.assert mc_parser_reloc = mc_parser_loop + 4, lderror, "parser scratch layout"
+.endif
 
         .code
         .include "atari.inc"
@@ -80,35 +108,48 @@ parser_skipws   = SKBLANK
 SM_EXIT =       0
 SM_RET  =       1
 SM_ERET =       2
-SM_EMIT_1=      3
-SM_EMIT_2=      4
-SM_EMIT_3=      5
-SM_EMIT_4=      6
-SM_EMIT_5=      7
-SM_EMIT_6=      8
-SM_EMIT_7=      9
-SM_EMIT_8=      10
-SM_EMIT_9=      11
-SM_EMIT_10=     12
-SM_EMIT_11=     13
-SM_EMIT_12=     14
-SM_EMIT_13=     15
-SM_EMIT_14=     16
-SM_EMIT_15=     17
-SM_EMIT_16=     18
-SM_EMIT_17=     19
-SM_EMIT_18=     20
-SM_EMIT_19=     21
-SM_EMIT_20=     22
-SM_EMIT_21=     23
-SM_EMIT_22=     24
-SM_EMIT_23=     25
-SM_EMIT_24=     26
-SM_EMIT_25=     27
-SM_EMIT_26=     28
-SM_EMIT_27=     29
-SM_EMIT_28=     30
-SM_EMIT_N=      SM_EMIT_28 + 1
+
+; Emit opcodes 2..31 encode 1..15 bytes: n = opcode >> 1.
+; Low bit 1 continues after emitting, low bit 0 returns after emitting.
+SM_ERET_1 =     2
+SM_EMIT_1 =     3
+SM_ERET_2 =     4
+SM_EMIT_2 =     5
+SM_ERET_3 =     6
+SM_EMIT_3 =     7
+SM_ERET_4 =     8
+SM_EMIT_4 =     9
+SM_ERET_5 =     10
+SM_EMIT_5 =     11
+SM_ERET_6 =     12
+SM_EMIT_6 =     13
+SM_ERET_7 =     14
+SM_EMIT_7 =     15
+SM_ERET_8 =     16
+SM_EMIT_8 =     17
+SM_ERET_9 =     18
+SM_EMIT_9 =     19
+SM_ERET_10=     20
+SM_EMIT_10=     21
+SM_ERET_11=     22
+SM_EMIT_11=     23
+SM_ERET_12=     24
+SM_EMIT_12=     25
+SM_ERET_13=     26
+SM_EMIT_13=     27
+SM_ERET_14=     28
+SM_EMIT_14=     29
+SM_ERET_15=     30
+SM_EMIT_15=     31
+SM_EMIT_N=      32
+
+; Combined terminators: "RET + EXIT", "RET + RET" and "EMIT one byte +
+; RET + EXIT".  These replace common trailing pairs in the generated state
+; tables, saving one byte each.  Values above the largest literal character
+; used in the syntax files.
+SM_RET_END =    $7A
+SM_RET_RET =    $7B
+SM_ERET_END =   $7C
 
         .include "basic.inc"
         .include "basic.asm"
@@ -148,7 +189,7 @@ parse_eof:
         ;lda     #TOK_END       ; Already A=0 from above
         .assert TOK_END = 0, error, "Parser depends on TOK_END = 0"
         clc
-        jmp     emit_const      ; Exit after emit
+        bcc     emit_const      ; Exit after emit
 
 .proc parser_fetch
         inc     pptr
@@ -200,14 +241,19 @@ zp_clear:
         bpl     zp_clear
 
 parse_line:
-        ldx     #0
-        stx     bpos
-        stx     bmax
-
+.ifdef FB_MC
+        jsr     mc_next_line
+.else
         lda     buf_ptr
         cmp     end_ptr
         lda     buf_ptr+1
         sbc     end_ptr+1
+.endif
+
+        ldx     #0
+        stx     bpos
+        stx     bmax
+
         bcs     parse_eof
 
         ; Reads a line
@@ -230,6 +276,8 @@ loop_redo:
         sta     (bptr), y
         cmp     #$9B
         beq     ucase_end       ; End upper-casing, C=1
+        cpy     #$FF
+        beq     too_long        ; Line longer than 255 characters
 
         cmp     #'"'
         bne     skip_str        ; Skip string constants
@@ -257,14 +305,16 @@ ucase_end:
         inc     buf_ptr+1
 :
 
-        lda     #0
 parse_start:
-        ; Parse statement, A=0 on input
+        ; Parse statement, pptr+1=0 on input
+        ldx     #ERR_PARSE
+        stx     parse_err
         ldx     #<(PARSE_START-1)
         ldy     #>(PARSE_START-1)
 
         ; Parser sub
 parser_sub:
+        lda     pptr+1
         pha
         lda     pptr
         pha
@@ -290,6 +340,13 @@ ploop:
         jsr     parser_fetch
 ploop_nofetch:
         bmi     pcall
+        ; Combined RET+EXIT / RET+RET / EMIT+RET+EXIT terminators
+        cmp     #SM_RET_END
+        bcc     ploop_normal
+        cmp     #SM_ERET_END
+        bcc     pexit_ok
+        beq     pemit_ret
+ploop_normal:
         cmp     #SM_EMIT_N
 ploop_tax:
         tax
@@ -299,14 +356,14 @@ ploop_tax:
         dex
         .assert SM_RET  = 1, error, "SM_RET must be 1"
         beq     pexit_ok
-        dex
-        .assert SM_ERET = 2, error, "SM_ERET must be 2"
-        beq     pemit_ret
-
-        .assert SM_EMIT_1 = 3, error, "SM_EMIT_1 must be 3"
+        ; Opcodes 2..31: emit n bytes, then return or continue.
+        ; emit_sub preserves carry, which selects the tail.
+        lsr
+        tax
 :       jsr     emit_sub
         dex
         bne     :-
+        bcc     pexit_ok
         beq     ploop
 
         ; Character match
@@ -326,16 +383,19 @@ match:
         bne     ploop
 
 pcall:
+        cmp     #SMB_STATE_START
+        bcc     pcall_ext
+        jmp     pcall_state
+pcall_ext:
         asl
         tay
         lda     SM_TABLE_ADDR+1,y
         ldx     SM_TABLE_ADDR,y
-        cpy     #(2*(SMB_STATE_START-128))
-        bcc     pcall_ml
-
-        tay
-        lda     pptr+1
-        bcs     parser_sub      ; Jump always
+pcall_ml:
+        clc                     ; ML subs are called with carry clear
+        jsr     call_ax1
+        bcc     ploop
+        bcs     ploop_nextline
 
 pemit_ret:
         jsr     emit_sub
@@ -357,22 +417,17 @@ pexit_ok:
         inc     bpos
         lda     (bptr), y
         eor     #':'            ; Colon: continue parsing line
-        beq     parse_start     ; jump with A=0
+        bne     :+
+        jmp     parse_start
+:
 
         ; Current syntax file always checks for EOL at the end of parsing,
         ; no need to check here
 ;        eor     #$9B^':'
 ;        bne     set_parse_error
 
-        ; End parsing of current line, jump with A=0
+        ; End parsing of current line
         jmp     parse_line
-
-        ; Calls a machine-language subroutine
-        ; NOTE: we always call ML subs with carry clear (C=0)
-pcall_ml:
-        jsr     call_ax1
-        bcc     ploop
-        bcs     ploop_nextline
 
         ; Matched a dot (abbreviated statement), skips over all remaining chars
 matched_dot:
@@ -381,6 +436,8 @@ matched_dot:
 skip_chars:
         jsr     parser_fetch
         bmi     ploop_nofetch
+        cmp     #SM_RET_END
+        bcs     ploop_nofetch
         cmp     #SM_EMIT_N
         bcs     skip_chars
         bcc     ploop_tax
@@ -420,6 +477,22 @@ ploop_nextline:
 skip_nextline:
         iny
         lda     (pptr),y
+        cmp     #SM_RET_END
+        bcc     skip_normal
+        cmp     #SM_RET_RET
+        beq     skip_ok
+        cmp     #SM_ERET_END+1
+        bcs     skip_normal
+        ; RET_END or ERET_END: no more alternatives, fail this machine.
+skip_fail:
+        pha
+        pha
+        jmp     pexit_err
+skip_ok:
+        pha
+        pha
+        jmp     pexit_ok
+skip_normal:
         cmp     #SM_EMIT_N      ; Note: comparisons sorted for faster skip
         bcs     skip_nextline
         tax
@@ -429,16 +502,13 @@ skip_nextline:
         dex
         .assert SM_RET  = 1, error, "SM_RET must be 1"
         beq     go_ploop
-        dex
-        .assert SM_ERET = 2, error, "SM_ERET must be 2"
-        beq     skip_ret
-        .assert SM_EMIT_1 = 3, error, "SM_EMIT_1 must be 3"
-:       iny                     ; Skip token
+        ; Emit length = opcode >> 1, carry = continue flag
+        lsr
+        tax
+:       iny                     ; Skip emitted bytes
         dex
         bne     :-
-        beq     skip_nextline
-skip_ret:
-        iny                     ; Skip token and RET
+        bcs     skip_nextline
 go_ploop:
         tya
         ; clc                   ; C is 0 from above
@@ -449,7 +519,26 @@ go_ploop:
 :       jmp     ploop_line
 
 set_parse_error:
-        ldy     #ERR_PARSE
+        ldy     parse_err
         jmp     parser_error
+
+        ; Internal table call: base address plus one-byte table offset
+pcall_state:
+        tay                     ; Y = call byte
+        lsr                     ; Group index = call byte >> 4
+        lsr
+        lsr
+        lsr
+        tax
+        lda     SM_STATE_BASE_LO - SM_STATE_GROUP0,x
+        clc
+        adc     SM_STATE_LO - SMB_STATE_START,y
+        pha                     ; Save low byte
+        lda     SM_STATE_BASE_HI - SM_STATE_GROUP0,x
+        adc     #0
+        tay
+        pla
+        tax
+        jmp     parser_sub
 
 ; vi:syntax=asm_ca65

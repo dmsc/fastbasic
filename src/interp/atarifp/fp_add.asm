@@ -1,6 +1,6 @@
 ;
 ; FastBasic - Fast basic interpreter for the Atari 8-bit computers
-; Copyright (C) 2017-2025 Daniel Serpell
+; Copyright (C) 2017-2026 Daniel Serpell
 ;
 ; This program is free software; you can redistribute it and/or modify
 ; it under the terms of the GNU General Public License as published by
@@ -13,7 +13,8 @@
 ; GNU General Public License for more details.
 ;
 ; You should have received a copy of the GNU General Public License along
-; with this program.  If not, see <http://www.gnu.org/licenses/>
+; with this program; if not, write to the Free Software Foundation, Inc.,
+; 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 ;
 ; In addition to the permissions in the GNU General Public License, the
 ; authors give you unlimited permission to link the compiled version of
@@ -24,35 +25,18 @@
 ; linked into a combine executable.)
 
 
-; Load Floating Point constant (and also, ADD)
-; --------------------------------------------
+; Floating Point add and error checking
+; -------------------------------------
 
+.include "mc.inc"
         .export         check_fp_err
 
-        .import         push_fr0, pop_fr1
-        .importzp       next_instruction, cptr, IOERROR
+        .import         pop_fr1
+        .importzp       next_instruction, IOERROR
 
         .include "atari.inc"
 
         .segment        "RUNTIME"
-
-.proc   EXE_FLOAT
-        jsr     push_fr0
-
-        ldy     #5
-ldloop: lda     (cptr), y
-        sta     FR0,y
-        dey
-        bpl     ldloop
-
-        lda     cptr
-        clc
-        adc     #6
-        sta     cptr
-        bcc     xit
-        inc     cptr+1
-        bcs     xit
-.endproc
 
 .proc   EXE_FP_ADD
         jsr     pop_fr1
@@ -66,11 +50,10 @@ ldloop: lda     (cptr), y
         lda     #3
         sta     IOERROR
 ::xit:
-        jmp     next_instruction
+        NEXT_LDY
 .endproc
 
         .include "deftok.inc"
-        deftoken "FLOAT"
-        deftoken "FP_ADD"
+        deftoken_mc "FP_ADD"
 
 ; vi:syntax=asm_ca65

@@ -27,6 +27,7 @@
 ; Convert string to number
 ; ------------------------
 
+.include "mc.inc"
         .export         read_word
         .import         neg_AX, get_str_eol
         .importzp       IOERROR, tmp1, tmp2, next_instruction
@@ -41,7 +42,7 @@
         bcc     :+
         ldy     #18
         sty     IOERROR
-:       jmp     next_instruction
+:       NEXT_LDY
 .endproc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -126,6 +127,6 @@ ok:
 .endproc
 
         .include "deftok.inc"
-        deftoken "VAL"
+        deftoken_mc "VAL"
 
 ; vi:syntax=asm_ca65

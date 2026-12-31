@@ -45,6 +45,6 @@
 .endproc
 
         .include "deftok.inc"
-        deftoken "FP_CMP"
+        deftoken_mc "FP_CMP"
 
 ; vi:syntax=asm_ca65

@@ -18,6 +18,7 @@
 
 // target.h: read target definitions
 #pragma once
+#include "peephole-dsl.h"
 #include "synt-sm-list.h"
 #include <memory>
 #include <string>
@@ -32,18 +33,28 @@ class target
 {
   private:
     syntax::sm_list s;
+    peephole_dsl::program peeps;
     std::string lib_name;
     std::string cfg_name;
+    std::string lib_name_mc;
+    std::string cfg_name_mc;
     std::string bin_extension;
     std::vector<std::string> ca65_args_;
+    std::string peep_report;
 
   public:
     target();
     void load(std::vector<std::string> target_folder,
-              std::vector<std::string> syntax_folder, std::string fname);
+              std::vector<std::string> syntax_folder,
+              std::vector<std::string> peephole_folder, std::string fname,
+              bool mc, bool report_peephole = false);
     const syntax::sm_list &sl() const { return s; }
+    const peephole_dsl::program &peepholes() const { return peeps; }
+    const std::string &peephole_report() const { return peep_report; }
     std::string lib() const { return lib_name; }
     std::string cfg() const { return cfg_name; }
+    std::string lib_mc() const { return lib_name_mc; }
+    std::string cfg_mc() const { return cfg_name_mc; }
     std::string bin_ext() const { return bin_extension; }
     const std::vector<std::string> &ca65_args() const { return ca65_args_; }
 };

@@ -23,6 +23,7 @@
         .export         E_PUSH_LT, E_POP_LOOP, E_POP_REPEAT
         .export         E_POP_IF, E_ELSEIF, E_EXIT_LOOP
         .export         E_POP_WHILE, E_POP_FOR, E_POP_PROC_DATA, E_POP_PROC_2
+        .export         E_RETURN
         .export         E_CONST_STRING
         .export         E_VAR_CREATE, E_VAR_WORD, E_VAR_SEARCH
         .export         E_VAR_SET_TYPE, E_LABEL_SET_TYPE
@@ -32,19 +33,29 @@
         .exportzp       VT_ARRAY_WORD, VT_ARRAY_BYTE, VT_ARRAY_STRING, VT_ARRAY_FLOAT
         .exportzp       LT_PROC_DATA, LT_PROC_2, LT_DO_LOOP, LT_REPEAT, LT_WHILE_1, LT_WHILE_2, LT_FOR_1, LT_FOR_2, LT_EXIT, LT_IF, LT_ELSE, LT_ELIF
         .importzp       var_sp, loop_sp, bpos, bptr, tmp1, tmp2, tmp3, opos
-        .exportzp       reloc_addr
         ; From runtime.asm
         .import         read_word
         ; From vars.asm
         .import         var_search, name_new, label_search
-        .importzp       var_namelen, label_count, var_count
+        .importzp       label_count, var_count
         ; From alloc.asm
         .import         alloc_laddr
         .importzp       prog_ptr, laddr_ptr, laddr_buf, var_ptr, label_ptr
+        ; From interpreter.asm
+        .importzp       move_source
         ; From parser.asm
         .import         parser_error, parser_skipws, parser_emit_byte, parser_inc_opos
         ; From error.asm
-        .importzp       ERR_LOOP
+        .importzp       ERR_LOOP, parse_err
+        .importzp       ERR_RETURN
+        ; From for_exit.asm
+        .importzp       TOK_FOR_EXIT
+.ifdef FB_MC
+        .importzp       TOK_DATA
+        .export         mc_backpatch_data
+        .import         mc_num_reloc_labels, mc_reloc_base
+        .importzp       ERR_TOO_LONG
+.endif
 
 .ifdef FASTBASIC_FP
         ; Exported only in Floating Point version
@@ -104,14 +115,21 @@ read_fp = AFP
 ;----------------------------------------------------------
 ; Use cassette buffer for loop stack, max 128 bytes
 loop_stk        =       $400
-; And at $480 store the "variable" stack, used procedure parameters
+; At $480 store the "variable" stack, used for variable IDs and the current
+; function label around nested function calls.
 var_stk         =       $480
 
 ;----------------------------------------------------------
-        .zeropage
+        .segment "IDEZP": zeropage
+.ifndef FB_MC
         ; Relocation amount
+        .exportzp       reloc_addr
 reloc_addr:     .res    2
-last_label_num: .res    1
+.else
+        .exportzp       mc_parser_laddr
+mc_parser_laddr = laddr_search_num
+.endif
+
 laddr_search_num: .res  1
 loop_exit_comp = laddr_search_num
 
@@ -296,60 +314,15 @@ cbyte:  stx     tmp2+1
 .proc   E_NUMBER_FP
         jsr     read_fp
         bcs     E_CONST_STRING::xrts
-        lda     FR0
-        ldx     FR0+1
-        jsr     emit_AX
-        lda     FR0+2
-        ldx     FR0+3
-        jsr     emit_AX
-        lda     FR0+4
-        ldx     FR0+5
-        jmp     emit_AX
-.endproc
-.endif ; FASTBASIC_FP
-
-; Variable matching.
-; The parser calls the routine to check if there is a variable
-; with the correct type
-.proc   E_VAR_SEARCH
-        jsr     get_last_tok    ; Get variable TYPE from last token
-        .byte   $2C   ; Skip 2 bytes over next "LDA"
-.endproc        ; Fall through
-.proc   E_VAR_WORD
-        lda     #VT_WORD
-        sta     tmp3    ; Store variable type
-        ; Check if we have a valid name - this exits on error!
-        ; Search existing var
-        jsr     var_search
-        bcs     exit
-        cmp     tmp3
-        beq     emit_varn
-not_found:
-        sec
-exit:
+        ldx     #256-6
+loop:
+        lda     <(FR0 - 250), x
+        jsr     parser_emit_byte
+        inx
+        bne     loop
         rts
 .endproc
-
-; Creates a new variable, with no type (the type will be set by parser next)
-.proc   E_VAR_CREATE
-        ; Check if we have a valid name - this exits on error!
-        ; Search existing var
-        jsr     var_search
-        bcc     E_VAR_WORD::not_found ; Exit with error if already exists
-        ; Create new variable - exits on error
-        ldx     #var_ptr - prog_ptr
-        jsr     name_new
-        ldx     var_count
-        inc     var_count
-        ; Fall through
-.endproc
-        ; Emits the variable, advancing pointers.
-.proc   emit_varn
-        ; Store VARN
-        txa
-        clc
-        jmp     parser_emit_byte
-.endproc
+.endif ; FASTBASIC_FP
 
 ; Sets the type of a variable - variable number and new type must be in the stack:
 .proc   E_VAR_SET_TYPE
@@ -418,6 +391,42 @@ xit:    rts
         dec     label_ptr+1
         sta     (label_ptr), y  ; Store to (label_ptr - 1)
         inc     label_ptr+1
+.ifdef FB_MC
+        ; The type byte was just consumed, so the current codep is the data
+        ; start, three bytes after the DATA marker.  Change the marker from
+        ; "code" ($FFFF) to a DATA block with a zero length;
+        ; E_POP_PROC_DATA fills the length.
+        ;
+        ; A continuation line ("data byte = ...") also calls this routine,
+        ; but there is no new marker: codep follows the previous block's
+        ; data.  Only touch the two length bytes when a real marker is
+        ; present, otherwise the last two data bytes are zeroed.
+        jsr     get_codep
+        sbc     #2
+        sta     tmp2
+        txa
+        sbc     #0
+        sta     tmp2+1
+        ldy     #0
+        lda     (tmp2),y
+        cmp     #TOK_DATA
+        bne     no_marker
+        iny
+        lda     (tmp2),y
+        cmp     #$FF
+        bne     no_marker
+        iny
+        lda     (tmp2),y
+        cmp     #$FF
+        bne     no_marker
+        ; Y is two and tmp2 still points at the marker token.
+        lda     #0
+        sta     (tmp2),y
+        dey
+        sta     (tmp2),y
+no_marker:
+        clc
+.endif
         ; clc                   ; Already clear
 xit:    rts
 .endproc
@@ -469,43 +478,67 @@ xit:    rts
         bne     comp            ; Assume laddr_buf+1 is never 0
 .endproc
 
-; Adds a label address pointer to the list
-.proc   add_laddr_list
-        pha
+; Variable matching.
+; The parser calls the routine to check if there is a variable
+; with the correct type
+.proc   E_VAR_SEARCH
+        jsr     get_last_tok    ; Get variable TYPE from last token
+        .byte   $2C   ; Skip 2 bytes over next "LDA"
+.endproc        ; Fall through
+.proc   E_VAR_WORD
+        lda     #VT_WORD
+        sta     tmp3    ; Store variable type
+        ; Check if we have a valid name - this exits on error!
+        ; Search existing var
+        jsr     var_search
+        bcs     exit
+        eor     tmp3
+        beq     emit_varn
+::xit_label_err:
+not_found:
+        sec
+exit:
+        rts
+.endproc
 
-        lda     laddr_ptr
-        sta     tmp2
-        lda     laddr_ptr+1
-        sta     tmp2+1
-
-        lda     #4
-        jsr     alloc_laddr
-
-        ldy     #0
-        lda     laddr_search_num
-        sta     (tmp2), y
-
-        pla
-
-        iny
-        sta     (tmp2), y
-        jsr     get_codep
-        ldy     #3
-        sta     (tmp2), y
-        dey
+; Creates a new variable, with no type (the type will be set by parser next)
+.proc   E_VAR_CREATE
+        ; Check if we have a valid name - this exits on error!
+        ; Search existing var
+        jsr     var_search
+        bcc     E_VAR_WORD::not_found ; Exit with error if already exists
+        ; Create new variable - exits on error
+        ldx     #var_ptr - prog_ptr
+        jsr     name_new
+        ldx     var_count
+        inc     var_count
+        ; Fall through
+.endproc
+        ; Emits the variable, advancing pointers.
+.proc   emit_varn
+        ; Store VARN
         txa
-        sta     (tmp2), y
-      ; clc     ; get_codep clears carry
-xit:    rts
+        jmp     parser_emit_byte
 .endproc
 
 ; Pushes the PROC/DATA loop, search, create a label and define the location
 .proc   E_LABEL_DEF
         lda     #LT_PROC_DATA
         jsr     push_codep
+.ifdef FB_MC
+        ; Reserve a DATA marker after the jump operand.  The target is
+        ; placed after the marker, so data/PROC bodies start there.  A
+        ; length of $FFFF marks a code label; E_LABEL_SET_TYPE changes it
+        ; to zero for DATA/DLI blocks and E_POP_PROC_DATA backpatches it.
+        lda     #TOK_DATA
+        jsr     parser_emit_byte
+        lda     #$FF
+        jsr     parser_emit_byte
+        jsr     parser_emit_byte
+.endif
 
         ; Search in the label list
-        ldx     last_label_num
+        jsr     pop_var
         jsr     laddr_search_start
         bcs     nfound
 
@@ -529,7 +562,48 @@ cloop:  bmi     xit_label_err
         ; No more entries, adds our address as a "definition" (A = 128)
 nfound:
         lda     #128
-        bmi     add_laddr_list
+.endproc        ; Fall through
+
+; Adds a label address pointer to the list
+; Note: relies on alloc_laddr expanding laddr_ptr = mem_end, where move_dwn is
+; called with length = 0 and returns with move_source unchanged (pointing to
+; the newly allocated 4-byte slot).
+.proc   add_laddr_list
+        pha
+
+        lda     #4
+        jsr     alloc_laddr
+
+        jsr     get_codep
+        ldy     #3
+        sta     (move_source), y
+        dey
+        txa
+        sta     (move_source), y
+        dey
+        pla
+        sta     (move_source), y
+        dey
+        lda     laddr_search_num
+        sta     (move_source), y
+      ; clc     ; get_codep clears carry
+xit:    rts
+.endproc
+
+; Label search and create if not exists
+.proc   E_LABEL_CREATE
+        jsr     label_search
+        txa
+        jsr     push_var        ; Does not modify C
+        ; Already defined, just store index
+        bcc     E_VAR_WORD::exit
+
+do_create:
+        ; Create a new label
+        ldx     #label_ptr - prog_ptr
+        jsr     name_new
+        inc     label_count
+        rts
 .endproc
 
 ; Label search on use
@@ -539,22 +613,47 @@ nfound:
 
         ; Check if we have a valid name - this exits on error!
         jsr     label_search
-        bcs     xit
+        bcs     E_VAR_WORD::exit
 
         ; Check if type is compatible
         cmp     tmp3
-        beq     start_searching
-::xit_label_err:
-        sec
-xit:    rts
+        bne     xit_label_err
 
+.ifdef FB_MC
+        ; Remember the IR location of this DATA address word.  X still holds
+        ; the label index, so preserve it across get_codep.  Low and high
+        ; arrays are one page apart at the list reserved at the top of memory.
+        stx     tmp2
+        ldy     mc_num_reloc_labels
+        cpy     #255
+        bcs     reloc_full
+        lda     mc_reloc_base
+        sta     tmp1
+        lda     mc_reloc_base+1
+        sta     tmp1+1
+        jsr     get_codep
+        sta     (tmp1),y
+        inc     tmp1+1
+        txa
+        sta     (tmp1),y
+        dec     tmp1+1
+        inc     mc_num_reloc_labels
+        ldx     tmp2
+        jmp     start_searching
+reloc_full:
+        ldy     #ERR_TOO_LONG
+        jmp     parser_error
+.else
+        ; Search the label address in the label list (X = label index)
+        beq     start_searching
+.endif
 ; Get EXEC label address and store - this is split because we first parse the
 ; label (and create it if needed), then parse arguments and at last emit the
 ; call address
 ::E_DO_EXEC:
 
         ; Emits a label, searching the label address in the label list
-        ldx     last_label_num
+        jsr     pop_var
 start_searching:
         jsr     laddr_search_start
         bcs     nfound
@@ -573,24 +672,6 @@ cloop:
 nfound: lda     #0
         jsr     add_laddr_list
         bcc     emit_addr
-ret:    rts
-.endproc
-
-; Label search and create if not exists
-.proc   E_LABEL_CREATE
-        jsr     label_search
-        stx     last_label_num
-        ; Already defined, just store index
-        bcc     ret
-
-do_create:
-        ; Create a new label
-        ldx     #label_ptr - prog_ptr
-        jsr     name_new
-        inc     label_count
-        clc
-ret:    rts
-
 .endproc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -602,6 +683,7 @@ ret:    rts
 .endproc        ; Fall through
 ; Emits address into codep, relocating if necessary.
 .proc   emit_addr
+.ifndef FB_MC
      ;  clc     ; get_codep clears carry and emit_addr is called with C=0
         adc     reloc_addr
         pha
@@ -609,6 +691,7 @@ ret:    rts
         adc     reloc_addr+1
         tax
         pla
+.endif
 .endproc        ; Fall through
 ;
 ; Emits 16bit AX into codep
@@ -622,6 +705,7 @@ ret:    rts
 ; PUSH/POP variables
 .proc   E_PUSH_VAR
         jsr     get_last_tok    ; Get variable ID from last token
+::push_var:                     ; Push A in the variable stack, C is not modified
         ldx     var_sp
         sta     var_stk, x
         inc     var_sp
@@ -629,10 +713,17 @@ ret:    rts
         rts
 .endproc
 
-.proc   E_POP_VAR
+; Pops the variable stack to X, clobbers Y
+.proc   pop_var
         dec     var_sp
-        ldx     var_sp
-        lda     var_stk, x
+        ldy     var_sp
+        ldx     var_stk, y
+        rts
+.endproc
+
+.proc   E_POP_VAR
+        jsr     pop_var
+        txa
         jmp     parser_emit_byte
 .endproc
 
@@ -660,11 +751,8 @@ ret:    rts
         sta     loop_stk - 1, y
         pla
         asl     ; Check BIT 6
-        bmi     xit
-::inc_opos_2:
-        jsr     parser_inc_opos
-        jsr     parser_inc_opos
-xit:    clc
+        bpl     emit_AX
+        clc
         rts     ; C is cleared on exit!
 .endproc
 
@@ -696,6 +784,28 @@ rtsclc: clc
         rts     ; C is cleared on exit!
 .endproc
 
+.proc   E_RETURN
+        ; Find the enclosing PROC, removing any active FOR state.
+        ldx     loop_sp
+        beq     bad_return
+loop:
+        lda     loop_stk-3, x
+        cmp     #LT_PROC_2
+        beq     pop_codep::rtsclc
+        cmp     #LT_FOR_1
+        bne     next
+        lda     #TOK_FOR_EXIT
+        jsr     parser_emit_byte
+next:
+        dex
+        dex
+        dex
+        bne     loop
+bad_return:
+        ldy     #ERR_RETURN
+        jmp     parser_error
+.endproc
+
 .proc   E_POP_PROC_2
         ; Pop saved position, store
         lda     #LT_PROC_2
@@ -712,7 +822,7 @@ rtsclc: clc
         jsr     pop_codep::get
         jsr     patch_codep
         ; And check for more possible EXIT's
-        jmp     check_loop_exit
+        bcc     check_loop_exit
 .endproc
 
 .proc   E_EXIT_LOOP
@@ -728,7 +838,6 @@ retry:  dey
         bmi     retry           ; FOR(2)/WHILE(2)/IF/ELSE/ELIF are > 127
         cpx     #LT_PROC_DATA+1 ; PROC(1)/DATA
         bcc     loop_error
-ok:
         ; Store slot
         sty     loop_exit_comp
         ; Check if enough stack
@@ -759,21 +868,19 @@ move:
 .endproc
 
 .proc   E_POP_WHILE
+        ; Skip over jump (position + 2)
+        jsr     emit_AX
         ; Pop saved "jump to end" position
         lda     #LT_WHILE_2
-        ; Save current position + 2 (skip over jump)
-        jsr     inc_opos_2
+        ; Save current position
         jsr     pop_patch_codep
-        ; Pop saved "loop reentry" position
-        lda     #LT_WHILE_1
         ; And store
         dec     opos
         dec     opos
-        jsr     pop_emit_addr
-        ; Checks for an "EXIT"
-        jmp     check_loop_exit
-.endproc
-
+        ; Pop saved "loop reentry" position
+        lda     #LT_WHILE_1
+        .byte   $2C   ; Skip 2 bytes over next "LDA"
+.endproc        ; Fall through
 .proc   E_POP_LOOP
         ; Pop saved position, store
         lda     #LT_DO_LOOP
@@ -784,7 +891,7 @@ move:
         lda     #LT_REPEAT
         jsr     pop_emit_addr
         ; Checks for an "EXIT"
-        jmp     check_loop_exit
+        bcc     check_loop_exit
 .endproc
 
 .proc   E_POP_FOR
@@ -799,10 +906,28 @@ move:
         ; Save current position
         jsr     pop_patch_codep
         ; Checks for an "EXIT"
-        jmp     check_loop_exit
+        bcc     check_loop_exit
 .endproc
 
 .proc   E_POP_IF
+        ; Check that there is an IF or ELSE to close. If not, don't give the
+        ; error now: fail, so the parser tries the next statements (ENDIF and
+        ; ENDPROC share the "EN." abbreviation), and report a loop error only
+        ; if none matches. The cross compiler does the same.
+        ldy     loop_sp
+        beq     no_if
+        lda     loop_stk-3, y
+        .assert LT_ELSE = LT_IF + 1, error, "LT_ELSE must be LT_IF + 1"
+        ; C=0 on entry, so this is A - LT_IF: 0 for IF, 1 for ELSE
+        sbc     #LT_IF-1
+        cmp     #2
+        bcc     is_if
+no_if:
+        lda     #ERR_LOOP
+        sta     parse_err
+        sec
+        rts
+is_if:
         ; Patch IF/ELSE with current position
         lda     #LT_ELSE
 check_elif:
@@ -821,6 +946,11 @@ no_elif:
 .proc   E_POP_PROC_DATA
         ; Pop saved "jump to end" position
         lda     #LT_PROC_DATA
+.ifdef FB_MC
+        jsr     pop_codep
+        jsr     mc_backpatch_data
+        jmp     patch_codep
+.endif
 .endproc        ; Fall through
 
 .proc   pop_patch_codep
@@ -834,11 +964,15 @@ no_elif:
         jsr     get_codep
         ldy     #0
      ;  clc     ; get_codep clears carry
+.ifndef FB_MC
         adc     reloc_addr
+.endif
         sta     (tmp2),y
         iny
         txa
+.ifndef FB_MC
         adc     reloc_addr+1
+.endif
         sta     (tmp2),y
         clc
         rts     ; C is cleared on exit!
@@ -857,5 +991,50 @@ no_elif:
         ldx     tmp1+1
         bne     patch_codep
 .endproc
+
+.ifdef FB_MC
+; AX = saved jump-operand address.  If the following DATA marker is not the
+; code marker ($FFFF), backpatch its length with the bytes up to the current
+; codep.  The data starts after the 3-byte marker.
+.proc   mc_backpatch_data
+        sta     tmp1
+        stx     tmp1+1
+        ; tmp2 points at the two-byte length field after the DATA marker.
+        clc
+        adc     #3
+        sta     tmp2
+        txa
+        adc     #0
+        sta     tmp2+1
+        ; Valid DATA lengths are below 256 pages, so only $FFFF is a code
+        ; marker.  Testing its high byte is sufficient.
+        ldy     #1
+        lda     (tmp2),y
+        cmp     #$FF
+        beq     backpatch_ret
+
+        ; length = current_codep - saved_operand - 5
+        jsr     get_codep
+        sec
+        sbc     tmp1
+        sta     tmp3
+        txa
+        sbc     tmp1+1
+        sta     tmp3+1
+        sec
+        lda     tmp3
+        sbc     #5
+        ldy     #0
+        sta     (tmp2),y
+        lda     tmp3+1
+        sbc     #0
+        iny
+        sta     (tmp2),y
+backpatch_ret:
+        lda     tmp1
+        ldx     tmp1+1
+        rts
+.endproc
+.endif
 
 ; vi:syntax=asm_ca65

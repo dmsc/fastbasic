@@ -1,0 +1,10 @@
+Name: Focused peephole rule coverage
+Test: run-cross hostonly
+Output:
+10
+2
+tail
+not
+dm
+eq
+ne

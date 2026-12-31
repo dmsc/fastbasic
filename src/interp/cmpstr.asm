@@ -79,6 +79,6 @@ xit:
 .endproc
 
         .include "deftok.inc"
-        deftoken "CMP_STR"
+        deftoken_mc "CMP_STR"
 
 ; vi:syntax=asm_ca65

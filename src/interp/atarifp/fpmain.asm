@@ -27,25 +27,16 @@
 ; Floating Point stack and variables
 ; ----------------------------------
 
-        .export         fpstk_0, fpstk_1, fpstk_2, fpstk_3, fpstk_4, fpstk_5
-        .exportzp       DEGFLAG, FPSTK_SIZE, fptr
+        .export         fpstk_0
+        .exportzp       FPSTK_SIZE
         .import         stack_end
 
-        .zeropage
+        ; fptr and DEGFLAG are allocated in the runtime ZP tail (runtime.asm).
 
-        ; FP stack pointer
-fptr:   .res    1
-        ; DEG/RAD flag
-DEGFLAG:        .res    1
-
-        ; Floating point stack, 8 * 6 = 48 bytes.
+        ; Floating point stack: 8 entries of 6 bytes = 48 bytes.
+        ; fptr is the byte offset of the next free entry.
         ; Total stack = 128 bytes
-FPSTK_SIZE = 8
+FPSTK_SIZE = 8 * 6
 fpstk_0 =       stack_end
-fpstk_1 =       fpstk_0 + FPSTK_SIZE
-fpstk_2 =       fpstk_1 + FPSTK_SIZE
-fpstk_3 =       fpstk_2 + FPSTK_SIZE
-fpstk_4 =       fpstk_3 + FPSTK_SIZE
-fpstk_5 =       fpstk_4 + FPSTK_SIZE
 
 ; vi:syntax=asm_ca65

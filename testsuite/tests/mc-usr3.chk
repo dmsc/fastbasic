@@ -1,0 +1,5 @@
+Name: MC USR with three parameters
+Test: run-cross
+Output:
+11
+44

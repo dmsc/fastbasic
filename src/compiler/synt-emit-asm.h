@@ -22,6 +22,6 @@
 
 namespace syntax
 {
-const int max_emit_bytes = 28;
+const int max_emit_bytes = 15;
 bool syntax_emit_asm(std::ostream &hdr, std::ostream &out, sm_list &sml);
 } // namespace syntax

@@ -29,10 +29,9 @@
 
         .export         clear_data, alloc_array, mem_set, err_nomem, mem_set_0
         .export         compiled_num_vars, compiled_var_page, CLEAR_DATA
-        .exportzp       saved_cpu_stack
 
         .import         putc, var_page, __HEAP_RUN__, __HEAP_SIZE__
-        .importzp       tmp1, array_ptr, move_dest
+        .importzp       tmp1, array_ptr, move_dest, saved_cpu_stack
 
         .include        "target.inc"
 
@@ -44,11 +43,6 @@ alloc_size=     tmp1
 
         ; Uppercase to export as FastBasic symbol
 CLEAR_DATA = clear_data
-
-        ; ZP location to save the old CPU stack
-        .zeropage
-saved_cpu_stack:
-        .res    1
 
 ;----------------------------------------------------------
 ; Following routines are part of the runtime
@@ -120,21 +114,34 @@ saved_cpu_stack:
         tya
         inx
         ldy     alloc_size
-        beq     nxt
-;        .byte   $2C   ; Skip 2 bytes over next "DEC"
-        bne     loop    ; Prefer branch, is faster
+        jmp     nxt     ; Start loop
 
 pgloop: dec     move_dest+1
 loop:   dey
         sta     (move_dest), y
-        bne     loop
+nxt:    bne     loop
 
-nxt:    dex
+        dex
         bne     pgloop
 
         rts
 .endproc
 
+.ifdef FB_MC
+        .import         EXE_PRINT_STR, EXE_END
+
+; Normal length-prefixed string for the MC memory error path.  The bytecode
+; build uses a TOK_* snippet and interpreter_jump_ax instead.
+; We can do this because EXE_PRINT_STR and EXE_END do not need the stack pointer.
+memory_error_code:
+        .byte   14, $9b, "Memory Error", $9b
+
+err_nomem:
+        lda     #<memory_error_code
+        ldx     #>memory_error_code
+        jsr     EXE_PRINT_STR
+        jmp     EXE_END
+.else
         .import interpreter_jump_ax
         .importzp TOK_CSTRING, TOK_PRINT_STR, TOK_END
 
@@ -147,5 +154,6 @@ err_nomem:
         lda     #<memory_error_code
         ldx     #>memory_error_code
         jmp     interpreter_jump_ax
+.endif
 
 ; vi:syntax=asm_ca65

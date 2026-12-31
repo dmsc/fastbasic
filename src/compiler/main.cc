@@ -1,6 +1,6 @@
 /*
  * FastBasic - Fast basic interpreter for the Atari 8-bit computers
- * Copyright (C) 2017-2025 Daniel Serpell
+ * Copyright (C) 2017-2026 Daniel Serpell
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -19,15 +19,19 @@
 // main.cc: Main compiler file
 
 #include "compile.h"
+#include "mc-codegen.h"
+#include "mc-tokens.h"
 #include "os.h"
+#include "peephole.h"
 #include "target.h"
+#include <fstream>
 #include <iostream>
 #include <tuple>
 #include <vector>
 
 static int show_version()
 {
-    std::cerr << "FastBasic " VERSION " - (c) 2025 dmsc\n";
+    std::cerr << "FastBasic " VERSION " - (c) 2026 dmsc\n";
     return 0;
 }
 
@@ -38,13 +42,29 @@ static int show_help()
                  "\n"
                  "Options:\n"
                  " -d\t\tenable parser debug options (only useful to debug parser)\n"
-                 " -n\t\tdon't run the optimizer, produces same code as 6502 version\n"
+                 " -n\t\tdon't run the optimizer (implies -bc)\n"
                  " -prof\t\tshow token usage statistics\n"
                  " -s:<name>\tplace code into given segment\n"
                  " -t:<target>\tselect compiler target ('atari-fp', 'atari-int', etc.)\n"
                  " -l\t\twrite a long BASIC listing of the parsed source\n"
                  " -l:<extension>\tspecify the extension of the BASIC listing\n"
                  " -ls:<num>\twrite a shortened/abbreviated BASIC listing with num columns\n"
+                 " -mc\t\tcompile to machine code (default for XEX and cartridge targets)\n"
+                 " -bc\t\tcompile to bytecode instead of machine code\n"
+                 " -mc-check\tverify MC operand table against the token stream\n"
+                 " -syntax-path:<path>\tpath to syntax files\n"
+                 " -peephole-path:<path>\tpath to peephole rule files\n"
+                 " -peephole-report:<file>\twrite a peephole rule analysis report\n"
+                 " -target-path:<path>\tpath to target files\n"
+                 " -mc-dump-peephole:<file>\tdump MC peephole tables for the Atari compiler\n"
+                 " -mc-dump-rules:<file>\tdump MC peephole rules as assembly tables\n"
+                 " -mc-dump-ir:<file>\tdump post-peephole MC token stream\n"
+                 " -mc-dump-ir-ops:<file>\tdump MC tokens and operands\n"
+                 " -mc-dump-tokens:<file>\tdump MC token enum for the Atari compiler\n"
+                 " -mc-token-def:<file>\tdump canonical MC token metadata for the code generator\n"
+                 " -mc-codegen:<file>\tread the MC code generator DSL\n"
+                 " -mc-codegen-asm:<file>\twrite generated MC codegen assembly\n"
+                 " -mc-codegen-h:<file>\twrite generated MC codegen C++ header\n"
                  " -c\t\tonly compile to assembler, don't produce binary\n"
                  " -keep\t\tkeep intermediate files on compilation\n"
                  " -g\t\tsave listing and label files after compilation\n"
@@ -100,16 +120,25 @@ int main(int argc, char **argv)
 
     // Default folders for target and syntax files
     auto syntax_folder = os::get_search_path("syntax");
+    auto peephole_folder = os::get_search_path("peephole");
     auto target_folder = os::get_search_path("");
     std::vector<std::string> args(argv + 1, argv + argc);
     std::string out_name;
     std::string exe_name;
     bool got_outname = false, one_step = false, next_is_output = false;
+    bool mc_requested = false;
     bool keep_temps = false, do_listing = false;
     std::string target_name = "default";
     std::string cfg_file_def;
     std::string listing_ext = ".list";
+    std::string peephole_report_file;
+    std::string dump_peephole_file;
+    std::string dump_tokens_file;
+    std::string dump_token_def_file;
+    std::string codegen_file, codegen_asm_file, codegen_h_file;
+    std::string dump_rules_file;
     compiler comp;
+    mc_codegen_table mc_codegen;
     std::vector<std::string> link_opts;
     std::vector<std::string> asm_opts = {"-g"};
     // BAS files, compile INPUT(BAS) to OUTPUT(ASM)
@@ -139,7 +168,10 @@ int main(int argc, char **argv)
         if(arg == "-d")
             comp.do_debug = true;
         else if(arg == "-n")
+        {
             comp.optimize = false;
+            comp.mc = false;
+        }
         else if(arg == "-prof")
             comp.show_stats = true;
         else if(arg == "-v")
@@ -182,6 +214,72 @@ int main(int argc, char **argv)
         {
             keep_temps = true;
             do_listing = true;
+        }
+        else if(arg == "-mc-check")
+        {
+            comp.mc_check = true;
+            one_step = true;
+        }
+        else if(arg == "-mc")
+        {
+            comp.mc = true;
+            mc_requested = true;
+        }
+        else if(arg == "-bc")
+        {
+            comp.mc = false;
+        }
+        else if(arg.rfind("-peephole-report:", 0) == 0 ||
+                arg.rfind("-peephole-report=", 0) == 0)
+        {
+            peephole_report_file = arg.substr(17);
+        }
+        else if(arg.rfind("-mc-dump-peephole:", 0) == 0 ||
+                arg.rfind("-mc-dump-peephole=", 0) == 0)
+        {
+            dump_peephole_file = arg.substr(18);
+        }
+        else if(arg.rfind("-mc-dump-tokens:", 0) == 0 ||
+                arg.rfind("-mc-dump-tokens=", 0) == 0)
+        {
+            dump_tokens_file = arg.substr(16);
+        }
+        else if(arg.rfind("-mc-token-def:", 0) == 0 ||
+                arg.rfind("-mc-token-def=", 0) == 0)
+        {
+            dump_token_def_file = arg.substr(14);
+        }
+        else if(arg.rfind("-mc-codegen:", 0) == 0 ||
+                arg.rfind("-mc-codegen=", 0) == 0)
+        {
+            codegen_file = arg.substr(12);
+        }
+        else if(arg.rfind("-mc-codegen-asm:", 0) == 0 ||
+                arg.rfind("-mc-codegen-asm=", 0) == 0)
+        {
+            codegen_asm_file = arg.substr(16);
+        }
+        else if(arg.rfind("-mc-codegen-h:", 0) == 0 ||
+                arg.rfind("-mc-codegen-h=", 0) == 0)
+        {
+            codegen_h_file = arg.substr(14);
+        }
+        else if(arg.rfind("-mc-dump-rules:", 0) == 0 ||
+                arg.rfind("-mc-dump-rules=", 0) == 0)
+        {
+            dump_rules_file = arg.substr(15);
+        }
+        else if(arg.rfind("-mc-dump-ir:", 0) == 0 ||
+                arg.rfind("-mc-dump-ir=", 0) == 0)
+        {
+            comp.mc = true;
+            comp.mc_dump_ir_file = arg.substr(12);
+        }
+        else if(arg.rfind("-mc-dump-ir-ops:", 0) == 0 ||
+                arg.rfind("-mc-dump-ir-ops=", 0) == 0)
+        {
+            comp.mc = true;
+            comp.mc_dump_ir_ops_file = arg.substr(16);
         }
         else if(arg == "-g")
             do_listing = true;
@@ -237,6 +335,10 @@ int main(int argc, char **argv)
         {
             syntax_folder = parse_path_list(arg.substr(13));
         }
+        else if(arg.rfind("-peephole-path:", 0) == 0 || arg.rfind("-peephole-path=", 0) == 0)
+        {
+            peephole_folder = parse_path_list(arg.substr(15));
+        }
         else if(arg.rfind("-target-path:", 0) == 0 || arg.rfind("-target-path=", 0) == 0)
         {
             target_folder = parse_path_list(arg.substr(13));
@@ -282,26 +384,84 @@ int main(int argc, char **argv)
             }
         }
     }
-    if(!bas_files.size() && !asm_files.size() && !link_files.size())
-        return show_error("missing input file name");
-    if(next_is_output)
-        return show_error("option '-o' must supply a file name");
+    if(mc_requested && !comp.optimize)
+        return show_error("machine code generation needs peephole optimization enabled");
 
-    // Read target definition
+    // Read the target before any dump: the token IDs come from its syntax.
     target tgt;
-
     try
     {
-        tgt.load(target_folder, syntax_folder, target_name);
+        tgt.load(target_folder, syntax_folder, peephole_folder, target_name,
+                 comp.mc || comp.mc_check, !peephole_report_file.empty());
+        if(tgt.peepholes().loaded)
+            set_peephole_program(&tgt.peepholes());
     }
     catch(std::exception &e)
     {
         std::cerr << e.what() << "\n";
         return 1;
     }
+    if(!peephole_report_file.empty())
+    {
+        std::ofstream out(peephole_report_file);
+        if(!out)
+            return show_error("can't write peephole report '" +
+                              peephole_report_file + "'");
+        out << tgt.peephole_report();
+    }
+    if(!dump_peephole_file.empty())
+        return dump_mc_peephole(dump_peephole_file, tgt.sl());
+    if(!dump_tokens_file.empty())
+        return dump_mc_tokens(dump_tokens_file, tgt.sl());
+    if(!dump_token_def_file.empty())
+        return dump_mc_token_def(dump_token_def_file, tgt.sl());
+    if(!codegen_file.empty() &&
+       (!codegen_asm_file.empty() || !codegen_h_file.empty()))
+    {
+        if(codegen_asm_file.empty() || codegen_h_file.empty())
+            return show_error("'-mc-codegen' needs -mc-codegen-asm and -mc-codegen-h");
+        return dump_mc_codegen(codegen_file, codegen_asm_file, codegen_h_file,
+                               tgt.sl());
+    }
+    if(comp.mc)
+    {
+        std::string codegen_path = codegen_file;
+        if(codegen_path.empty())
+        {
+            codegen_path = os::search_path(target_folder, "mc-codegen.def");
+            if(codegen_path.empty())
+                codegen_path = "compiler/mc-codegen.def";
+        }
+        std::string error;
+        if(!mc_codegen.load(codegen_path, tgt.sl(), error))
+            return show_error("cannot load MC code generator '" + codegen_path +
+                              "': " + error);
+        comp.mc_codegen = &mc_codegen;
+    }
+    if(!dump_rules_file.empty())
+        return dump_mc_rules(dump_rules_file, tgt.sl());
+    if(!bas_files.size() && !asm_files.size() && !link_files.size())
+        return show_error("missing input file name");
+    if(next_is_output)
+        return show_error("option '-o' must supply a file name");
+
     std::string lib_name = os::compiler_path(tgt.lib());
     std::string cfg_file =
         cfg_file_def.size() ? cfg_file_def : os::compiler_path(tgt.cfg());
+    if(comp.mc)
+    {
+        if(tgt.lib_mc().empty())
+            return show_error("target has no MC runtime; use -bc for bytecode");
+        lib_name = os::compiler_path(tgt.lib_mc());
+        if(cfg_file_def.empty())
+        {
+            if(tgt.cfg_mc().empty())
+                return show_error("target has no MC linker configuration");
+            cfg_file = os::compiler_path(tgt.cfg_mc());
+        }
+        asm_opts.push_back("-D");
+        asm_opts.push_back("FB_MC");
+    }
     asm_opts.insert(asm_opts.end(), tgt.ca65_args().begin(), tgt.ca65_args().end());
 
     // Guess final exe file name

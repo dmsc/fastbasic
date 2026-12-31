@@ -27,6 +27,7 @@
 ; TIME function, returns current time in jiffies
 ; ----------------------------------------------
 
+.include "mc.inc"
         .importzp       next_instruction
 
         .include        "target.inc"
@@ -38,10 +39,10 @@ retry:  ldx     RTCLOK1
         lda     RTCLOK2
         cpx     RTCLOK1
         bne     retry
-        jmp     next_instruction
+        NEXT
 .endproc
 
         .include "deftok.inc"
-        deftoken "TIME"
+        deftoken_mc "TIME"
 
 ; vi:syntax=asm_ca65

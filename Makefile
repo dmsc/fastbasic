@@ -45,15 +45,29 @@ CA65_FP_FLAGS=-D FASTBASIC_FP -I build/gen/fp $(CA65_FLAGS)
 CA65_INT_FLAGS=-I build/gen/int $(CA65_FLAGS)
 CA65_A5200_FLAGS=-g -t atari5200 -I cc65/asminc -I src -DNO_SMCODE
 
+# Flags for the machine-code runtime variant
+CA65_MC_FLAGS=-D FB_MC $(CA65_FLAGS)
+CA65_MC_FP_FLAGS=-D FASTBASIC_FP $(CA65_MC_FLAGS) -I build/gen/fp
+CA65_MC_INT_FLAGS=$(CA65_MC_FLAGS) -I build/gen/int
+CA65_MC_CART_FLAGS=$(CA65_ROM) $(CA65_MC_FLAGS)
+CA65_MC_CART_FP_FLAGS=-D FASTBASIC_FP $(CA65_MC_CART_FLAGS) -I build/gen/fp
+CA65_MC_CART_INT_FLAGS=$(CA65_MC_CART_FLAGS) -I build/gen/int
+CA65_A5200_MC_FLAGS=$(CA65_A5200_FLAGS) -D FB_MC
+
+# Ask ca65 to write make dependency files next to each object.
+CA65_DEP=--create-dep $(@:.o=.d)
+
 # Flags for the LD65 linker
 LD65_FLAGS=-Ccompiler/fastbasic.cfg
+LD65_MC_FLAGS=-Ccompiler/fastbasic-mc.cfg
 
 # Flags added to C++ sources for Floating Point / Integer compilers:
 FB_CXX=-Isrc/compiler
 
 # Flags for the cross compiler, integer and floating-point
-FB_INT_FLAGS=-target-path:compiler -syntax-path:src/syntax -t:atari-int
-FB_FP_FLAGS=-target-path:compiler -syntax-path:src/syntax -t:atari-fp
+PEEPHOLE_FILES=$(wildcard src/peephole/*.def)
+FB_INT_FLAGS=-target-path:compiler -syntax-path:src/syntax -peephole-path:src/peephole -t:atari-int
+FB_FP_FLAGS=-target-path:compiler -syntax-path:src/syntax -peephole-path:src/peephole -t:atari-fp
 
 # Flags added to the compilation of CC65 tools (CA65, LD65 and AR65):
 CC65_CFLAGS=-Icc65/common -DBUILD_ID="fastbasic-$(VERSION)"
@@ -98,7 +112,11 @@ include version.mk
 
 ATR=build/fastbasic.atr
 ZIPFILE=build/fastbasic.zip
-PROGS=build/bin/fb.xex build/bin/fbi.xex build/bin/fbc.xex build/bin/fbci.xex
+PROGS=build/bin/fb.xex build/bin/fbi.xex build/bin/fbcb.xex build/bin/fbcib.xex \
+      build/bin/fbci.xex build/bin/fbc.xex
+# Removed outputs from earlier layouts.  Keep clean exhaustive.
+STALE_PROGS=build/bin/fbcimc.xex build/bin/fbcmc.xex
+STALE_DISK=
 
 # To allow cross-compilation (ie, from Linux to Windows), we build two versions
 # of the compiler, one for the host (build machine) and one for the target.
@@ -121,6 +139,12 @@ LIB_FP=build/compiler/fastbasic-fp.lib
 LIB_ROM_INT=build/compiler/fastbasic-cart-int.lib
 LIB_ROM_FP=build/compiler/fastbasic-cart-fp.lib
 LIB_A5200=build/compiler/fastbasic-5200.lib
+LIB_MC_INT=build/compiler/fastbasic-mc-int.lib
+LIB_MC_FP=build/compiler/fastbasic-mc-fp.lib
+LIB_MC_CART_INT=build/compiler/fastbasic-cart-mc-int.lib
+LIB_MC_CART_FP=build/compiler/fastbasic-cart-mc-fp.lib
+LIB_MC_A5200=build/compiler/fastbasic-5200-mc.lib
+MC_LIBS=$(LIB_MC_INT) $(LIB_MC_FP) $(LIB_MC_CART_INT) $(LIB_MC_CART_FP) $(LIB_MC_A5200)
 
 # Sample programs
 SAMPLE_FP_BAS=\
@@ -132,6 +156,7 @@ SAMPLE_FP_BAS=\
     fp/randfp.bas \
 
 SAMPLE_INT_BAS=\
+    int/blit.bas \
     int/carrera3d.bas \
     int/dli.bas \
     int/iospeed.bas \
@@ -144,6 +169,11 @@ SAMPLE_INT_BAS=\
 SAMPLE_BAS=$(SAMPLE_INT_BAS) $(SAMPLE_FP_BAS)
 SAMPLE_X_BAS=$(SAMPLE_FP_BAS:fp/%=%) $(SAMPLE_INT_BAS:int/%=%)
 
+# Compiled sample programs are no longer shipped; users compile the .BAS
+# sources themselves.  Keep the former outputs in the clean list.
+SAMPLE_DISK_COM=$(SAMPLE_X_BAS:%.bas=build/disk/%.com)
+STALE_DISK += $(SAMPLE_DISK_COM)
+
 # Output files inside the ATR
 FILES=\
     build/disk/fb.com \
@@ -155,7 +185,6 @@ FILES=\
     build/disk/startup.bat \
     build/disk/help.txt \
     $(SAMPLE_X_BAS:%=build/disk/%) \
-    $(SAMPLE_X_BAS:%.bas=build/disk/%.com) \
 
 # BW-DOS files to copy inside the ATR
 DOSDIR=disk/dos/
@@ -201,14 +230,20 @@ CMD_AS_SRC=$(COMPILER_AS_SRC)\
 # Base ASM files
 # NOTE: clearmem should be above other files because it defines
 #       TOK_END that should be the first token.
+# Keep the MC multiply routine near the start of the runtime: generated
+# programs load the runtime at $2000, and the hot multiply loop must stay in
+# the first page without an explicit .align.
 BASE_AS_SRC=\
     src/alloc.asm\
     src/interpreter.asm\
+    src/runtime.asm\
+    src/interp/mul.asm\
     src/interp/clearmem.asm\
     src/interp/absneg.asm\
     src/interp/addsub.asm\
     src/interp/bitand.asm\
     src/interp/bitexor.asm\
+    src/interp/blit.asm\
     src/interp/bitor.asm\
     src/interp/chr.asm\
     src/interp/cmpstr.asm\
@@ -229,7 +264,6 @@ BASE_AS_SRC=\
     src/interp/lor.asm\
     src/interp/move.asm\
     src/interp/mset.asm\
-    src/interp/mul.asm\
     src/interp/negax.asm\
     src/interp/nmove.asm\
     src/interp/peek.asm\
@@ -280,11 +314,12 @@ A800_AS_SRC=\
 # FP Interpreter ASM files
 A800_FP_AS_SRC=\
     $(A800_AS_SRC)\
+    src/interp/a800/fujinet.asm\
     src/interp/atarifp/fp_coef.asm\
     src/interp/atarifp/fp_abs.asm\
     src/interp/atarifp/fp_atn.asm\
     src/interp/atarifp/fp_cmp.asm\
-    src/interp/atarifp/fp_const.asm\
+    src/interp/atarifp/fp_add.asm\
     src/interp/atarifp/fp_div.asm\
     src/interp/atarifp/fp_evalpoly.asm\
     src/interp/atarifp/fp_exp.asm\
@@ -325,6 +360,64 @@ A5200_AS_SRC=\
     src/interp/a5200/str.asm\
     src/interp/a5200/val.asm\
 
+# Machine-code runtime variant: same sources as the normal XEX runtime,
+# without cartridge.asm.  Tokens handled by inline templates are marked with
+# deftoken (not exported as EXE_* in MC mode); their source files are removed
+# here when the file has no other needed export.
+MC_EXCLUDE_AS_SRC=\
+    src/interp/addsub.asm\
+    src/interp/bitand.asm\
+    src/interp/bitexor.asm\
+    src/interp/bitor.asm\
+    src/interp/const.asm\
+    src/interp/const_poke.asm\
+    src/interp/dec.asm\
+    src/interp/dpeek.asm\
+    src/interp/dpoke.asm\
+    src/interp/inc.asm\
+    src/interp/land.asm\
+    src/interp/lnot.asm\
+    src/interp/lor.asm\
+    src/interp/peek.asm\
+    src/interp/peekb.asm\
+    src/interp/poke.asm\
+    src/interp/pop.asm\
+    src/interp/push.asm\
+    src/interp/putbyte.asm\
+    src/interp/return.asm\
+    src/interp/shl8.asm\
+    src/interp/ushl.asm\
+    src/interp/varadd.asm\
+    src/interp/varstore.asm\
+    src/interp/for_exit.asm\
+    src/interp/jump.asm\
+    src/interp/saddr.asm\
+    src/interp/varaddr.asm
+
+MC_INT_AS_SRC=\
+    src/standalone.asm\
+    $(filter-out $(MC_EXCLUDE_AS_SRC),$(A800_AS_SRC))\
+    src/interp/mc_support.asm
+
+MC_FP_AS_SRC=\
+    src/standalone.asm\
+    $(filter-out $(MC_EXCLUDE_AS_SRC),$(A800_FP_AS_SRC))\
+    src/interp/mc_support.asm
+
+MC_CART_INT_AS_SRC=$(MC_INT_AS_SRC) src/cartridge.asm
+MC_CART_FP_AS_SRC=$(MC_FP_AS_SRC) src/cartridge.asm
+MC_A5200_AS_SRC=$(filter-out $(MC_EXCLUDE_AS_SRC),$(A5200_AS_SRC)) \
+    src/interp/mc_support.asm
+
+# Folders with MC assembly sources
+MC_AS_FOLDERS=\
+    src\
+    src/interp\
+    src/interp/a800\
+    src/interp/atari\
+    src/interp/atarifp\
+    src/interp/a5200
+
 # BAS editor source
 IDE_BAS_SRC=\
     src/editor.bas\
@@ -354,6 +447,80 @@ SAMP_OBJS=$(SAMPLE_BAS:%.bas=build/obj/%.o)
 RT_OBJS_ROM_INT=$(RT_AS_SRC:src/%.asm=build/obj/rom-int/%.o)
 A800_ROM_OBJS=$(A800_AS_SRC:src/%.asm=build/obj/rom-int/%.o)
 
+# MC runtime objects
+MC_INT_OBJS=$(MC_INT_AS_SRC:src/%.asm=build/obj/mc-int/%.o)
+MC_FP_OBJS=$(MC_FP_AS_SRC:src/%.asm=build/obj/mc-fp/%.o)
+MC_CART_INT_OBJS=$(MC_CART_INT_AS_SRC:src/%.asm=build/obj/mc-cart-int/%.o)
+MC_CART_FP_OBJS=$(MC_CART_FP_AS_SRC:src/%.asm=build/obj/mc-cart-fp/%.o)
+MC_A5200_OBJS=$(MC_A5200_AS_SRC:src/%.asm=build/obj/a5200-mc/%.o)
+
+# Atari-hosted MC compiler front end objects
+MC_COMP_CORE_AS_SRC=\
+    src/mc-start.asm\
+    src/mc-fbc.asm\
+    src/parse.asm\
+    src/actions.asm\
+    src/errors.asm\
+    src/memptr.asm\
+    src/vars.asm\
+    src/mc-walker.asm\
+    src/mc-peep.asm\
+    src/mc-const.asm\
+    src/mc-saddr.asm\
+    src/mc-for.asm\
+    src/mc-labels.asm\
+    src/mc-state.asm\
+    src/mc-memory.asm\
+    src/mc-data.asm\
+    src/mc-layout.asm
+MC_COMP_XEX_AS_SRC=\
+    src/mc-emit.asm\
+    src/mc-gen.asm\
+    src/mc-xex.asm
+MC_COMP_CORE_OBJS=$(MC_COMP_CORE_AS_SRC:src/%.asm=build/obj/mc-comp/%.o)
+MC_COMP_XEX_OBJS=$(MC_COMP_XEX_AS_SRC:src/%.asm=build/obj/mc-comp/%.o)
+MC_COMP_OBJS=$(MC_COMP_CORE_OBJS) $(MC_COMP_XEX_OBJS)
+MC_COMP_FP_CORE_OBJS=$(MC_COMP_CORE_AS_SRC:src/%.asm=build/obj/mc-comp-fp/%.o)
+MC_COMP_FP_XEX_OBJS=$(MC_COMP_XEX_AS_SRC:src/%.asm=build/obj/mc-comp-fp/%.o)
+MC_COMP_FP_OBJS=$(MC_COMP_FP_CORE_OBJS) $(MC_COMP_FP_XEX_OBJS)
+MC_COMP_DUMP_OBJS=$(MC_COMP_CORE_OBJS:build/obj/mc-comp/mc-fbc.o=build/obj/mc-comp/mc-stream-dump.o)
+MC_COMP_DUMPFULL_OBJS=$(MC_COMP_CORE_OBJS:build/obj/mc-comp/mc-fbc.o=build/obj/mc-comp/mc-stream-dumpfull.o)
+MC_COMP_PARSE_OBJS=$(MC_COMP_CORE_OBJS:build/obj/mc-comp/mc-fbc.o=build/obj/mc-comp/mc-stream-parse.o) build/obj/mc-comp/mc-debug-stub.o
+MC_COMP_ZEROCODE_OBJS=$(MC_COMP_CORE_OBJS:build/obj/mc-comp/mc-fbc.o=build/obj/mc-comp/mc-fbc-zerocode.o) $(MC_COMP_XEX_OBJS)
+MC_COMP_FP_ZEROCODE_OBJS=$(MC_COMP_FP_CORE_OBJS:build/obj/mc-comp-fp/mc-fbc.o=build/obj/mc-comp-fp/mc-fbc-zerocode.o) $(MC_COMP_FP_XEX_OBJS)
+MC_DEBUG_AS_SRC=\
+    src/mc-debug.asm\
+    src/mc-dumpir.asm
+MC_DEBUG_DUMP_OBJS=$(MC_DEBUG_AS_SRC:src/%.asm=build/obj/mc-debug-dump/%.o) \
+    build/obj/mc-debug-dump/mc-dumpops-stub.o
+MC_DEBUG_DUMPFULL_OBJS=$(MC_DEBUG_AS_SRC:src/%.asm=build/obj/mc-debug-dumpfull/%.o) \
+    build/obj/mc-debug-dumpfull/mc-dumpops.o
+MC_TOKEN_OBJS=build/gen/atari-int/mc-tokens.o
+MC_FP_TOKEN_OBJS=build/gen/atari-fp/mc-tokens.o
+MC_TOKEN_DEFS=build/gen/atari-int/mc-tokens.def
+MC_FP_TOKEN_DEFS=build/gen/atari-fp/mc-tokens.def
+MC_CODEGEN_DEF=compiler/mc-codegen.def
+MC_CODEGEN_ASM=build/gen/atari-int/mc-codegen.asm
+MC_CODEGEN_H=build/gen/atari-int/mc-codegen.h
+MC_CODEGEN_OBJ=build/gen/atari-int/mc-codegen.o
+MC_FP_CODEGEN_ASM=build/gen/atari-fp/mc-codegen.asm
+MC_FP_CODEGEN_H=build/gen/atari-fp/mc-codegen.h
+MC_FP_CODEGEN_OBJ=build/gen/atari-fp/mc-codegen.o
+MC_RULE_OBJS=build/gen/atari-int/mc-rules.o
+MC_FP_RULE_OBJS=build/gen/atari-fp/mc-rules.o
+# Objects that may be present from older MC source lists; always clean them.
+MC_SHIM_OBJS=\
+    build/obj/mc-int/interp/mc_call.o\
+    build/obj/mc-fp/interp/mc_call.o\
+    build/obj/mc-comp/mc-report.o\
+    build/obj/mc-comp-fp/mc-report.o\
+    build/obj/mc-comp/mc-proc.o\
+    build/obj/mc-comp-fp/mc-proc.o
+MC_EXCLUDED_OBJS=\
+    $(MC_EXCLUDE_AS_SRC:src/%.asm=build/obj/mc-int/%.o)\
+    $(MC_EXCLUDE_AS_SRC:src/%.asm=build/obj/mc-fp/%.o)
+MC_EXTRA_OBJS=$(MC_SHIM_OBJS) $(MC_EXCLUDED_OBJS)
+
 # Compiler library files
 COMPILER_COMMON=\
 	 $(LIB_INT)\
@@ -361,12 +528,21 @@ COMPILER_COMMON=\
 	 $(LIB_ROM_INT)\
 	 $(LIB_ROM_FP)\
 	 $(LIB_A5200)\
+	 $(LIB_MC_INT)\
+	 $(LIB_MC_FP)\
+	 $(LIB_MC_CART_INT)\
+	 $(LIB_MC_CART_FP)\
+	 $(LIB_MC_A5200)\
 	 build/compiler/fastbasic.cfg\
+	 build/compiler/fastbasic-mc.cfg\
 	 build/compiler/fastbasic-a5200.cfg\
 	 build/compiler/fastbasic-cart.cfg\
+	 build/compiler/fastbasic-cart-mc.cfg\
+	 build/compiler/fastbasic-a5200-mc.cfg\
 	 build/compiler/USAGE.md\
 	 build/compiler/LICENSE\
 	 build/compiler/MANUAL.md\
+	 build/compiler/mc-codegen.def\
 	 build/compiler/asminc/atari_antic.inc\
 	 build/compiler/asminc/atari_gtia.inc\
 	 build/compiler/asminc/atari.inc\
@@ -386,6 +562,8 @@ COMPILER_COMMON=\
 	 build/compiler/syntax/pm.syn\
 	 build/compiler/syntax/sio.syn\
 	 build/compiler/syntax/sound.syn\
+	 build/compiler/peephole/peephole.def\
+	 build/compiler/peephole/README.md\
 	 build/compiler/a5200.tgt\
 	 build/compiler/a800.tgt\
 	 build/compiler/atari-5200.tgt\
@@ -403,9 +581,16 @@ COMPILER_SRC=\
 	ifile.cc\
 	looptype.cc\
 	main.cc\
+	mc-codegen.cc\
+	mc-for.cc\
+	mc-tokens.cc\
+	mcode.cc\
 	os.cc\
 	parser.cc\
 	parser-actions.cc\
+	peephole-dsl.cc\
+	peephole-handlers.cc\
+	peephole-optimize.cc\
 	peephole.cc\
 	target.cc\
 	vartype.cc\
@@ -626,6 +811,16 @@ SYNTAX_FP=\
 	src/syntax/float.syn\
 	src/syntax/fujinet.syn\
 
+# Generated MC token enums for the Atari MC compilers
+MC_TOKEN_ENUMS=\
+	build/gen/atari-int/mc-tokens.asm\
+	build/gen/atari-fp/mc-tokens.asm
+
+# Generated MC peephole rule tables
+MC_RULE_ASMS=\
+	build/gen/atari-int/mc-rules.asm\
+	build/gen/atari-fp/mc-rules.asm
+
 # Host compiler
 COMPILER_HOST=\
 	 $(CA65_HOST)\
@@ -661,6 +856,10 @@ OBJS=$(RT_OBJS_FP) \
      $(IDE_OBJS_INT) $(IDE_BAS_OBJS_INT) \
      $(A800_OBJS) \
      $(RT_OBJS_ROM_INT) $(A800_ROM_OBJS) \
+     $(MC_INT_OBJS) $(MC_FP_OBJS) \
+     $(MC_CART_INT_OBJS) $(MC_CART_FP_OBJS) \
+     $(MC_A5200_OBJS) \
+     $(MC_EXTRA_OBJS) \
      $(SAMP_OBJS)
 
 # Listing files
@@ -686,19 +885,33 @@ BUILD_FOLDERS=\
  $(AS_FOLDERS:src%=build/obj/rom-fp%)\
  $(AS_FOLDERS:src%=build/obj/rom-int%)\
  $(AS_FOLDERS:src%=build/obj/a5200%)\
+ $(MC_AS_FOLDERS:src%=build/obj/mc-int%)\
+ $(MC_AS_FOLDERS:src%=build/obj/mc-fp%)\
+ $(MC_AS_FOLDERS:src%=build/obj/mc-cart-int%)\
+ $(MC_AS_FOLDERS:src%=build/obj/mc-cart-fp%)\
+ $(MC_AS_FOLDERS:src%=build/obj/a5200-mc%)\
+ build/obj/mc-comp\
+ build/obj/mc-comp-fp\
+ build/obj/mc-debug-dump\
+ build/obj/mc-debug-dumpfull\
+ build/obj/mc-unit\
  build/bin\
  build/compiler/asminc\
  build/compiler/syntax\
+ build/compiler/peephole\
  build/compiler\
  build/disk\
  build/gen/fp\
  build/gen/int\
+ build/gen/atari-int\
+ build/gen/atari-fp\
  build/gen\
  build/obj/cxx\
  build/obj/cxx-tgt\
  build/obj/tests\
  build/obj\
  build/tests\
+ build/tests-mc\
  build\
 
 

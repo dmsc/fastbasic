@@ -24,16 +24,6 @@
 ; linked into a combine executable.)
 
 
-; Standalone interpreter variables
-; --------------------------------
-
-        ; Main bytecode symbol
-        .exportzp       array_ptr, BASIC_TOP
-
-        .zeropage
-
-        ; Zero page variables:
-array_ptr:      .res    2       ; Top of array memory
-BASIC_TOP=      array_ptr
+; Standalone interpreter variables are allocated in the runtime ZP tail.
 
 ; vi:syntax=asm_ca65

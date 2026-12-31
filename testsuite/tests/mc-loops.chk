@@ -1,0 +1,4 @@
+Name: MC nested loops
+Test: run-cross
+Output:
+25

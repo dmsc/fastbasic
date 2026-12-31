@@ -1,0 +1,289 @@
+; mc-gen.asm: walk the IR and generate machine code
+; -------------------------------------------------
+;
+; Expands each IR token through the generated token table/actions, emits
+; program code, and computes the final variable heap page.
+
+.include "mc-defs.inc"
+.include "mc-walker.inc"
+
+        .importzp       mc_code_ptr, mc_data_len, mc_err_kind, mc_final_pass
+        .importzp       mc_heap_page, mc_usr_depth
+
+        .import         mc_tok_tab_l, mc_tok_tab_h
+        .importzp       TOK_USR_ADDR, TOK_USR_CALL
+        .importzp       sptr, usr_vec
+.ifdef FASTBASIC_FP
+        .importzp       TOK_FLOAT
+        .import         mc_fp_const
+.endif
+        .importzp       TOK_CSTRING, label_count
+        .importzp       tmp1, tmp2, move_source, move_dest, mc_parser_zp
+        .import         mc_emit_code, mc_emit_code_2, mc_emit_template
+        .import         mc_label_code_ptr
+        .import         mc_data_base
+
+        .export         mc_gen_code, mc_finish_layout, mc_gen_cstring
+.ifdef FASTBASIC_FP
+        .export         mc_gen_float
+.endif
+        .export         mc_gen_usr_addr, mc_gen_usr_call, mc_add_fix
+        .importzp       mc_str_addr
+
+        .segment "MCGEN"
+
+mc_gen_code:
+        jsr     mc_data_base
+        stx     mc_code_ptr
+        sta     mc_code_ptr+1
+        lda     #0
+        sta     mc_err_kind
+        sta     mc_usr_depth
+        lda     mc_parser_zp
+        sta     mc_str_addr
+        lda     mc_parser_zp+1
+        sta     mc_str_addr+1
+        ; Pass 1 starts from unknown labels and records their offsets.  Pass 2
+        ; reuses those offsets so forward references can be emitted directly.
+        ; Both passes emit the same number of bytes for every item; only
+        ; operand values differ.
+        lda     mc_final_pass
+        bne     mc_gen_init_done
+        ldx     #0
+mc_gen_init_loop:
+        cpx     label_count
+        beq     mc_gen_init_done
+        txa
+        jsr     mc_label_code_ptr
+        ldy     #0
+        lda     #$FF
+        sta     (tmp1),y
+        iny
+        sta     (tmp1),y
+        inx
+        bne     mc_gen_init_loop
+mc_gen_init_done:
+        jsr     mc_walk_first
+; TOKEN falls through; LABEL takes the long jump to its handler.
+mc_gen_loop:
+        bne     :+
+        rts                     ; END
+:       bpl     :+
+        jmp     mc_gen_label
+:
+mc_gen_token:
+        ldx     mc_w_tok
+        lda     mc_tok_tab_h,x
+        beq     mc_gen_bad_token        ; High byte == 0: bad token
+        bmi     mc_gen_runtime          ; High bit set: direct JSR target
+        sta     tmp1+1
+        lda     mc_tok_tab_l,x
+        sta     tmp1
+        cpx     #TOK_CSTRING
+        beq     mc_gen_action
+        cpx     #TOK_USR_ADDR
+        beq     mc_gen_action
+        cpx     #TOK_USR_CALL
+        beq     mc_gen_action
+.ifdef FASTBASIC_FP
+        cpx     #TOK_FLOAT
+        beq     mc_gen_action
+.endif
+        ; Template: A/X = table entry.
+        ldx     tmp1+1
+        jsr     mc_emit_template
+        jmp     mc_gen_next
+mc_gen_action:
+        jmp     (tmp1)
+mc_gen_bad_token:
+        lda     #MC_ERR_INTERNAL
+        bne     mc_gen_set_err
+mc_gen_runtime:
+        and     #$7F
+        pha
+        lda     mc_tok_tab_l,x
+        tax
+        lda     #$20            ; JSR abs target
+        jsr     mc_emit_code_2
+        pla
+        jsr     mc_emit_code
+        jmp     mc_gen_next
+mc_gen_usr_addr:
+        lda     mc_usr_depth
+        bne     mc_gen_usr_nested
+        inc     mc_usr_depth
+        ; Store the routine address, then JSR to the argument code following
+        ; the JMP below.  The JSR return address is the JMP instruction, so
+        ; after the routine pops its arguments, RTS returns here and jumps to
+        ; the continuation.
+        lda     #$85            ; STA zp
+        ldx     #<usr_vec
+        jsr     mc_emit_code_2
+        lda     #$86            ; STX zp
+        ldx     #<(usr_vec+1)
+        jsr     mc_emit_code_2
+        ; JSR target = this instruction + 6 (the JSR and the JMP below).
+        clc
+        lda     mc_code_ptr
+        adc     #<(MC_FINAL_DELTA + 6)
+        tax
+        lda     mc_code_ptr+1
+        adc     #>(MC_FINAL_DELTA + 6)
+        pha
+        lda     #$20            ; JSR abs
+        jsr     mc_emit_code_2
+        pla
+        ldx     #$4C            ; JMP abs, patched at USR_CALL
+        jsr     mc_emit_code_2
+        lda     mc_code_ptr
+        sta     move_dest
+        lda     mc_code_ptr+1
+        sta     move_dest+1
+        lda     #0
+        tax
+        jsr     mc_emit_code_2
+        jmp     mc_gen_next
+mc_gen_usr_nested:
+        lda     #MC_ERR_NESTED_USR
+mc_gen_set_err:
+        sta     mc_err_kind
+        rts
+mc_gen_usr_call:
+        dec     mc_usr_depth
+        ; Call the routine through usr_vec.  The continuation starts right
+        ; after this JMP.
+        lda     #$6C            ; JMP (abs)
+        jsr     mc_emit_code
+        lda     #<usr_vec
+        ldx     #>usr_vec
+        jsr     mc_emit_code_2
+        lda     mc_err_kind
+        bne     mc_gen_usr_call_done
+        ; Patch the JMP emitted by USR_ADDR.  The continuation is the next
+        ; instruction, which is loaded at mc_code_ptr + MC_FINAL_DELTA.
+        ; A successful mc_emit_code_2 above leaves Y=0.
+        clc
+        lda     mc_code_ptr
+        adc     #<MC_FINAL_DELTA
+        sta     (move_dest),y
+        iny
+        lda     mc_code_ptr+1
+        adc     #>MC_FINAL_DELTA
+        sta     (move_dest),y
+mc_gen_usr_call_done:
+        lda     #$A4            ; LDY zp
+        ldx     #<sptr
+        jsr     mc_emit_code_2
+        jmp     mc_gen_next
+.ifdef FASTBASIC_FP
+mc_gen_float:
+        ; JSR mc_fp_const followed by the six encoded FP bytes in the IR.
+        lda     #$20
+        jsr     mc_emit_code
+        lda     #<mc_fp_const
+        ldx     #>mc_fp_const
+        jsr     mc_emit_code_2
+        ldx     #1
+mc_gen_float_loop:
+        txa
+        tay
+        lda     (mc_w_ptr),y
+
+        jsr     mc_emit_code
+        inx
+        cpx     #7
+        bne     mc_gen_float_loop
+        beq     mc_gen_next     ; Z is set after the not-taken BNE
+.endif
+
+; Emit a 2-byte label address.  Input: A = label number.  Pass 1 writes
+; placeholders; pass 2 uses the offsets collected by pass 1, so no fixup list
+; is needed.
+mc_add_fix:
+        ldy     mc_final_pass
+        bne     add_fix_final
+        lda     #0
+        tax
+        jmp     mc_emit_code_2
+add_fix_final:
+        jsr     mc_label_code_ptr
+        ldy     #1
+        lda     (tmp1),y
+        tax
+        dey
+        lda     (tmp1),y
+        cpx     #$FF
+        bne     add_fix_emit
+        cmp     #$FF
+        bne     add_fix_emit
+        jmp     mc_gen_bad_token
+add_fix_emit:
+        jmp     mc_emit_code_2
+
+mc_gen_label:
+        lda     mc_w_label
+        jsr     mc_label_code_ptr
+        ; Store the final loaded address.  Staging is at CODE; final DATA/code
+        ; starts after the runtime.
+        clc
+        lda     mc_code_ptr
+        adc     #<MC_FINAL_DELTA
+        ; The walker returns IR_LABEL with Y=0.
+        sta     (tmp1),y
+        iny
+        lda     mc_code_ptr+1
+        adc     #>MC_FINAL_DELTA
+        sta     (tmp1),y
+        jmp     mc_gen_next
+
+mc_gen_cstring:
+
+        ; Address of the pre-extracted string after the runtime.
+        clc
+        lda     #<MC_FINAL_DATA
+        adc     mc_str_addr
+        tax
+        php
+
+        lda     #$A9
+        jsr     mc_emit_code_2
+
+        plp
+        lda     #>MC_FINAL_DATA
+        adc     mc_str_addr+1
+        tax
+        lda     #$A2
+
+        jsr     mc_emit_code_2
+
+        ; Advance by one length byte plus the characters.
+        ldy     #1
+        lda     (mc_w_ptr),y
+        sec
+        adc     mc_str_addr
+        sta     mc_str_addr
+        bcc     mc_gen_next
+        inc     mc_str_addr+1
+mc_gen_next:
+        lda     mc_err_kind
+        bne     mc_gen_done
+        jsr     mc_walk_next
+        jmp     mc_gen_loop
+mc_gen_done:
+        rts
+
+
+; Compute the page-aligned variable heap after the generated code.
+mc_finish_layout:
+        ; Final code end = staging pointer + staging/final delta.
+        clc
+        lda     mc_code_ptr
+        adc     #<MC_FINAL_DELTA
+        php
+        lda     mc_code_ptr+1
+        adc     #>MC_FINAL_DELTA
+        sta     mc_heap_page
+        plp
+        beq     :+
+        inc     mc_heap_page
+:       rts

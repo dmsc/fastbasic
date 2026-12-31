@@ -95,43 +95,47 @@ endproc
 PROC ClrTopLine
   exec SaveLine
   pos. 0,0
-  ? "œ";
+  ? ""$9C$9D"";
 ENDPROC
 
 '-------------------------------------
 ' Edit top line for input
+' Returns 1 if the line was accepted, 0 if cancelled.
 '
 PROC InputLine
   do
     get key
     ' Accept left/right arrows, backspace and standard characters
-    if key >= 30 and key <= 124 or key = 126
+    ' Same as: key >= 30 and key <= 124
+    if abs(key - 77) < 48 or key = 126
       put key
     ' Process ENTER
     elif key = 155
       pos. 6, 0
       poke @CH, 12: ' Force ENTER
-      key = 0
-      exit
+      return 1
     else
     ' Otherwise simply exit
       exec ShowInfo
       exit
     endif
   loop
+  return 0
 ENDPROC
 
 '-------------------------------------
 ' Gets a filename with minimal line editing
+' Returns 1 if a filename was accepted, 0 if cancelled.
 '
 PROC InputFilename
   ' Show current filename:
   ? "? "; FileName$;
-  exec InputLine
-  if not key
+  if @InputLine()
     input ; FileName$
     exec ShowInfo
+    return 1
   endif
+  return 0
 ENDPROC
 
 '-------------------------------------
@@ -185,7 +189,7 @@ ENDPROC
 '
 PROC DeleteChar
   fileSaved = 0
-  edited = 1
+  inc edited
   linLen = linLen - 1
   move 1 + EditBuf + column, EditBuf + column, linLen - column
   exec ForceDrawCurrentLine
@@ -225,8 +229,7 @@ PROC DrawCurrentLine
   endif
   lDraw = scrLine
 
-  pos. scrColumn, scrLine
-  put 29
+  exec PutCursor
 ENDPROC
 
 '-------------------------------------
@@ -234,7 +237,7 @@ ENDPROC
 '
 PROC InsertChar
   fileSaved = 0
-  edited = 1
+  inc edited
   ptr = EditBuf + column
   -move ptr, ptr+1, linLen - column
   poke ptr, key
@@ -291,15 +294,27 @@ ENDPROC
 '-------------------------------------
 ' Copy current line to edit buffer
 '
+PROC GetLineLen index
+  ptr = ScrAdr(index)
+  return ScrAdr(index+1) - ptr - 1
+ENDPROC
+
 PROC CopyToEdit
-  ptr = ScrAdr(scrLine)
-  linLen = ScrAdr(scrLine+1) - ptr - 1
+  linLen = @GetLineLen(scrLine)
 
   ' Get column in range
   if column > linLen
     column = linLen
   endif
 
+  ' Falls through into 'CopyLine' (must be the next PROC)
+  exec CopyLine
+ENDPROC
+
+'-------------------------------------
+' Copy line at 'ptr' with length 'linLen' to edit buffer
+'
+PROC CopyLine
   ' Copy line to 'Edit' buffer, if not too long
   if linLen > 255
     linLen = 255
@@ -314,8 +329,7 @@ ENDPROC
 PROC AskSaveFile
   exec ClrTopLine
   ? "Save";
-  exec InputFileName
-  if key
+  if not @InputFileName()
     ' Don't save
     exit
   endif
@@ -328,7 +342,7 @@ PROC AskSaveFile
       ' Save ok, close
       close #1
       if err() = 1
-        fileSaved = 1
+        inc fileSaved
         Exit
       endif
     endif
@@ -358,28 +372,34 @@ PROC ShowInfo
   repeat : put $92 : until peek(@@RMARGN) = peek(@@COLCRS)
   ' Fill last character
   poke @@OLDCHR, $D2
-  ' Go to cursor position
+  ' Go to cursor position, falls through into 'PutCursor' (must be the next PROC)
+  exec PutCursor
+ENDPROC
+
+'-------------------------------------
+' Moves the cursor to the current edit position
+'
+PROC PutCursor
   pos. scrColumn, scrLine
   put 29
 ENDPROC
 
 '-------------------------------------
-' Ask to save a file if it is changed
-' from last save.
-PROC AskSaveFileChanged
-  key = 0
+' Ask to save a file if it is changed from last save.
+' Returns 1 if the caller may continue, 0 to cancel the operation.
+PROC CheckUnsavedChanges
   while not fileSaved
    exec AskSaveFile
    ' ESC means "don't save, cancel operation"
    if key = 27
-     exit
+     return 0
    endif
    ' CONTROL-C means "don't save, lose changes"
    if key = 3
-     key = 0
      exit
    endif
   wend
+  return 1
 ENDPROC
 
 '-------------------------------------
@@ -436,8 +456,7 @@ ENDPROC
 ' Draws line 'Y' from file buffer
 '
 PROC DrawLineOrig
-  ptr = ScrAdr(y)
-  lLen = ScrAdr(y+1) - ptr - 1
+  lLen = @GetLineLen(y)
   hDraw = 0
   exec DrawLinePtr
 ENDPROC
@@ -558,7 +577,7 @@ ENDPROC
 '
 PROC RedrawNewFile
   close #1
-  fileSaved = 1
+  inc fileSaved
   column = 0
   topLine = 0
   scrLine = 0
@@ -600,13 +619,13 @@ PROC RedrawScreen
   hdraw = 0
   y = 0
   nptr = ScrAdr(0)
-  while y < 23
+  repeat
     exec CountLines
     lLen = nptr - ptr - 1
     exec DrawLinePtr
     inc y
     ScrAdr(y) = nptr
-  wend
+  until y >= 23
 
   exec ChgLine
 ENDPROC
@@ -709,7 +728,7 @@ PROC InsertNormalKey
       exec InsertChar
       inc column
       inc scrColumn
-      if linLen = column and scrColumn < peek(@@RMARGN)
+      if scrColumn < peek(@@RMARGN) and linLen = column
         poke @DSPFLG, 1
         put key
         poke @DSPFLG, 0
@@ -774,10 +793,12 @@ PROC MoveLineUp
   pos. 0, scrLine+1
   put 156
   nptr = ScrAdr(scrLine)
-  for y = scrLine to 22
+  y = scrLine
+  repeat
     exec CountLines
-    ScrAdr(y+1) = nptr
-  next y
+    inc y
+    ScrAdr(y) = nptr
+  until y > 22
   y = scrLine
   exec DrawLineOrig
   edited = 0
@@ -852,11 +873,8 @@ PROC CopyFromMark
 
     ' Copy our source line to the edit buffer, simulating an edit
     linLen = nptr - ptr - 1
-    if linLen > 255
-      linLen = 255
-    endif
-    move ptr, EditBuf, linLen
-    edited = 1
+    exec CopyLine
+    inc edited
     exec SaveLine
     exec ForceDrawCurrentLine
 
@@ -888,7 +906,8 @@ PROC ProcessKeys
   if key = $9B
     exec ReturnKey
 
-  elif (escape or ( ((key & 127) >= $20) and ((key & 127) < 125)) )
+  ' Normal key if (key & 127) is in the range $20 to 124: abs(k - 78) < 47
+  elif (escape or abs((key & 127) - 78) < 47)
     exec InsertNormalKey
   '--------------------------------
   ' Command keys handling
@@ -970,8 +989,7 @@ PROC ProcessKeys
   '
   '--------- Control-Q (exit) -----
   elif key = $11
-    exec AskSaveFileChanged
-    if not key
+    if @CheckUnsavedChanges()
       cls
       poke @@LMARGN, OldMargin
       end
@@ -991,19 +1009,16 @@ PROC ProcessKeys
   '
   '--------- Control-N (new) -----
   elif key = $0E
-    exec AskSaveFileChanged
-    if not key
+    if @CheckUnsavedChanges()
       exec NewFile
     endif
   '
   '--------- Control-L (load) -----
   elif key = $0C
-    exec AskSaveFileChanged
-    if not key
+    if @CheckUnsavedChanges()
       exec ClrTopLine
       ? "Load";
-      exec InputFileName
-      if not key
+      if @InputFileName()
         exec LoadFile
       endif
     endif
@@ -1012,8 +1027,7 @@ PROC ProcessKeys
   elif key = $07
     exec ClrTopLine
     ? "Line? ";
-    exec InputLine
-    if not key
+    if @InputLine()
       input ; topLine
       topLine = abs(topLine - 1)
       scrLine = 0
@@ -1033,7 +1047,7 @@ PROC ProcessKeys
   '
   '--------- Escape ---------------
   elif key = $1B
-    escape = 1
+    inc escape
  'else
     ' Unknown Control Key
   endif
@@ -1050,8 +1064,7 @@ PROC SaveCompiledFile
   exec DefaultFileName
 
   ? "Name";
-  exec InputFileName
-  if key
+  if not @InputFileName()
     ' Don't save
     exit
   endif

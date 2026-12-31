@@ -82,6 +82,6 @@ exit:
 .endproc
 
         .include "deftok.inc"
-        deftoken "FP_ATN"
+        deftoken_mc "FP_ATN"
 
 ; vi:syntax=asm_ca65

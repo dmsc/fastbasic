@@ -28,17 +28,19 @@
 ; -----------------------------
 
         .export         set_grmode, gr_mask_p, gr_shift_x
-        .importzp       tmp1, move_dest, next_instruction
+        .importzp       tmp1, move_dest
+        .import         next_instruction
         .importzp       DINDEX, COLCRS, ROWCRS, SAVMSC, COLOR
         .import         mem_set_0, MEMTOP, GPRIOR
 
+        .include "mc.inc"
         .segment        "RUNTIME"
         .include        "atari5200.inc"
 
 
 .proc   EXE_GRAPHICS
         jsr     set_grmode
-        jmp     next_instruction
+        NEXT
 .endproc
 
         ; Modes supported:
@@ -216,6 +218,6 @@ gr_mask_p:      .byte   3,      1,     15,      3
 gr_shift_x:     .byte   2,      3,      1,      2
 
         .include "deftok.inc"
-        deftoken "GRAPHICS"
+        deftoken_mc "GRAPHICS"
 
 ; vi:syntax=asm_ca65

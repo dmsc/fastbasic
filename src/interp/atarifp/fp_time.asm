@@ -27,6 +27,7 @@
 ; Floating Point TIME function
 ; ----------------------------
 
+.include "mc.inc"
         .import         push_fr0
         .importzp       next_instruction
 
@@ -61,13 +62,13 @@ retry:  lda     RTCLOK+2
         jsr     IFP
         ; Add
         jsr     FADD
-        jmp     next_instruction
+        NEXT_LDY
 .endproc
 
 fp_256: ; 256 in floating point
         .byte $41,$02,$56,$00,$00,$00
 
         .include "deftok.inc"
-        deftoken "FP_TIME"
+        deftoken_mc "FP_TIME"
 
 ; vi:syntax=asm_ca65

@@ -23,8 +23,12 @@ reasons that the programs run so fast
 relative to its peers from the 1980s.
 
 The other reason is that the program is
-parsed on run, generating optimized
-code for very fast execution.
+parsed on run, generating compact
+bytecode for fast execution.  For
+maximum speed, the included
+command-line `FBC.COM`/`FBCI.COM`
+compilers translate programs to native
+6502 machine code.
 
 Currently, FastBasic supports:
 
@@ -40,12 +44,20 @@ Currently, FastBasic supports:
   255 characters.
 - Arrays of "word", "byte", floating
   point and strings.
-- User defined procedures, with integer
-  parameters.
-- Compilation to binary loadable files.
+- User defined procedures and
+  functions, with integer parameters;
+  functions return an integer value.
+- Compilation to binary loadable files,
+  either from the IDE or from the
+  command line.
+- Two compilers: the IDE has a fast
+  built-in compiler, and `FBC.COM`/
+  `FBCI.COM` apply machine-code
+  optimization to produce much faster
+  programs.
 - Available as a full version `FB.COM`,
-  as a smaller integer-only `FBI.COM`,
-  and as a command-line compiler
+  a smaller integer-only `FBI.COM`,
+  and the command-line compilers
   `FBC.COM` and `FBCI.COM`.
 
 
@@ -58,7 +70,7 @@ prompt. This will load the IDE and
 present you with a little help text:
 
     --D:HELP.TXT-------------------0--
-    '  FastBasic %VERSION% - (c) 2025 dmsc
+    '  FastBasic %VERSION% - (c) 2026 dmsc
     '
     ' Editor Help
     ' -----------
@@ -171,41 +183,62 @@ Press the `CONTROL` and `W` key and
 type a filename for your compiled
 program.  It is common practice to name
 your compiled programs with an
-extension of ".COM" or ".XEX." With
-".COM" extension files you don't need
+extension of `.COM` or `.XEX`. With
+`.COM` extension files you don't need
 to type the extension in some versions
-of DOS on the Atari.  The ".XEX" name is
+of DOS on the Atari.  The `.XEX` name is
 common in modern times to distinguish
 Atari executables from MSDOS/Windows
-programs (which are usually ".EXE" or
-sometimes ".COM")
+programs (which are usually `.EXE` or
+sometimes `.COM`)
 
 Compiled programs include the full
 FastBasic runtime, so you can
 distribute them alone without the IDE.
+The IDE's built-in compiler is fast,
+and its output is already about 4
+times faster than compiled Turbo-BASIC
+XL on the sieve benchmark, making it
+ideal while developing.
 
-You can also compile a program directly
-from DOS by using the included command
-line compiler `FBC.COM`. You can provide
-the BASIC source and the compiled output
-file names in the command line; if not
-given the compiler will prompt you to
-input a file name.
+For the fastest executables, compile
+from DOS with `FBC.COM` (or
+`FBCI.COM` for integer-only programs),
+the included command-line compilers.
+They apply machine-code optimization
+and produce programs that run about 5
+times faster than IDE-compiled
+programs on the sieve benchmark.  You
+can provide the BASIC source and the
+compiled output file names in the
+command line; if not given the
+compiler will prompt you to input a
+file name.
 
-If you don't use floating point, using
-the integer versions (`FBI` and `FBCI`)
-will compile to a smaller file.
+For example, at the DOS prompt:
+
+    FBC MYPROG.BAS MYPROG.XEX
+
+FBC and FBCI take longer and need more
+memory than the IDE compiler, but the
+output does not include the bytecode
+interpreter, so its size is often
+similar to an IDE-compiled program.
+
+If you don't use floating point, the
+integer-only `FBI` IDE produces smaller
+programs.
 
 
 Advanced Editor Usage
 =====================
 
 The editor includes a few commands,
-most of those are already explainded
+most of those are already explained
 above.
 
 - `CONTROL-A` and `CONTROL-E`
-  Moves the cursor ro the beginning or
+  Moves the cursor to the beginning or
   the end of the line respectively.
 
 - `CONTROL-U` and `CONTROL-I`
@@ -283,7 +316,7 @@ the following main rules:
    - a statement followed by its
      parameters,
    - a variable assignment, this is a
-     name followed by `=` and a the
+     name followed by `=` and the
      expression for the new value.
      For string variables, there is
      also a concatenation operator,
@@ -624,12 +657,12 @@ for the new string, you can't compare
 two values without first assigning one
 of them to a new string variable.
 
-This will print "ERROR":
+This will print `ERROR`:
 
     A$="Don't Work"
     IF A$[2,2] = A$[3,3] THEN ? "ERROR"
 
-while this will print "GOOD"
+While this will print `GOOD`:
 
     A$="Long string"
     B$=A$[2,2]
@@ -722,7 +755,7 @@ and the abbreviated syntax.
   negative. If you need to measure more
   than this amount, consider using the
   floating-point version `%TIME`
-  Note: TIME is special, and does not
+  Note: `TIME` is special, and does not
   need parentheses.
 
 - ABS(_num_) / A.(_num_) :
@@ -806,7 +839,7 @@ graphics.
 
 - KEY() / K. :
   Returns 0 if no key was pressed, or a
-  keycode. The returned value only goes
+  key code. The returned value only goes
   to 0 after reading the key in the OS
   (via a `GET` or `POKE 764, 255`
   statement).
@@ -874,7 +907,7 @@ will return an invalid value, and the
   function, but returning a 24 bit
   number that does not wrap until more
   than 3 days.
-  Note: Don't use the  `TIMER` statement
+  Note: Don't use the `TIMER` statement
   if you are using this function, as the
   returned value will be invalid.
 
@@ -948,10 +981,10 @@ with the hardware. Use with care!
   HIGH part of the last parameter, and
   so on.
 
-  The value of the A and X registers is
-  used as a return value of the
-  function, with A the low part and X
-  the high part.
+  The value of `A` and `X` registers
+  is used as a return value of the
+  function, with `A` the low part and
+  `X` the high part.
 
   This is a sample usage code snippet:
 
@@ -961,6 +994,15 @@ with the hardware. Use with care!
         ? i, USR(ADR(ml),i)
       NEXT i
 
+  A `USR` call cannot appear inside the
+  arguments of another `USR` call.
+  For example, `USR(addr1, USR(addr2, 3))`
+  is not supported.  Compute the inner
+  result into a variable first:
+
+      x = USR(addr2, 3)
+      ? USR(addr1, x)
+
 - $(_addr_) :
   Returns the string at memory address
   _addr_.
@@ -968,7 +1010,7 @@ with the hardware. Use with care!
   This is the inverse of `ADR()`, and
   can be used to create arbitrary
   strings in memory. For example, the
-  following code prints "AB":
+  following code prints `AB`:
 
       DATA x() byte = 2, $41, $42
       ? $( ADR(x) )
@@ -983,6 +1025,14 @@ with the hardware. Use with care!
 - %(_n_) :
   This returns the floating-point
   value stored at memory address _n_.
+
+  This function is special, as it is
+  possible to use it also at the left
+  side of an assignment, to store a
+  floating point into an address:
+
+      %(1536) = 0.1234
+      ? %(1536)
 
 
 List Of Statements
@@ -999,7 +1049,7 @@ Console Print and Input Statements
 **Reads Key From Keyboard**  
 **GET _var_ / GE.**
 
-  Waits for a keypress and writes the
+  Waits for a key press and writes the
   key value to _var_, which can be a
   variable name or an array position
   (like "array(123)").
@@ -1028,7 +1078,7 @@ Console Print and Input Statements
 **Input Variable Or String**  
 **INPUT _var_ / I.**  
 **INPUT "prompt"; _var_**  
-**INPUT "prompt", _var_**
+**INPUT "prompt", _var_**  
 **INPUT ; _var_**
 
   Reads from keyboard/screen and stores
@@ -1046,13 +1096,13 @@ Console Print and Input Statements
 
   If the value can't be read because
   input errors, the error is stored in
-  ERR variable. Valid errors are 128 if
+  `ERR()`. Valid errors are 128 if
   BREAK key is pressed and 136 if
   CONTROL-3 is pressed.
 
   In case of a numeric variable, if the
   value can't be converted to a number,
-  the value 18 is stored in ERR().
+  the value 18 is stored in `ERR()`.
 
   See the _Device Input and Output
   Statements_ section for the `INPUT #`
@@ -1064,8 +1114,8 @@ Console Print and Input Statements
 
   Moves the screen cursor position to
   the given _column_ and _row_, so the
-  next PRINT statement outputs at that
-  position.
+  next `PRINT` statement outputs at
+  that position.
 
   Rows and columns are numerated from
   0.
@@ -1123,6 +1173,20 @@ Console Print and Input Statements
       ' In GRAPHICS 2:
       S = 1234
       ? #6, "SCORE: "; COLOR(32) S
+
+  Do not change the internal print-color
+  shadow with `POKE`; use `COLOR()` so
+  the statement-local reset is applied.
+
+  A function called from within a
+  `PRINT` statement must only compute
+  and return its value. It must not
+  perform its own output or change the
+  I/O channel: the channel and print
+  color are statement-local, so a
+  nested `PRINT` changes the state
+  expected by the rest of the outer
+  statement.
 
   The `TAB` function advances the
   position to a column multiple of the
@@ -1220,12 +1284,12 @@ Control Statements
 **LOOP / L.**
 
   Starts and ends an endless
-  repetition. When reaching the LOOP
-  statement the program begins again, 
+  repetition. When reaching the `LOOP`
+  statement the program begins again,
   executing from the DO statement.
 
   The only way to terminate the loop is
-  via an EXIT statement.
+  via an `EXIT` statement.
 
 
 **Calls A Subroutine**  
@@ -1235,10 +1299,9 @@ Control Statements
   optional parameters _num1_ and so on,
   separated by commas.
 
-  Note that the subroutine must be
-  defined with PROC with the same number
-  of parameters, but can be defined
-  before or after the call.
+  Note that you must use the same
+  number of parameters in the `PROC`
+  definition, before or after the call.
 
   Instead of `EXEC` you can simply use
   a `@` in front of the procedure name.
@@ -1246,7 +1309,7 @@ Control Statements
   `EXEC GAMEOVER` and `@GAMEOVER`.)
 
 
-**Exits From Loop Or PROC**  
+**Exits From Loop Or Procedure**  
 **EXIT / EX.**
 
   Exits current loop or subroutine by
@@ -1254,15 +1317,15 @@ Control Statements
 
   In case of loops, the program
   continues after the last statement of
-  the loop. In case of PROC, the
-  program returns to the calling EXEC.
+  the loop. In case of `PROC`, the
+  program returns to the calling `EXEC`
 
 
 **Loop Over Values Of A Variable**  
 **FOR _var_=_value_ TO _end_ [STEP _step_] / F. T. S.**  
 **NEXT _var_ / N.**
 
-  FOR loop allows performing a loop a
+  `FOR` loop allows performing a loop a
   specified number of times while
   keeping a counting variable.
 
@@ -1277,11 +1340,11 @@ Control Statements
   it terminates the loop.
 
   At the end of the loop, _var_ is
-  incremented by _step_ (or 1 if STEP
+  incremented by _step_ (or 1 if `STEP`
   is omitted) and the loops repeats.
 
-  An EXIT statement also terminates the
-  loop and skips to the end.
+  An `EXIT` statement also terminates
+  the loop and skips to the end.
 
   Note that if _step_ is positive, the
   iteration ends when the value of
@@ -1300,14 +1363,15 @@ Control Statements
   completely skipped.
 
   A slightly modified usage of the
-  FOR/NEXT loop allows for excluding
-  the variable name from NEXT; this
-  is required if _var_ is an array.
+  `FOR` / `NEXT` loop allows for
+  excluding the variable name from
+  `NEXT`; this is required if _var_ is
+  an array.
 
-  This is an example of NEXT without
+  This is an example of `NEXT` without
   variable:
 
-      ' sample of FOR/NEXT loop without
+      ' Sample of FOR/NEXT loop without
       ' NEXT variable name
       FOR i=0 to 1000 step 100
         ? i
@@ -1321,37 +1385,40 @@ Control Statements
 **ELSE / EL.**  
 **ENDIF / E.**
 
-  The first form (with THEN) executes
+  The first form (with `THEN`) executes
   one _statement_ if the condition is
   true.
 
   This differs from Atari BASIC,
   TurboBASIC XL, and others, which will
-  execute all statements after THEN until
-  the end of the line.  For example:
+  execute all statements after `THEN`
+  until the end of the line.
+
+  For example:
 
       A=1
       IF A=0 THEN ? "ZERO":? "THE END"
 
-  Results in "THE END" being printed in
+  Results in `THE END` being printed in
   FastBasic, whereas nothing would be
   printed in Atari BASIC.
 
   The second form executes all
-  statements following the IF (up until
-  an ELIF, ELSE, or ENDIF) only if
-  condition is true.
+  statements following the `IF` (up
+  until an `ELIF`, `ELSE`, or `ENDIF`)
+  only if the condition is true.
 
   If the condition is false, optional
-  statements following the ELSE (until
-  an ENDIF) are executed.
+  statements following the `ELSE`
+  (until an `ENDIF`) are executed.
 
-  In case of an ELIF, the new condition
-  is tested and acts like a nested IF
-  until an ELSE or ENDIF.
+  In case of an `ELIF`, the new
+  condition is tested and acts like a
+  nested `IF` until an `ELSE` or
+  `ENDIF`.
 
-  This is an example of a multiple
-  IF/ELIF/ELSE/ENDIF statement:
+  This is an example of a multi-line
+  `IF` statement:
 
     IF _condition-1_
       ' Statements executed if
@@ -1372,48 +1439,97 @@ Control Statements
 
 **Define A Subroutine.**  
 **PROC _name_ _var1_ .../ PR.**  
-**ENDPROC / ENDP.**
+**ENDPROC / EN.**
 
-  PROC statement starts the definition
-  of a subroutine that can be called
-  via EXEC or `@`.
+  `PROC` statement starts the
+  definition of a subroutine that can
+  be called via `EXEC` or `@`.
+
+  `EN.` is also an abbreviation of
+  `ENDIF`: if there is an `IF` open,
+  `EN.` closes the `IF`, if not, it
+  closes the `PROC`.
 
   You can pass a list of integer
   variables separated by spaces after
-  the PROC name to specify a number of
-  parameters, the variables will be set
-  to the values passed by the EXEC call.
-  Those variable names are always
-  global, so the values set are seen
-  outside the PROC.
+  the `PROC` name to specify a number
+  of parameters, the variables will be
+  set to the values passed by the
+  `EXEC` call.  Those variable names
+  are always global, so the values set
+  are seen outside the `PROC`.
 
-  The number of parameters in the PROC
-  definition and in all the EXEC calls
-  must be the same.
+  The number of parameters in the
+  `PROC` definition and in all the
+  `EXEC` calls must be the same.
 
-  Note that if the PROC statement is
+  Note that if the `PROC` statement is
   encountered while executing
   surrounding code, the full subroutine
-  is skipped, so PROC / ENDPROC can
+  is skipped, so `PROC` / `ENDPROC` can
   appear any place in the program.
+
+
+**Return From A Subroutine**  
+**RETURN [_expression_] / RET.**
+
+  Ends the current `PROC`.  With an
+  _expression_, returns its integer value
+  as the function result.  Without an
+  expression, returns immediately with no
+  result; this is useful as an early exit
+  from nested loops.
+
+  `RETURN` is only valid inside a `PROC`.
+  Using it outside a `PROC` gives the `bad
+  RETURN` compiler error.
+
+  Subroutines that return a value can
+  be called in integer expressions with
+  `@name(...)`:
+
+      PROC Square X
+        RETURN X*X
+      ENDPROC
+
+      ? @Square(5)
+      A(1) = @Square(4)
+
+  Function arguments use the same syntax
+  as `EXEC` arguments, but the call must
+  use parentheses in an expression, so it
+  is distinct from the cross-compiler
+  `@symbol` address syntax.  The function
+  result is an integer.  A function should
+  contain at least one value-returning
+  `RETURN`; a bare `RETURN` does not
+  count.  The cross compiler reports an
+  error if it does not.  It does not
+  require every control-flow path to
+  return.
+
+  `RETURN` inside an `IF` is allowed.
+  `RETURN` inside a `FOR` loop is also
+  allowed; any active `FOR` state is
+  removed before returning.
 
 
 **Loop Until Condition Is True**  
 **REPEAT / R.**  
 **UNTIL _condition_ / U.**
 
-  The REPEAT loop allows looping with a
-  condition evaluated at the end of
+  The `REPEAT` loop allows looping with
+  a condition evaluated at the end of
   each iteration.
 
-  Executes statements between REPEAT
-  and UNTIL once, then evaluates the
+  Executes statements between `REPEAT`
+  and `UNTIL` once, then evaluates the
   _condition_. If false, the loop is
   executed again, if true the loop
   ends.
 
-  An EXIT statement also terminates the
-  loop and skips to the end.
+  An `EXIT` statement also terminates
+  the loop and skips to the end.
 
 **Loop while condition is true**  
 **WHILE _condition_ / W.**  
@@ -1430,8 +1546,8 @@ Control Statements
   and returns to the top to test the
   condition again.
 
-  An EXIT statement also terminates the
-  loop and skips to the end.
+  An `EXIT` statement also terminates
+  the loop and skips to the end.
 
 
 Graphic and Sound Statements
@@ -1505,7 +1621,7 @@ Bitmapped graphics modes:[^5]
 [^1]: `GRAPHICS 0` and `GRAPHICS 8`
 offer two colors, where the "on"
 pixels may be a different shade
-(luminence) of the background color's
+(luminance) of the background color's
 hue, but cannot have its own hue.
 (Television color artifacting effects
 can be utilized to simulate two
@@ -1531,7 +1647,7 @@ a character set (font) -- 64 shapes --
 may normally be used.  See
 `PRINT COLOR()`.
 
-[^4]: Modes 12 and 13 are mutlicolor
+[^4]: Modes 12 and 13 are multicolor
 text modes, where every pair of
 two bits in a character's bitmap data
 are used to represent one of four
@@ -1580,7 +1696,7 @@ respectively.
   modes (and modes 9, 10 and 11 utilize
   a feature managed by the GTIA chip),
   as well as other features (blank
-  scanlines, fine scrolling, Display
+  scan-lines, fine scrolling, Display
   List Interrupts, etc.) Consult
   _De Re Atari_ chapter 2, "ANTIC and
   the Display List" for more details.
@@ -1801,8 +1917,9 @@ Device Input and Output Statements
   put a comma after the channel number,
   not a semicolon.
 
-  On any error, ERR() will hold an
-  error code, on success ERR() reads 1.
+  On any error, `ERR()` will hold an
+  error code, on success `ERR()` reads
+  1.
 
   Note that you can only read the error
   for the last element printed.
@@ -1813,8 +1930,9 @@ Device Input and Output Statements
   Outputs one byte _num_ to the channel
   _iochn_.
 
-  On any error, ERR() will hold an
-  error code, on success ERR() reads 1.
+  On any error, `ERR()` will hold an
+  error code, on success `ERR()` reads
+  1.
 
 
 **Generic I/O Operation**  
@@ -1823,17 +1941,17 @@ Device Input and Output Statements
   Performs a general input/output
   operation on device *dev*, over
   channel _ioc_, with the command _cmd_
-  ,and auxiliary bytes _aux1_ and
+  and auxiliary bytes _aux1_ and
   _aux2_.
 
-  Note that the arguments of XIO
+  Note that the arguments of `XIO`
   statements are in different order
   than Atari BASIC, for consistency
   with other statements the _iochn_ is
   the first argument.
 
   Example: to delete the file
-  "FILE.TXT" from disk, you can do:
+  `"FILE.TXT"` from disk, you can do:
 
       XIO #1, 33, 0, 0, "D:FILE.TXT"
 
@@ -1846,7 +1964,7 @@ General Statements
 
   Any line starting with a dot or an
   apostrophe will be ignored. This is
-  analogous to REM in Atari BASIC.
+  analogous to `REM` in Atari BASIC.
 
 
 **Clears variables and free memory**  
@@ -1873,6 +1991,14 @@ General Statements
   (abbreviated `W.`). If no type is
   given, a word data is assumed.
 
+  If the name _arr_ ends with a `%`
+  symbol, this defines a floating point
+  array, in this case you can't specify
+  a type. It is important that at least
+  the first element of each line in the
+  data has a decimal point to force
+  storing the data as floating point.
+
   If you end the `DATA` statement with
   a comma, the following line must be
   another `DATA` statement without the
@@ -1890,7 +2016,7 @@ General Statements
 
   *Advanced Usage*
 
-  Byte DATA arrays can be used to
+  Byte `DATA` arrays can be used to
   include assembler routines (to call
   via `USR`, see the example above),
   display lists and any other type of
@@ -1898,11 +2024,11 @@ General Statements
 
   To facilitate this, you can include
   constant strings and the address of
-  other byte DATA array by name.
+  other byte `DATA` array by name.
 
   All the bytes of the string, including
   the initial length byte are included
-  into the DATA array.
+  into the `DATA` array.
 
   Example:
 
@@ -1976,7 +2102,7 @@ General Statements
   integers from -32768 to 32767.
 
   If the name _arr_ ends with a `$` or
-  a '%' symbol, this defines a string
+  a `%` symbol, this defines a string
   array or floating point array
   respectively, in this case you can't
   specify a type.
@@ -2012,7 +2138,7 @@ General Statements
 **Ends Program**  
 **END : Ends program.**
 
-  Terminates current program. END is
+  Terminates current program. `END` is
   only valid at end of input.
 
 
@@ -2028,7 +2154,7 @@ General Statements
 
 
 **Pauses Execution**  
-**PAUSE _num_ / PA.**
+**PAUSE _num_ / PA.**  
 **PAUSE**
 
   Stops the current execution for the
@@ -2084,7 +2210,7 @@ These are statements that directly
 modify memory. Use with care!
 
 
-**Writes a 16bit number to memory**  
+**Writes a 16-bit number to memory**  
 **DPOKE _address_, _value_ / D.**
 
   Writes the _value_ to the memory
@@ -2119,11 +2245,49 @@ modify memory. Use with care!
         POKE b+I, PEEK(a+I)
       NEXT I
 
-  but `-MOVE a, b, c` is instead:
+  On the other hand, `-MOVE a, b, c` is
+  instead:
 
       FOR I=c-1 to 0 STEP -1
         POKE b+I, PEEK(a+I)
       NEXT I
+
+
+**Copies A Rectangular Block Of Bytes**  
+**BLIT _src_, _dst_, _width_, _rows_, _src_pitch_, _dst_pitch_ / BL.**  
+
+  Copies a rectangle of bytes from _src_ to
+  _dst_.  _width_ is the number
+  of bytes copied per row and _rows_ is
+  the number of rows; _src_pitch_ and
+  _dst_pitch_ are the byte distances
+  between the start of consecutive rows
+  in the source and destination.  All
+  four size values are byte-sized
+  (0 to 255), while _src_ and _dst_ are
+  16-bit addresses.
+
+  This allows copying between buffers
+  with different row strides, such as a
+  Graphics 7 screen (40 bytes per row)
+  and a tightly packed array.  A
+  _width_ or _rows_ of zero does
+  nothing.  The source and destination
+  rectangles must not overlap.
+
+  The copy is opaque and byte-aligned:
+  there is no transparency, masking or
+  clipping, so the caller must keep the
+  rectangles inside the buffers.
+
+  For example, save a Graphics 7 screen
+  and restore it later:
+
+      SCREEN = DPEEK(88)
+      DIM SAVED(3839) BYTE
+      BLIT SCREEN, ADR(SAVED), 40, 96, 40, 40
+      ...
+      BLIT ADR(SAVED), SCREEN, 40, 96, 40, 40
 
 
 **Sets Memory To A Value**  
@@ -2194,11 +2358,12 @@ statement:
   _address_ is a memory location to
   modify.
 
-  If _data_ is a DATA array, the first
-  element (at index 0) will be used at
-  the first line with DLI active in the
-  screen, the second element at the
-  second active line, etc.
+  If _data_ is a `DATA` array, the
+  first element (at index 0) will be
+  used at the first line with DLI
+  active in the screen, the second
+  element at the second active line,
+  etc.
 
   The `WSYNC` word advances one line in
   the display area (this is done by
@@ -2227,7 +2392,7 @@ statement:
   activate the DLI afterwards.
 
   You can split a DLI definition over
-  multiple lines, just like DATA by
+  multiple lines, just like `DATA` by
   ending a line with a comma and
   starting the next line with `DLI =`
 
@@ -2250,9 +2415,9 @@ statement:
   List_, see the example at the end of
   the section.
 
-  You can also pass the name of a DATA
-  BYTE array with a custom machine
-  language routine to the `DLI`
+  You can also pass the name of a
+  `DATA BYTE` array with a custom
+  machine language routine to the `DLI`
   statement, the routine must begin with
   a _PHA_ and end with _PLA_ and _RTI_.
 
@@ -2281,7 +2446,7 @@ statement:
       POKE DPEEK(560) + 16, 130
       ' Activate DLI
       DLI d1
-      ' Wait for any keyu
+      ' Wait for any key
       ? "Press a Key" : GET K
       ' Disable the DLI
       DLI
@@ -2308,7 +2473,7 @@ statement:
       POKE DPEEK(560) + 19, 130
       ' Activate DLI
       DLI d2
-      ' Wait for any keyu
+      ' Wait for any key
       ? "Press a Key" : GET K
       ' Disable the DLI
       DLI
@@ -2467,6 +2632,23 @@ The general flow of use is:
   - 2: Change LF to ATASCII EOL.
   - 3: Change CR and LF to EOL.
 
+  The _url_ can be a string variable or
+  a constant string. String variables
+  are terminated automatically and can
+  have up to 254 characters:
+
+      URL$ = "N:http://www.example.com/"
+      NOPEN 1,12,3,URL$
+
+  Constant strings are copied to a
+  temporary buffer and can have up to
+  127 characters:
+
+      NOPEN 1,12,3,"N:http://www.example.com/"
+
+  Other string expressions must first be
+  assigned to a string variable.
+
 **Close a Network Connection**  
 **NCLOSE _unit_ / NC.**
 
@@ -2498,7 +2680,7 @@ The general flow of use is:
 **NGET _unit_, _addr_, _len_ / NG.**
 
 **Write bytes to Network from _addr_**  
-**NPUT _unit_, _addr_, _len_ / NG.**
+**NPUT _unit_, _addr_, _len_ / NP.**
 
   These two functions are complements
   of each other, reading and writing

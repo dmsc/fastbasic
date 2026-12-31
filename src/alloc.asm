@@ -66,10 +66,7 @@
 
         .importzp       prog_ptr, laddr_ptr, mem_end, var_buf, tmp1, end_ptr
         .import         move_dwn, err_nomem
-        .importzp       move_dwn_src, move_dwn_dst
-
-.zeropage
-save_x:  .res 1
+        .importzp       move_source, move_dest, save_x
 
 mem_start = prog_ptr
 prog_end  = var_buf
@@ -94,6 +91,10 @@ alloc_size=     tmp1
 .endproc        ; Fall through
 
 .proc   alloc_laddr
+        ; Note: add_laddr_list relies on laddr_ptr being at mem_end (so the
+        ; move length is 0 and move_dwn leaves move_source pointing to the old
+        ; laddr_ptr; if length != 0, move_dwn returns move_source - 1).
+        .assert laddr_ptr = mem_end, error, "laddr_ptr must be at mem_end"
         ldx     #laddr_ptr - mem_start
 .endproc        ; Fall through
 
@@ -122,13 +123,13 @@ mem_ok:
 
         ;       Setup pointers
         lda     mem_start, x
-        sta     move_dwn_src
+        sta     move_source
         adc     alloc_size
-        sta     move_dwn_dst
+        sta     move_dest
         lda     mem_start+1, x
-        sta     move_dwn_src+1
+        sta     move_source+1
         adc     #0
-        sta     move_dwn_dst+1
+        sta     move_dest+1
 
         ; Get LEN into AX
         lda     mem_end

@@ -159,12 +159,13 @@ class codew
     bool is_sword() const { return type == word_str; }
     bool is_label() const { return type == label; }
     bool is_string() const { return type == string; }
+    bool is_fp() const { return type == fp; }
     bool is_symbol() const
     {
         return type == byte_str || type == word_str || type == label;
     }
     // Get data
-    std::string get_str()
+    std::string get_str() const
     {
         if(type == byte_str || type == word_str || type == label || type == string)
             return str;
@@ -182,6 +183,13 @@ class codew
     {
         if(type == varn)
             return num;
+        else
+            throw std::runtime_error("internal error: not a variable");
+    }
+    std::string get_varn_name() const
+    {
+        if(type == varn)
+            return str;
         else
             throw std::runtime_error("internal error: not a variable");
     }
