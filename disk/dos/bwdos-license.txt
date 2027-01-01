@@ -1,6 +1,16 @@
 BW-DOS sources from:
   https://github.com/dmsc/bwdos-mads
 
+Bundled BW-DOS binaries built from commit
+436b4f1ec3d526d55900e80c1cef22fbfe2a5ebc (main, 2026-12-31):
+
+  xbw14d.dos  sha256 a9940af73df3856d8892de8f38b394ddf28e197e789c728012a325e64a20e02e
+  copy.com    sha256 228a2d310eb36032edf945d4e25b91ad58cc80d25efa38dfb85ebdd522b91d29
+  pause.com   sha256 df6d9ee8fe96d7ae034ffa88b8d4477f102ea86eb9475caa853a01e171ec282f
+
+efast.com is built from the local efast.asm in this directory and is not
+part of BW-DOS.
+
 Original BW-DOS 1.3 by BEWESOFT
 Modifications by Holger Janz and Daniel Serpell.
 
